@@ -24,6 +24,13 @@ login changed". The contract below this section is the **superseded** October on
 | Camera media | `GET /api/camera/latest/user?page=0&size=30&mediaType=1&id={camera id}`; `content`, `number`, `last`. Rows carry `idString` or `id`, `shortCode`, `url`, `dateEpoch` (seconds or milliseconds) and `mediaType` (`2`/`VIDEO` is video). The per-camera `/media` path is no longer used. |
 | Session renewal | `POST /api/auth/refresh` exists; the connector signs in again instead. |
 
+**Compression.** The `/api/ng` gateway answers `502 error decoding lambda response:
+illegal base64 data` to any request whose `Accept-Encoding` offers gzip without
+brotli, which is httpx's default; browsers offer brotli and never see it. Reproduced
+on public paths (`/api/camera/makers`) with no account. The client therefore sends
+`Accept-Encoding: identity`. This, not the sign-in, was what stopped the first real
+connect at `[account 502]`.
+
 The gallery joins media rows to cameras by `shortCode` = camera `id`, so the client
 treats the two as one identity and refuses rows naming another camera. Newest-first
 order, real response shapes and the media hosts still need a live account.

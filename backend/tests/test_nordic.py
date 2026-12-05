@@ -57,6 +57,8 @@ def test_login_shape_cookie_session_roundtrip_and_expiry():
         assert request.url.host == "account.nordicgamekeeper.com"
         assert "authorization" not in request.headers
         assert request.headers["x-app-id"]
+        # Nordic's gateway fails (502) on gzip without brotli, httpx's default offer.
+        assert request.headers["accept-encoding"] == "identity"
         if request.url.path == LOGIN:
             assert json.loads(request.content) == {
                 "username": "synthetic@example.test", "password": "synthetic-password",
