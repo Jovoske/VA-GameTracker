@@ -267,8 +267,10 @@ class NordicClient:
         try:
             with _private_request(), self._client.stream(
                 method, url,
+                # Uncompressed: the gateway answers 502 ("error decoding lambda
+                # response") to a client that accepts gzip but not brotli, as httpx does.
                 headers={"Content-Type": "application/json", "Accept": "application/json",
-                         "x-app-id": self._app_id},
+                         "Accept-Encoding": "identity", "x-app-id": self._app_id},
                 **kwargs,
             ) as response:
                 status = response.status_code
