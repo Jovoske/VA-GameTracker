@@ -98,6 +98,42 @@ def test_import_controls_reject_unsafe_values(field, value):
         accounts.AddAccountBody(username="cam@example.test", password="secret", **body)
 
 
+@pytest.mark.parametrize("failure, status, message", [
+    (accounts.NordicError("x", 504, "cameras timeout"), 503,
+     "Couldn't reach Nordic Gamekeeper to check the password. Try again in a few minutes."
+     " [cameras timeout]"),
+    (accounts.NordicError("Nordic returned an unsuccessful response.", 404, "cameras 404"), 400,
+     "Could not connect to Nordic Gamekeeper: Nordic returned an unsuccessful response."
+     " [cameras 404]"),
+    (accounts.NordicAuthError("x", 406, "login 406"), 400, None),
+    (accounts.NordicAuthError("x", 403, "account 403"), 400, "[account 403]"),
+])
+def test_a_failed_nordic_check_says_which_request_failed(monkeypatch, failure, status, message):
+    class Nordic:
+        def __init__(self, *_):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def login(self):
+            raise failure
+
+    monkeypatch.setattr(accounts, "NordicClient", Nordic)
+    with pytest.raises(HTTPException) as exc:
+        accounts._verify("nordic", "owner@example.test", "secret")
+    assert exc.value.status_code == status
+    if message is None:
+        assert "[" not in exc.value.detail  # a refused sign-in is just a wrong password
+    elif message.startswith("["):
+        assert exc.value.detail.endswith(message)
+    else:
+        assert exc.value.detail == message
+
+
 def test_provider_default_preserves_existing_spypoint_clients():
     body = accounts.AddAccountBody(username="cam@example.test", password="secret")
     assert body.provider == "spypoint"

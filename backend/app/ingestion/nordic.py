@@ -30,6 +30,8 @@ MAX_PAGES = 100
 MAX_CAMERA_PAGES = 20
 CAMERA_PAGE_SIZE = 50
 PHOTO_PAGE_SIZE = 30
+# The web app gives its device list a minute (other reads 20 s) and a second try.
+CAMERA_LIST_TIMEOUT = 60.0
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_JSON_BYTES = 4 * 1024 * 1024
 _quiet: ContextVar[bool] = ContextVar("nordic_private_request", default=False)
@@ -54,9 +56,13 @@ def _private_request():
 
 
 class NordicError(Exception):
-    def __init__(self, message: str, status: int | None = None) -> None:
+    def __init__(self, message: str, status: int | None = None,
+                 detail: str | None = None) -> None:
         super().__init__(message)
         self.status = status
+        # Which request failed and how ("cameras 502", "login timeout"). Holds no
+        # vendor text, so it can be shown to whoever is connecting the account.
+        self.detail = detail
 
 
 class NordicAuthError(NordicError):
@@ -257,7 +263,7 @@ class NordicClient:
         self._expiry = _timestamp(data.get("expires_at"))
         self._authenticated = True
 
-    def _json(self, method: str, url: str, *, sign_in: bool = False, **kwargs: Any) -> Any:
+    def _json(self, method: str, url: str, *, step: str, **kwargs: Any) -> Any:
         try:
             with _private_request(), self._client.stream(
                 method, url,
@@ -265,23 +271,32 @@ class NordicClient:
                          "x-app-id": self._app_id},
                 **kwargs,
             ) as response:
+                status = response.status_code
                 # The sign-in gateway answers wrong credentials with 401 or 406.
-                if response.status_code in (401, 403) or (sign_in and response.status_code == 406):
+                if status in (401, 403) or (step == "login" and status == 406):
                     raise NordicAuthError("Nordic rejected the account or session.",
-                                          response.status_code)
+                                          status, f"{step} {status}")
+                if status != 200:
+                    raise NordicError("Nordic returned an unsuccessful response.",
+                                      status, f"{step} {status}")
                 raw = _read_bytes(response, MAX_JSON_BYTES)
             return json.loads(raw)
-        except httpx.HTTPError:
-            raise NordicError("Could not reach Nordic Gamekeeper.", 503) from None
+        except httpx.TimeoutException:
+            raise NordicError("Nordic Gamekeeper did not answer in time.", 504,
+                              f"{step} timeout") from None
+        except httpx.HTTPError as exc:
+            raise NordicError("Could not reach Nordic Gamekeeper.", 503,
+                              f"{step} {type(exc).__name__}") from None
         except ValueError:
-            raise NordicError("Nordic returned an invalid JSON response.") from None
+            raise NordicError("Nordic returned an invalid JSON response.",
+                              detail=f"{step} json") from None
 
     def login(self) -> str:
         if not self._username or not self._password:
             raise NordicAuthError("Enter the Nordic Gamekeeper email and password.")
         self._authenticated = False
         self._client.cookies.clear()
-        result = self._json("POST", NORDIC_WEB + "/api/auth/login", sign_in=True, json={
+        result = self._json("POST", NORDIC_WEB + "/api/auth/login", step="login", json={
             "username": self._username, "password": self._password,
         })
         if not isinstance(result, dict):
@@ -289,7 +304,7 @@ class NordicClient:
         if not list(self._client.cookies.jar):
             raise NordicAuthError("Nordic did not establish a cookie session.")
         # The vendor's UI verifies /me after signing in, too.
-        self._json("GET", NORDIC_API + "/api/user/me")
+        self._json("GET", NORDIC_API + "/api/user/me", step="account")
         self._expiry = _timestamp(result.get("expires_at"))
         cookie_expiries = [c.expires for c in self._client.cookies.jar if c.expires]
         if cookie_expiries:
@@ -303,18 +318,31 @@ class NordicClient:
         self._authenticated = True
         return self.token or ""
 
-    def _get(self, path: str, **kwargs: Any) -> Any:
+    def _get(self, path: str, *, step: str, **kwargs: Any) -> Any:
         if not self._authenticated:
             self.login()
         for attempt in range(2):
             try:
-                return self._json("GET", NORDIC_API + path, **kwargs)
+                return self._json("GET", NORDIC_API + path, step=step, **kwargs)
             except NordicAuthError:
                 self._authenticated = False
                 if attempt:
                     raise
                 self.login()
         raise NordicAuthError("Nordic authentication failed.")
+
+    def _camera_list(self, params: dict[str, Any]) -> Any:
+        for attempt in range(2):
+            try:
+                return self._get("/api/camera/mine", step="cameras", params=params,
+                                 timeout=CAMERA_LIST_TIMEOUT)
+            except NordicAuthError:
+                raise
+            except NordicError as exc:
+                # One more try for a server or network fault, none after a timeout.
+                if attempt or exc.status is None or exc.status < 500 or exc.status == 504:
+                    raise
+        raise NordicError("Nordic camera list could not be read.")
 
     def _camera_rows(self) -> list:
         rows: list = []
@@ -325,8 +353,7 @@ class NordicClient:
                                       "pageSize": CAMERA_PAGE_SIZE}
             if marker:
                 params["cursorKey" if by_cursor or not marker.isdigit() else "page"] = marker
-            page, following, by_cursor, total = _camera_page(
-                self._get("/api/camera/mine", params=params))
+            page, following, by_cursor, total = _camera_page(self._camera_list(params))
             rows.extend(page)
             if not following or not page or (total and len(rows) >= total):
                 return rows
@@ -380,7 +407,7 @@ class NordicClient:
         seen_pages: set[tuple[str, ...]] = set()
         previous_date: datetime | None = None
         for page in range(MAX_PAGES):
-            payload = self._get("/api/camera/latest/user", params={
+            payload = self._get("/api/camera/latest/user", step="photos", params={
                 "page": page, "size": PHOTO_PAGE_SIZE, "mediaType": "1", "id": camera_id,
             })
             if not isinstance(payload, dict):
