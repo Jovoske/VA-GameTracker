@@ -26,17 +26,19 @@ def client_for(handler, public_handler=None):
     return client
 
 
-@pytest.fixture(autouse=True)
-def configured_client(monkeypatch):
-    monkeypatch.setattr(nordic.settings, "nordic_client_secret", "synthetic-client-setting")
+LOGIN = "/api/auth/login"
+ME = "/api/ng/api/user/me"
+CAMERAS = "/api/ng/api/camera/mine"
+MEDIA = "/api/ng/api/camera/latest/user"
 
 
 def authorize(request):
-    if request.url.path == "/oauth/authorize":
-        return httpx.Response(200, json={"expires_at": "2030-01-01T00:00:00Z"}, headers={
+    if request.url.path == LOGIN:
+        return httpx.Response(200, json={"expires_at": "2030-01-01T00:00:00Z", "user_id": 7},
+                              headers={
             "set-cookie": "session=synthetic-cookie; Path=/; Secure; HttpOnly",
         })
-    if request.url.path == "/api/user/me":
+    if request.url.path == ME:
         return httpx.Response(200, json={"roles": ["ROLE_USER"]})
     return None
 
@@ -52,14 +54,12 @@ def test_login_shape_cookie_session_roundtrip_and_expiry():
 
     def handler(request):
         calls.append(request.url.path)
-        assert request.url.host == "api.nordicgamekeeper.com"
+        assert request.url.host == "account.nordicgamekeeper.com"
         assert "authorization" not in request.headers
         assert request.headers["x-app-id"]
-        if request.url.path == "/oauth/authorize":
+        if request.url.path == LOGIN:
             assert json.loads(request.content) == {
                 "username": "synthetic@example.test", "password": "synthetic-password",
-                "client_id": "webApp", "client_secret": "synthetic-client-setting",
-                "grant_type": "password", "rememberMe": True,
             }
         else:
             assert request.headers["cookie"] == "session=synthetic-cookie"
@@ -69,11 +69,76 @@ def test_login_shape_cookie_session_roundtrip_and_expiry():
         token = client.login()
         assert client.token_valid_hours > 0
         assert "synthetic-password" not in token
-        assert "synthetic-client-setting" not in token
     with client_for(handler) as restored:
         restored.use_token(token)
         assert restored.list_cameras() == []
-    assert calls == ["/oauth/authorize", "/api/user/me", "/api/camera/mine"]
+    assert calls == [LOGIN, ME, CAMERAS]
+
+
+@pytest.mark.parametrize("status", [401, 406])
+def test_wrong_credentials_are_an_authentication_error(status):
+    with client_for(lambda _: httpx.Response(status)) as client:
+        with pytest.raises(NordicAuthError):
+            client.login()
+
+
+def test_camera_list_follows_pages_and_accepts_observed_shapes():
+    seen = []
+
+    def handler(request):
+        auth = authorize(request)
+        if auth:
+            return auth
+        assert request.url.path == CAMERAS
+        assert request.url.params["pageSize"] == "50"
+        assert request.url.params["includeLatestImage"] == "false"
+        seen.append(request.url.params.get("page") or request.url.params.get("cursorKey"))
+        if len(seen) == 1:
+            return httpx.Response(200, json={
+                "content": [{"id": 41, "displayName": "North"}], "number": 0, "last": False,
+            })
+        if len(seen) == 2:
+            return httpx.Response(200, json={
+                "items": [{"id": "B2", "lastCommunication": SINCE.timestamp() * 1000}],
+                "cursorKey": "next-key",
+            })
+        return httpx.Response(200, json=[{"id": "B2"}, {"id": "C3", "displayName": "South"}])
+
+    with client_for(handler) as client:
+        cameras = client.list_cameras()
+    assert seen == [None, "1", "next-key"]
+    assert [(c.nordic_id, c.name) for c in cameras] == [
+        ("41", "North"), ("B2", "Camera B2"), ("C3", "South"),
+    ]
+    assert cameras[1].last_report_at == SINCE
+
+
+def test_camera_list_never_ends_silently_at_the_page_bound(monkeypatch):
+    monkeypatch.setattr(nordic, "MAX_CAMERA_PAGES", 2)
+    pages = iter(range(10))
+
+    def handler(request):
+        number = next(pages) if request.url.path == CAMERAS else 0
+        return authorize(request) or httpx.Response(200, json={
+            "content": [{"id": f"camera-{number}"}], "number": number, "last": False,
+        })
+
+    with client_for(handler) as client, pytest.raises(NordicError, match="page limit"):
+        client.list_cameras()
+
+
+def test_repeated_camera_page_is_not_a_complete_list():
+    payload = {"content": [{"id": "camera-id"}], "number": 0, "last": False}
+    with client_for(lambda r: authorize(r) or httpx.Response(200, json=payload)) as client:
+        with pytest.raises(NordicError, match="repeated"):
+            client.list_cameras()
+
+
+@pytest.mark.parametrize("payload", [{}, {"content": "none"}, "text", {"content": ["row"]}])
+def test_unknown_camera_contract_is_not_an_empty_account(payload):
+    with client_for(lambda r: authorize(r) or httpx.Response(200, json=payload)) as client:
+        with pytest.raises(NordicError):
+            client.list_cameras()
 
 
 def test_cameras_use_observed_metadata_fields_and_preserve_zero():
@@ -100,14 +165,17 @@ def test_media_paging_filters_dates_and_skips_videos():
         auth = authorize(request)
         if auth:
             return auth
-        assert request.url.path == "/api/camera/camera-id/media"
-        assert request.url.params["size"] == "36"
-        assert set(request.url.params) == {"page", "size"}
+        assert request.url.path == MEDIA
+        assert dict(request.url.params) == {
+            "page": request.url.params["page"], "size": "30", "mediaType": "1",
+            "id": "camera-id",
+        }
         page = int(request.url.params["page"])
         pages.append(page)
         if page == 0:
             rows = [photo("future", date=UNTIL.timestamp() + 1),
-                    photo("video", url="https://images.example.test/clip.mp4")]
+                    photo("video", url="https://images.example.test/clip.mp4"),
+                    {**photo("typed-video"), "mediaType": "VIDEO"}]
         else:
             rows = [photo(), photo("old", date=SINCE.timestamp() - 1)]
         return httpx.Response(200, json={"content": rows, "last": page == 1})
@@ -156,6 +224,35 @@ def test_equal_since_timestamp_spanning_pages_is_not_skipped():
     assert [image.photo_id for image in images] == ["0", "1", "2"]
 
 
+def test_millisecond_capture_times_and_numeric_ids_are_read():
+    row = {**photo(date=(SINCE.timestamp() + 60) * 1000), "idString": None, "id": 9001}
+    payload = {"content": [row], "last": True}
+    with client_for(lambda r: authorize(r) or httpx.Response(200, json=payload)) as client:
+        image, = client.list_photos("camera-id", SINCE, UNTIL)
+    assert image.photo_id == "9001" and image.captured_at == SINCE + timedelta(minutes=1)
+
+
+def test_media_of_another_camera_is_never_filed_under_this_one():
+    def handler(request):
+        auth = authorize(request)
+        if auth:
+            return auth
+        if request.url.path == CAMERAS:
+            return httpx.Response(200, json=[{"id": "camera-id", "shortCode": "short-camera"},
+                                             {"id": "other", "shortCode": "other-short"}])
+        own = request.url.params["id"] == "camera-id"
+        return httpx.Response(200, json={
+            "content": [photo() if own else {**photo(), "shortCode": "short-camera"}],
+            "last": True,
+        })
+
+    with client_for(handler) as client:
+        client.list_cameras()
+        assert len(client.list_photos("camera-id", SINCE, UNTIL)) == 1
+        with pytest.raises(NordicError, match="different camera"):
+            client.list_photos("other", SINCE, UNTIL)
+
+
 def test_media_ordering_violation_fails_instead_of_advancing_sync():
     payload = {"content": [photo(), photo("newer", date=UNTIL.timestamp())], "last": True}
     with client_for(lambda r: authorize(r) or httpx.Response(200, json=payload)) as client:
@@ -166,7 +263,8 @@ def test_media_ordering_violation_fails_instead_of_advancing_sync():
 @pytest.mark.parametrize("payload", [
     {}, {"content": []}, {"content": [], "last": False},
     {"content": [photo(date="untrusted")], "last": True},
-    {"content": [photo(date=1791158400000)], "last": True},
+    {"content": [photo(date=10**15)], "last": True},
+    ["rows"],
     {"content": [{"url": "https://images.example.test/photo.jpg"}], "last": True},
 ])
 def test_unknown_media_contract_fails_without_returning_partial_results(payload):
@@ -203,7 +301,7 @@ def test_authentication_retry_is_bounded_and_errors_do_not_echo_vendor_secrets()
 
     with client_for(handler) as client, pytest.raises(NordicAuthError) as error:
         client.list_cameras()
-    assert calls.count("/oauth/authorize") == 2
+    assert calls.count(LOGIN) == 2
     assert "private" not in str(error.value)
 
 
@@ -211,36 +309,6 @@ def test_login_requires_cookies_and_successful_me_check():
     with client_for(lambda _: httpx.Response(200, json={"expires_at": 1900000000})) as client:
         with pytest.raises(NordicAuthError, match="cookie"):
             client.login()
-
-
-def test_runtime_public_configuration_is_bounded_and_not_executed(monkeypatch):
-    monkeypatch.setattr(nordic.settings, "nordic_client_secret", "")
-    paths = []
-
-    def public(request):
-        paths.append(request.url.path)
-        assert request.url.host == "account.nordicgamekeeper.com"
-        assert "cookie" not in request.headers and "authorization" not in request.headers
-        if request.url.path == "/":
-            return httpx.Response(200, text='<script src="/assets/index-synthetic.js"></script>')
-        return httpx.Response(200, text=(
-            'throw new Error("must not execute");'
-            'client_id:"webApp",client_secret:"synthetic-client-setting",grant_type:"password"'
-        ))
-
-    with client_for(authorize, public) as client:
-        assert client.login()
-    assert paths == ["/", "/assets/index-synthetic.js"]
-
-
-@pytest.mark.parametrize("html", [
-    '<script src="https://other.example/index.js"></script>',
-    '<script src="//other.example/assets/index-ab.js"></script>',
-    '<script src="/assets/index-a.js"></script><script src="/assets/index-b.js"></script>',
-])
-def test_public_configuration_rejects_external_or_ambiguous_bundles(html):
-    with pytest.raises(NordicError):
-        nordic._web_bundle_path(html)
 
 
 def test_download_pins_public_address_preserves_sni_and_never_sends_session(monkeypatch):

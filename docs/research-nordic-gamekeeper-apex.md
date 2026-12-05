@@ -8,7 +8,27 @@ Accessed **2026-10-06**. The user confirms the camera works in the native app; t
 
 Sources: [official account web app](https://account.nordicgamekeeper.com/) and its [observed JavaScript bundle](https://account.nordicgamekeeper.com/assets/index-DPxt6J1B.js). Function names below are identifiers in that exact minified bundle and may change in another build. Downloaded JavaScript was inspected as text, not executed.
 
-## REST contract observed in the bundle
+## Contract change, 2026-12-05
+
+Nordic rebuilt the web app (bundle `index-CZS9iYav.js`). The password grant with a
+published client credential is gone, which broke the connector with "Nordic web-app
+login changed". The contract below this section is the **superseded** October one;
+`backend/app/ingestion/nordic.py` now follows this:
+
+| Purpose | Observed request and response use |
+| --- | --- |
+| Sign-in | `POST https://account.nordicgamekeeper.com/api/auth/login`; JSON `username`, `password` only. Answers `expires_at`, `user_id` and sets the cookie session. Wrong credentials are 401 or 406 (a synthetic login was answered 406). |
+| API base | `https://account.nordicgamekeeper.com/api/ng` + the former paths, same cookies, `x-app-id` header. |
+| Check account | `GET /api/user/me`, unchanged. |
+| List cameras | `GET /api/camera/mine?includeLatestImage=false&pageSize=50`, then `page=N` or `cursorKey=...`. The body is an array, or an object with `items` or `content`, plus `cursorKey`, or `number` and `last`. `id` is coerced to a string; the name falls back to `Camera {id}`; last contact is `lastCommunication` or `status.lastContact`. |
+| Camera media | `GET /api/camera/latest/user?page=0&size=30&mediaType=1&id={camera id}`; `content`, `number`, `last`. Rows carry `idString` or `id`, `shortCode`, `url`, `dateEpoch` (seconds or milliseconds) and `mediaType` (`2`/`VIDEO` is video). The per-camera `/media` path is no longer used. |
+| Session renewal | `POST /api/auth/refresh` exists; the connector signs in again instead. |
+
+The gallery joins media rows to cameras by `shortCode` = camera `id`, so the client
+treats the two as one identity and refuses rows naming another camera. Newest-first
+order, real response shapes and the media hosts still need a live account.
+
+## REST contract observed in the bundle (October 2026, superseded)
 
 Base URL: `https://api.nordicgamekeeper.com`. The shared `F1` wrapper sends JSON and a generated UUID in `x-app-id`. Authenticated calls use browser `credentials: include`: this is **cookie-session authentication**, not a verified bearer-token contract.
 
@@ -41,7 +61,7 @@ The UI displays `url`, `clientId`, `clientDisplayName`, `createdDate`, `lastUsed
 
 `backend/app/ingestion/nordic.py` implements the observed email/password flow, scoped cookie-session persistence, camera metadata, paginated image listing, and bounded downloads. Its `token` property is a serialized cookie jar intended for GameSense's encrypted session storage, not a vendor bearer token.
 
-Optional `NORDIC_CLIENT_SECRET` overrides the web client's published configuration. Otherwise the client fetches only the exact official account host, extracts its `/assets/index-*.js` script path, and parses the observed password-grant literal under size bounds. No downloaded code executes. The value is neither committed nor logged; a changed or ambiguous bundle fails clearly. **The runtime parser was verified against the live public web app on 2026-10-06**, without attempting login or displaying its result value.
+Superseded on 2026-12-05 (no client credential any more). Originally: optional `NORDIC_CLIENT_SECRET` overrides the web client's published configuration. Otherwise the client fetches only the exact official account host, extracts its `/assets/index-*.js` script path, and parses the observed password-grant literal under size bounds. No downloaded code executes. The value is neither committed nor logged; a changed or ambiguous bundle fails clearly. **The runtime parser was verified against the live public web app on 2026-10-06**, without attempting login or displaying its result value.
 
 Media downloads use a separate client without API credentials, require HTTPS, reject private DNS answers, pin the checked IP with the original Host/TLS SNI, reject redirects, and enforce a byte limit. Synthetic tests cover request shapes, cookie persistence, auth retries, pagination/time boundaries, schema failures, public configuration parsing, and download restrictions. They do not establish successful live APEX synchronization.
 
