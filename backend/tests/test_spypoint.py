@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from app.ingestion.spypoint import (
@@ -152,7 +152,8 @@ def test_sync_shows_each_cameras_photos_as_soon_as_that_camera_is_done(
     monkeypatch.setattr(sync, "enrich_image", lambda db, image: None)
     others = create_engine(db_session.get_bind().url)
     seen_by_others: list[int] = []
-    shot = datetime(2026, 9, 25, 21, 40, tzinfo=UTC)
+    # Recent: a camera new to us is only read back as far as sync.LOOKBACK.
+    shot = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
 
     class FakeClient:
         token = None
