@@ -1,8 +1,10 @@
 """Read-only Nordic cloud client based on the vendor's public web-app source.
 
 The browser uses an HTTP cookie session, not a bearer token. ``token`` is our
-serialized cookie jar for encrypted storage by GameSense. Contracts were read
-from index-DPxt6J1B.js on 2026-10-06; live-account validation is still required.
+serialized cookie jar for encrypted storage by GameSense. The web app signs in at
+its own host and reaches the API through that host's ``/api/ng`` gateway; no client
+credential is involved. Contracts were read from index-CZS9iYav.js on 2026-12-05;
+live-account validation is still required.
 """
 from __future__ import annotations
 
@@ -10,7 +12,6 @@ import ipaddress
 import json
 import logging
 import math
-import re
 import socket
 import uuid
 from contextlib import contextmanager
@@ -19,18 +20,18 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.cookiejar import Cookie
 from typing import Any
-from urllib.parse import quote
 
 import httpx
 
-from app.core.config import settings
-
-NORDIC_API = "https://api.nordicgamekeeper.com"
 NORDIC_WEB = "https://account.nordicgamekeeper.com"
+NORDIC_API = NORDIC_WEB + "/api/ng"
+COOKIE_DOMAINS = ("account.nordicgamekeeper.com", "nordicgamekeeper.com")
 MAX_PAGES = 100
+MAX_CAMERA_PAGES = 20
+CAMERA_PAGE_SIZE = 50
+PHOTO_PAGE_SIZE = 30
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_JSON_BYTES = 4 * 1024 * 1024
-MAX_BUNDLE_BYTES = 12 * 1024 * 1024
 _quiet: ContextVar[bool] = ContextVar("nordic_private_request", default=False)
 
 
@@ -84,10 +85,16 @@ class NordicPhoto:
 
 def _timestamp(value: Any) -> datetime | None:
     try:
+        if isinstance(value, str) and value.strip().isdigit():
+            value = int(value)
         if isinstance(value, int | float) and not isinstance(value, bool):
-            if not math.isfinite(value) or not 0 < value < 10_000_000_000:
+            if not math.isfinite(value) or value <= 0:
                 return None
-            return datetime.fromtimestamp(value, UTC)
+            # The web app accepts Unix seconds and milliseconds alike.
+            seconds = value / 1000 if value >= 100_000_000_000 else value
+            if seconds >= 10_000_000_000:
+                return None
+            return datetime.fromtimestamp(seconds, UTC)
         if isinstance(value, str):
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
             return parsed.astimezone(UTC) if parsed.tzinfo else None
@@ -146,22 +153,33 @@ def _read_bytes(response: httpx.Response, limit: int) -> bytes:
     return bytes(result)
 
 
-def _web_bundle_path(html: str) -> str:
-    matches = re.findall(r'<script\b[^>]*\bsrc=["\'](/assets/index-[\w-]+\.js)["\']', html)
-    if len(set(matches)) != 1:
-        raise NordicError("Nordic web-app configuration changed; set NORDIC_CLIENT_SECRET.")
-    return matches[0]
+def _identifier(value: Any, label: str) -> str:
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    return _required_string(value, label)
 
 
-def _web_client_credential(bundle: str) -> str:
-    # Parse only the observed password-grant literal. Never evaluate downloaded JS.
-    matches = re.findall(
-        r'client_id:"webApp",client_secret:"([A-Za-z0-9_-]{1,200})",grant_type:"password"',
-        bundle,
-    )
-    if len(set(matches)) != 1:
-        raise NordicError("Nordic web-app login changed; set NORDIC_CLIENT_SECRET.")
-    return matches[0]
+def _camera_page(payload: Any) -> tuple[list, str, bool, int | None]:
+    """Rows, next page marker, whether it is a cursor, and the announced total."""
+    if isinstance(payload, list):
+        return payload, "", False, None
+    if not isinstance(payload, dict):
+        raise NordicError("Nordic returned an unexpected response structure.")
+    rows = payload.get("items")
+    if not isinstance(rows, list):
+        rows = payload.get("content")
+    if not isinstance(rows, list):
+        raise NordicError("Nordic camera list has changed format.")
+    cursor = payload.get("cursorKey")
+    if isinstance(cursor, str) and cursor:
+        total = payload.get("totalSize", payload.get("totalElements"))
+        return rows, cursor, True, total if isinstance(total, int) else None
+    total = payload.get("totalElements")
+    total = total if isinstance(total, int) else None
+    number = payload.get("number")
+    if isinstance(number, int) and not isinstance(number, bool) and payload.get("last") is False:
+        return rows, str(number + 1), False, total
+    return rows, "", False, total
 
 
 class NordicClient:
@@ -170,9 +188,10 @@ class NordicClient:
         self._authenticated = False
         self._app_id = str(uuid.uuid4())
         self._expiry: datetime | None = None
+        self._short_codes: dict[str, str | None] = {}
         self.token_valid_hours: float | None = None
         self._client = httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False)
-        # Public assets and media never share the API's cookies or credentials.
+        # Media never shares the API's cookies or credentials.
         self._public_client = httpx.Client(
             timeout=timeout, trust_env=False, follow_redirects=False,
         )
@@ -193,9 +212,7 @@ class NordicClient:
             return None
         cookies = []
         for cookie in self._client.cookies.jar:
-            if cookie.domain.lstrip(".") not in (
-                "api.nordicgamekeeper.com", "nordicgamekeeper.com",
-            ):
+            if cookie.domain.lstrip(".") not in COOKIE_DOMAINS:
                 continue
             cookies.append({
                 "name": cookie.name, "value": cookie.value, "domain": cookie.domain,
@@ -216,9 +233,7 @@ class NordicClient:
             cookies = []
             for row in data["cookies"]:
                 domain = row["domain"]
-                if domain.lstrip(".") not in (
-                    "api.nordicgamekeeper.com", "nordicgamekeeper.com",
-                ) or not row["path"].startswith("/"):
+                if domain.lstrip(".") not in COOKIE_DOMAINS or not row["path"].startswith("/"):
                     raise ValueError
                 for key in ("name", "value", "path"):
                     if not isinstance(row[key], str) or any(c in row[key] for c in "\r\n\x00"):
@@ -242,58 +257,39 @@ class NordicClient:
         self._expiry = _timestamp(data.get("expires_at"))
         self._authenticated = True
 
-    def _public_text(self, path: str, limit: int) -> str:
-        try:
-            with _private_request(), self._public_client.stream("GET", NORDIC_WEB + path) as r:
-                return _read_bytes(r, limit).decode("utf-8")
-        except httpx.HTTPError:
-            raise NordicError(
-                "Could not read Nordic's public web-app configuration.", 503,
-            ) from None
-        except UnicodeError:
-            raise NordicError("Nordic's public web-app configuration is not valid text.") from None
-
-    def _credential(self) -> str:
-        configured = getattr(settings, "nordic_client_secret", "")
-        if configured:
-            return configured
-        path = _web_bundle_path(self._public_text("/", 256 * 1024))
-        return _web_client_credential(self._public_text(path, MAX_BUNDLE_BYTES))
-
-    def _json(self, method: str, path: str, **kwargs: Any) -> dict:
+    def _json(self, method: str, url: str, *, sign_in: bool = False, **kwargs: Any) -> Any:
         try:
             with _private_request(), self._client.stream(
-                method, NORDIC_API + path,
-                headers={"Content-Type": "application/json", "x-app-id": self._app_id},
+                method, url,
+                headers={"Content-Type": "application/json", "Accept": "application/json",
+                         "x-app-id": self._app_id},
                 **kwargs,
             ) as response:
-                if response.status_code in (401, 403):
+                # The sign-in gateway answers wrong credentials with 401 or 406.
+                if response.status_code in (401, 403) or (sign_in and response.status_code == 406):
                     raise NordicAuthError("Nordic rejected the account or session.",
                                           response.status_code)
                 raw = _read_bytes(response, MAX_JSON_BYTES)
-            result = json.loads(raw)
+            return json.loads(raw)
         except httpx.HTTPError:
             raise NordicError("Could not reach Nordic Gamekeeper.", 503) from None
         except ValueError:
             raise NordicError("Nordic returned an invalid JSON response.") from None
-        if not isinstance(result, dict):
-            raise NordicError("Nordic returned an unexpected response structure.")
-        return result
 
     def login(self) -> str:
         if not self._username or not self._password:
             raise NordicAuthError("Enter the Nordic Gamekeeper email and password.")
         self._authenticated = False
         self._client.cookies.clear()
-        result = self._json("POST", "/oauth/authorize", json={
+        result = self._json("POST", NORDIC_WEB + "/api/auth/login", sign_in=True, json={
             "username": self._username, "password": self._password,
-            "client_id": "webApp", "client_secret": self._credential(),
-            "grant_type": "password", "rememberMe": True,
         })
+        if not isinstance(result, dict):
+            raise NordicError("Nordic returned an unexpected response structure.")
         if not list(self._client.cookies.jar):
             raise NordicAuthError("Nordic did not establish a cookie session.")
-        # The vendor's UI verifies /me after authorization, too.
-        self._json("GET", "/api/user/me")
+        # The vendor's UI verifies /me after signing in, too.
+        self._json("GET", NORDIC_API + "/api/user/me")
         self._expiry = _timestamp(result.get("expires_at"))
         cookie_expiries = [c.expires for c in self._client.cookies.jar if c.expires]
         if cookie_expiries:
@@ -307,12 +303,12 @@ class NordicClient:
         self._authenticated = True
         return self.token or ""
 
-    def _get(self, path: str, **kwargs: Any) -> dict:
+    def _get(self, path: str, **kwargs: Any) -> Any:
         if not self._authenticated:
             self.login()
         for attempt in range(2):
             try:
-                return self._json("GET", path, **kwargs)
+                return self._json("GET", NORDIC_API + path, **kwargs)
             except NordicAuthError:
                 self._authenticated = False
                 if attempt:
@@ -320,43 +316,75 @@ class NordicClient:
                 self.login()
         raise NordicAuthError("Nordic authentication failed.")
 
+    def _camera_rows(self) -> list:
+        rows: list = []
+        marker = previous = ""
+        by_cursor = False
+        for _ in range(MAX_CAMERA_PAGES):
+            params: dict[str, Any] = {"includeLatestImage": "false",
+                                      "pageSize": CAMERA_PAGE_SIZE}
+            if marker:
+                params["cursorKey" if by_cursor or not marker.isdigit() else "page"] = marker
+            page, following, by_cursor, total = _camera_page(
+                self._get("/api/camera/mine", params=params))
+            rows.extend(page)
+            if not following or not page or (total and len(rows) >= total):
+                return rows
+            if following in (marker, previous):
+                raise NordicError("Nordic repeated a camera page; the list is incomplete.")
+            previous, marker = marker, following
+        raise NordicError("Nordic camera list page limit reached; the list is incomplete.")
+
     def list_cameras(self) -> list[NordicCamera]:
-        payload = self._get("/api/camera/mine")
-        rows = payload.get("content")
-        if not isinstance(rows, list) or payload.get("last") is False:
-            raise NordicError("Nordic camera list is incomplete or has changed format.")
-        cameras = []
-        for row in rows:
+        cameras: dict[str, NordicCamera] = {}
+        short_codes: dict[str, str | None] = {}
+        for row in self._camera_rows():
             if not isinstance(row, dict):
                 raise NordicError("Nordic returned an invalid camera.")
-            identifier = _required_string(row.get("id"), "camera ID")
-            name = _required_string(row.get("displayName"), "camera name")
+            identifier = _identifier(row.get("id"), "camera ID")
+            if identifier in cameras:
+                continue
+            name = row.get("displayName") or f"Camera {identifier}"
             status = row.get("status") or {}
             if not isinstance(status, dict):
                 raise NordicError("Nordic returned an invalid camera status.")
             battery = _number(status.get("batteryPercentage"), 0, 100)
             signal = _number(status.get("signalPercentage"), 0, 100)
-            cameras.append(NordicCamera(
-                nordic_id=identifier, name=name,
+            model = next((value for value in (status.get("cameraModel"), row.get("model"))
+                          if isinstance(value, str) and value), None)
+            short_code = row.get("shortCode")
+            short_codes[identifier] = short_code if isinstance(short_code, str) else None
+            cameras[identifier] = NordicCamera(
+                nordic_id=identifier, name=_required_string(name, "camera name"),
                 battery_pct=int(battery) if battery is not None else None,
                 signal_pct=int(signal) if signal is not None else None,
                 lat=_number(row.get("latitude"), -90, 90),
                 lng=_number(row.get("longitude"), -180, 180),
-                model=status.get("cameraModel") if isinstance(status.get("cameraModel"), str)
-                else None,
-                last_report_at=_timestamp(status.get("created")),
-            ))
-        return cameras
+                model=model,
+                last_report_at=(_timestamp(row.get("lastCommunication"))
+                                or _timestamp(status.get("lastContact"))
+                                or _timestamp(status.get("created"))),
+            )
+        self._short_codes = short_codes
+        return list(cameras.values())
 
     def list_photos(self, camera_id: str, since: datetime, until: datetime) -> list[NordicPhoto]:
         if since.tzinfo is None or until.tzinfo is None or since > until:
             raise ValueError("Nordic photo bounds must be ordered, timezone-aware dates.")
-        path = "/api/camera/" + quote(_required_string(camera_id, "camera ID"), safe="") + "/media"
+        camera_id = _required_string(camera_id, "camera ID")
+        # Media rows name their camera by short code, which the web app equates
+        # with the camera ID. Never file another camera's photos under this one.
+        owners = ({camera_id, self._short_codes[camera_id]}
+                  if camera_id in self._short_codes else None)
         photos: dict[str, NordicPhoto] = {}
         seen_pages: set[tuple[str, ...]] = set()
         previous_date: datetime | None = None
         for page in range(MAX_PAGES):
-            payload = self._get(path, params={"page": page, "size": 36})
+            payload = self._get("/api/camera/latest/user", params={
+                "page": page, "size": PHOTO_PAGE_SIZE, "mediaType": "1", "id": camera_id,
+            })
+            if not isinstance(payload, dict):
+                raise NordicError("Nordic returned an unexpected response structure.")
             rows, last = payload.get("content"), payload.get("last")
             if not isinstance(rows, list) or not isinstance(last, bool) or (not rows and not last):
                 raise NordicError("Nordic media page is incomplete or has changed format.")
@@ -365,8 +393,14 @@ class NordicClient:
             for row in rows:
                 if not isinstance(row, dict):
                     raise NordicError("Nordic returned an invalid media record.")
-                identifier = _required_string(row.get("idString"), "photo ID")
+                identifier = _identifier(row.get("idString") or row.get("id"), "photo ID")
                 ids.append(identifier)
+                owner = row.get("shortCode")
+                if owners is not None and isinstance(owner, str) and owner not in owners:
+                    raise NordicError(
+                        "Nordic returned media for a different camera; "
+                        "synchronization is incomplete.",
+                    )
                 url = _https_url(row.get("url"))
                 captured = _timestamp(row.get("dateEpoch"))
                 if captured is None:
@@ -377,7 +411,8 @@ class NordicClient:
                     )
                 previous_date = captured
                 page_dates.append(captured)
-                if url.path.lower().endswith((".mp4", ".mov")):
+                if (str(row.get("mediaType")).upper() in ("2", "VIDEO")
+                        or url.path.lower().endswith((".mp4", ".mov"))):
                     continue
                 if since <= captured <= until:
                     photos[identifier] = NordicPhoto(identifier, camera_id, captured, str(url))
@@ -385,8 +420,8 @@ class NordicClient:
             if signature and signature in seen_pages:
                 raise NordicError("Nordic repeated a media page; synchronization is incomplete.")
             seen_pages.add(signature)
-            # Vendor camera cards request page=0,size=1 for "Latest image". Mirror
-            # that newest-first contract, verifying monotonic dates as we scan.
+            # The vendor's gallery feed is "latest" first. Mirror that newest-first
+            # contract, verifying monotonic dates as we scan.
             # Stop only strictly before since so equal-time page boundaries survive.
             if last or (page_dates and all(date < since for date in page_dates)):
                 return list(photos.values())

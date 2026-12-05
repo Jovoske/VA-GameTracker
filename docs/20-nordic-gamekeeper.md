@@ -37,15 +37,18 @@ Removing the login keeps imported photos and disconnects its cameras.
 - User-assigned camera names, positions and retirement status survive syncing.
 - This version imports JPEG photos. Videos are skipped; it does not request new
   captures, change camera settings, or subscribe to webhooks.
-- A fetch reads at most 100 media pages per camera (36 items per page) and validates
+- A fetch reads at most 100 media pages per camera (30 items per page) and validates
   the vendor's newest-first ordering. It stops after crossing its time boundary. A
   page limit or malformed response is reported as incomplete rather than silently
   advancing the camera's import position.
 
-The web client's public login configuration is read from the official account site
-without executing JavaScript. An optional `NORDIC_CLIENT_SECRET` backend setting can
-override that configuration if its representation changes. No vendor credential is
-embedded in the repository. API cookies are never attached to media requests.
+GameSense signs in the way Nordic's web app does since its December 2026 rebuild:
+email and password go to the account site's own sign-in endpoint, and every API call
+goes through that site's `/api/ng` gateway with the resulting cookie session. No
+client credential is involved, so the former `NORDIC_CLIENT_SECRET` setting is gone
+(a leftover value in `.env` is ignored). API cookies are never attached to media
+requests. Media rows that name another camera stop the import instead of being filed
+under the wrong one.
 
 ## Webhooks
 
