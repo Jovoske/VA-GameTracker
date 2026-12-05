@@ -127,6 +127,55 @@ def test_camera_list_never_ends_silently_at_the_page_bound(monkeypatch):
         client.list_cameras()
 
 
+def test_camera_list_gets_the_web_apps_minute_and_one_more_try_after_a_fault():
+    attempts = []
+
+    def handler(request):
+        auth = authorize(request)
+        if auth:
+            return auth
+        attempts.append(request.extensions["timeout"]["read"])
+        if len(attempts) == 1:
+            return httpx.Response(502)
+        return httpx.Response(200, json=[{"id": "camera-id"}])
+
+    with client_for(handler) as client:
+        assert len(client.list_cameras()) == 1
+    assert attempts == [60.0, 60.0]
+
+
+def test_camera_list_timeout_is_not_retried_and_names_the_request():
+    attempts = []
+
+    def handler(request):
+        auth = authorize(request)
+        if auth:
+            return auth
+        attempts.append(request.url.path)
+        raise httpx.ReadTimeout("private details", request=request)
+
+    with client_for(handler) as client, pytest.raises(NordicError) as error:
+        client.list_cameras()
+    assert attempts == [CAMERAS]
+    assert (error.value.status, error.value.detail) == (504, "cameras timeout")
+    assert "private" not in str(error.value)
+
+
+@pytest.mark.parametrize("failing, detail", [
+    (LOGIN, "login 502"), (ME, "account 502"), (CAMERAS, "cameras 502"),
+])
+def test_a_failed_request_says_which_one_without_vendor_text(failing, detail):
+    def handler(request):
+        if request.url.path == failing:
+            return httpx.Response(502, text="private vendor text")
+        return authorize(request) or httpx.Response(200, json=[])
+
+    with client_for(handler) as client, pytest.raises(NordicError) as error:
+        client.list_cameras()
+    assert (error.value.status, error.value.detail) == (502, detail)
+    assert "private" not in str(error.value)
+
+
 def test_repeated_camera_page_is_not_a_complete_list():
     payload = {"content": [{"id": "camera-id"}], "number": 0, "last": False}
     with client_for(lambda r: authorize(r) or httpx.Response(200, json=payload)) as client:

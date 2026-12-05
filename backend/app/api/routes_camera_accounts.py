@@ -303,8 +303,13 @@ def _verify_inbox(provider, username, password, config):
     return 1
 
 
-def _unreachable(name: str) -> HTTPException:
-    return HTTPException(503, t("accounts.unreachable", provider=name))
+def _unreachable(name: str, detail: str | None = None) -> HTTPException:
+    return HTTPException(503, _with_detail(t("accounts.unreachable", provider=name), detail))
+
+
+def _with_detail(text: str, detail: str | None) -> str:
+    """The message, then which request failed and how ("[cameras 502]"), for support."""
+    return f"{text} [{detail}]" if detail else text
 
 
 def _verify(provider: str, username: str, password: str) -> int:
@@ -316,14 +321,16 @@ def _verify(provider: str, username: str, password: str) -> int:
                 client.login()
                 return len(client.list_cameras())
         except NordicAuthError as e:
-            raise HTTPException(
-                400, t("login.provider_refused", provider="Nordic Gamekeeper"),
-            ) from e
+            # A refusal after the sign-in itself went through is not a wrong password.
+            late = e.detail if e.detail and not e.detail.startswith("login ") else None
+            raise HTTPException(400, _with_detail(
+                t("login.provider_refused", provider="Nordic Gamekeeper"), late)) from e
         except NordicError as e:
             if e.status is not None and (e.status == 429 or e.status >= 500):
-                raise _unreachable("Nordic Gamekeeper") from e
-            raise HTTPException(400, t("accounts.provider_failed", provider="Nordic Gamekeeper",
-                                       error=localize(str(e)))) from e
+                raise _unreachable("Nordic Gamekeeper", e.detail) from e
+            raise HTTPException(400, _with_detail(
+                t("accounts.provider_failed", provider="Nordic Gamekeeper",
+                  error=localize(str(e))), e.detail)) from e
         except (httpx.HTTPError, OSError) as e:
             raise _unreachable("Nordic Gamekeeper") from e
     if provider == "ubox":
