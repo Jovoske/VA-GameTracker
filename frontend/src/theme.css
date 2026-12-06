@@ -369,11 +369,10 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
 
 @media (max-width: 640px) {
-  /* Bottom tabs are the navigation on a phone. The brand row leaves with the scroll,
-     so the page has the whole screen. */
-  .appbar { position: static; border-bottom: 0; padding-bottom: 0; }
-  .topnav, .appbar .signout { display: none; }
-  main.page { padding-top: var(--s-2); }
+  /* Bottom tabs are the navigation on a phone, and each page opens on its own
+     title, as a phone app does: no brand row taking the top of every screen. */
+  .appbar { display: none; }
+  main.page { padding-top: max(var(--s-4), env(safe-area-inset-top)); }
   .tabbar {
     display: flex;
     position: fixed;
