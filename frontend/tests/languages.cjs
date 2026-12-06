@@ -337,7 +337,7 @@ const assert=require('node:assert/strict');
     await page.waitForTimeout(path==='/map'?2500:1500);
     assert.equal(await page.evaluate(()=>document.documentElement.lang),lang);
     assert.deepEqual(await page.evaluate(spills,320),[],`${lang} ${path} at 320 px`);
-    if(lang!=='en')assert.ok(await page.locator('.tab-more-btn').isVisible(),`${lang}: Cameras, Insights and Settings under More`);
+    if(lang!=='en')assert.ok(await page.locator('.tab-more-btn').isVisible(),`${lang}: the rest of the app under More`);
    }
    await page.goto(base+'/login');
    await page.evaluate(()=>localStorage.removeItem('gs_token'));

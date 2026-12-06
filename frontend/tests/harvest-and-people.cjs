@@ -197,7 +197,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.locator('.hv-ask').waitFor();
  assert.ok(await page.evaluate(()=>!!localStorage.getItem('gs_cache:/harvests/asks')),'the card is kept for no signal');
  // Settings, as on a phone (the header's Sign out is the desktop's).
- await page.getByRole('link',{name:/Settings|More/}).first().click();
+ await page.getByRole('button',{name:'More'}).click();await page.getByRole('link',{name:'Settings'}).click();
  await page.locator('#account').getByRole('button',{name:'Sign out'}).click();
  await page.waitForURL(/\/login/);
  assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('/harvests'))),[]);

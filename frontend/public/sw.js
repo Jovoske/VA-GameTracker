@@ -343,7 +343,7 @@ self.addEventListener('push', (e) => {
   const opts = {
     body: data.body || '',
     icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    badge: '/badge-96.png',
     tag: data.tag || undefined,
     // renotify needs a tag; without one every banner is new anyway.
     renotify: Boolean(data.tag) && data.renotify === true,

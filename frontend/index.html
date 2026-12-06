@@ -4,16 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>GameSense</title>
-    <meta name="theme-color" content="#0E1311" />
+    <meta name="theme-color" content="#0F110F" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="alternate icon" type="image/png" href="/icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="GameSense" />
     <meta name="mobile-web-app-capable" content="yes" />
     <!-- The app's colours before its stylesheet arrives: never a white sheet. -->
-    <style>html, body { background: #0E1311; color: #E6EDEA; }</style>
+    <style>html, body { background: #0F110F; color: #ECEEE8; }</style>
   </head>
   <body>
     <div id="root"></div>
@@ -48,11 +49,11 @@
         slow.style.cssText = 'font-size:20px;font-weight:700;margin:0 0 8px'
         slow.textContent = gsBoot.slow
         var why = document.createElement('p')
-        why.style.cssText = 'color:#8A9A92;margin:0 0 16px'
+        why.style.cssText = 'color:#A7AEA3;margin:0 0 16px'
         why.textContent = gsBoot.why
         var again = document.createElement('button')
         again.id = 'gs-boot-reload'
-        again.style.cssText = 'width:100%;min-height:56px;border:0;border-radius:8px;background:#3FB950;color:#06210C;font:600 16px system-ui,sans-serif'
+        again.style.cssText = 'width:100%;min-height:56px;border:0;border-radius:10px;background:#A5C882;color:#14200C;font:600 17px system-ui,sans-serif'
         again.textContent = gsBoot.reload
         again.onclick = function () { location.reload() }
         box.appendChild(slow)

@@ -1,6 +1,9 @@
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { type FormEvent, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { LAST_EMAIL_KEY, api, getToken, login, safeNext } from '../api'
+import BrandMark from '../components/BrandMark'
 import LanguagePicker from '../components/LanguagePicker'
 import { t } from '../i18n'
 
@@ -57,70 +60,68 @@ export default function Login() {
   }
 
   return (
-    <div className="login-page" style={{ minHeight: '100%', display: 'grid', gridTemplateColumns: 'minmax(0, 340px)', justifyContent: 'center', justifyItems: 'center', alignContent: 'center', gap: 16, padding: 24 }}>
-      <form onSubmit={onSubmit} className="card" style={{ width: '100%', padding: 24 }}>
-        <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 20 }}>
-          Game<span style={{ color: 'var(--go)' }}>Sense</span>
-        </div>
+    <div className="login-page">
+      <form onSubmit={onSubmit} className="login-card">
+        <div className="login-brand"><BrandMark className="login-mark" />GameSense</div>
+        <h1 className="login-title">{requesting ? t('signup.request') : t('nav.signIn')}</h1>
 
-        {requestSent && <p role="status">{t('signup.sent')}</p>}
-        {requesting && <p>{t('signup.hint')}</p>}
+        {requestSent && (
+          <div className="notice notice--ok" role="status">
+            <CheckCircleIcon size={20} aria-hidden="true" />
+            <div className="notice-body">{t('signup.sent')}</div>
+          </div>
+        )}
+        {requesting && <p className="login-hint">{t('signup.hint')}</p>}
 
         {expired && !requesting && !requestSent && (
-          <div
-            role="status"
-            style={{
-              fontSize: 13,
-              color: 'var(--sand)',
-              background: 'var(--surface-2)',
-              borderRadius: 'var(--r-ctl)',
-              padding: '8px 11px',
-              marginBottom: 16,
-              lineHeight: 1.45,
-            }}
-          >
-            {t('api.signedOut')}
+          <div className="notice notice--warn" role="status">
+            <WarningIcon size={20} aria-hidden="true" />
+            <div className="notice-body">{t('api.signedOut')}</div>
           </div>
         )}
 
-        <label htmlFor="login-email" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{t('login.email')}</label>
-        <input
-          id="login-email"
-          className="input"
-          style={{ margin: '6px 0 14px' }}
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          autoFocus={!email}
-          required={requesting}
-          maxLength={requesting ? 254 : undefined}
-          readOnly={busy}
-        />
+        <div className="field">
+          <label htmlFor="login-email" className="field-label">{t('login.email')}</label>
+          <input
+            id="login-email"
+            className="input"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoFocus={!email}
+            required={requesting}
+            maxLength={requesting ? 254 : undefined}
+            readOnly={busy}
+          />
+        </div>
 
-        <label htmlFor="login-password" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{t('login.password')}</label>
-        <input
-          id="login-password"
-          className="input"
-          style={{ margin: '6px 0 14px' }}
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete={requesting ? 'new-password' : 'current-password'}
-          required={requesting}
-          minLength={requesting ? 8 : undefined}
-          maxLength={requesting ? 128 : undefined}
-          readOnly={busy}
-        />
+        <div className="field">
+          <label htmlFor="login-password" className="field-label">{t('login.password')}</label>
+          <input
+            id="login-password"
+            className="input"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={requesting ? 'new-password' : 'current-password'}
+            required={requesting}
+            minLength={requesting ? 8 : undefined}
+            maxLength={requesting ? 128 : undefined}
+            readOnly={busy}
+            aria-invalid={error ? true : undefined}
+          />
+        </div>
 
-        {error && <div role="alert" style={{ color: 'var(--skip)', fontSize: 13, marginBottom: 12 }}>{error}</div>}
+        {error && <p role="alert" className="field-error login-error">{error}</p>}
 
         <button className="btn btn--main" type="submit" disabled={busy}>
+          {busy && <span className="spinner" aria-hidden="true" />}
           {requesting ? t('signup.submit') : busy ? t('login.signingIn') : t('nav.signIn')}
         </button>
-        <button className="btn" type="button" onClick={switchMode} disabled={busy} style={{ marginTop: 8 }}>
+        <button className="btn btn--quiet" type="button" onClick={switchMode} disabled={busy}>
           {requesting ? t('signup.back') : t('signup.request')}
         </button>
       </form>

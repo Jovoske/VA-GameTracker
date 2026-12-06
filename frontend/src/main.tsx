@@ -13,6 +13,7 @@ import { installCrashReporting } from './crash'
 import { startLanguage } from './i18n'
 import { registerServiceWorker } from './serviceWorker'
 import './theme.css'
+import './ui.css'
 
 // First, so a crash while the app starts is reported too.
 installCrashReporting()

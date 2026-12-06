@@ -82,16 +82,16 @@ const assert=require('node:assert/strict');
   .filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&!el.classList.contains('skip-link')&&(r.height<44||r.width<44)})
   .map(el=>`${el.tagName} ${(el.getAttribute('aria-label')||el.textContent||'').trim().slice(0,30)} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`));
 
- // ── 320 px: five tabs and "More"; nothing off the edge (K-11) ──
+ // ── 320 px: four tabs and "More", the same five at every width; nothing off the edge (K-11) ──
  let page=await newPage({width:320,height:640},{at:afternoon});
  await page.goto(base+'/stands');
  await page.locator('.ww-line').first().waitFor();
  const bar=await page.evaluate(()=>{const t=document.querySelector('.tabbar');return{scroll:t.scrollWidth,client:t.clientWidth,shown:[...t.querySelectorAll(':scope > a, .tab-more-btn')].filter(a=>a.getBoundingClientRect().width>0).map(a=>a.textContent.trim())}});
  assert.equal(bar.scroll,bar.client,'nothing behind a sideways scroll');
- assert.deepEqual(bar.shown,['Tonight','Photos','Map','More']);
+ assert.deepEqual(bar.shown,['Tonight','Photos','Map','Stands','More']);
  await page.getByRole('button',{name:'More'}).click();
  const menu=page.locator('#more-menu');await menu.waitFor();
- assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Insights','Settings']);
+ assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Animals','Insights','Settings']);
  for(const h of await menu.locator('a').evaluateAll(as=>as.map(a=>a.getBoundingClientRect().height)))assert.ok(h>=56,`a More row is ${h}px`);
  await page.keyboard.press('Escape');await menu.waitFor({state:'detached'});
  await page.getByRole('button',{name:'More'}).click();await menu.getByRole('link',{name:'Settings'}).click();

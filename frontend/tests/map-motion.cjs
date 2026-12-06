@@ -58,7 +58,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.waitForTimeout(400);
     assert.ok(Math.abs(await page.evaluate(() => window.__gsMap.getBearing()) - 45) < 0.01,
       'intentional rotation remains available');
-    await page.locator('nav.tabbar').getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.locator('nav.tabbar').getByRole('link', { name: 'Photos', exact: true }).click();
     await page.waitForTimeout(300);
     assert.deepEqual(errors, [], 'subsequent motion and leaving the map must not crash');
     console.log('PASS: overlapping touch rotations, north snap, later zoom/rotation, and teardown.');
