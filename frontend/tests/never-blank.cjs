@@ -105,7 +105,9 @@ const server=http.createServer((req,res)=>{
  const fresh=page=>page.locator('.tn-fresh').innerText();
  const waitFresh=(page,re)=>page.waitForFunction(re=>new RegExp(re).test(document.querySelector('.tn-fresh')?.textContent||''),re.source,{timeout:25000});
  // The bar's four tabs (Tonight, Photos, Map, Stands); the rest are under More.
- const tab=(page,name)=>page.locator('nav.tabbar > a',{hasText:name}).click();
+ // A page in the bar is one tap; the others (Cameras, Animals, Insights, Settings) are under More.
+ const BAR=['Tonight','Photos','Map','Stands'];
+ const tab=async(page,name)=>{if(BAR.includes(name))return page.locator('nav.tabbar > a',{hasText:name}).click();await page.locator('.tab-more-btn').click();await page.locator('#more-menu a',{hasText:name}).click()};
  const set=(o)=>{hanging.forEach(s=>s.destroy());hanging.clear();Object.assign(net,{mode:'pass',only:null,missing:null,missingOnce:false,brokenPlan:false,hangMe:false,entryMissing:false},o)};
  const states=page=>page.locator('.stand-state').allInnerTexts();
  try {
