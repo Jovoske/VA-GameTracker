@@ -3,7 +3,6 @@ import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
 import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { KeyIcon } from '@phosphor-icons/react/dist/csr/Key'
-import { NotebookIcon } from '@phosphor-icons/react/dist/csr/Notebook'
 import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { ScanIcon } from '@phosphor-icons/react/dist/csr/Scan'
@@ -20,7 +19,6 @@ import { confirmSignOut } from '../sits'
 import { useOnServerLanguage } from '../hooks'
 import LanguagePicker from '../components/LanguagePicker'
 import { type Key, LANGS, fmtList, fmtNumber, lasted, t, tOr, tn, useLang } from '../i18n'
-import HarvestBook from '../components/HarvestBook'
 import AccessRequests from '../components/AccessRequests'
 import NotificationSettings from '../components/NotificationSettings'
 import { resetChoices } from '../components/PhotoFix'
@@ -746,7 +744,7 @@ export default function Admin() {
         <NotificationSettings />
       </div>
 
-      {/* ── Hunting ── the animals the evening advice is about, and the harvest. */}
+      {/* ── Hunting ── the animals the evening advice is about. */}
       <h2 className="group-title">{t('set.hunting')}</h2>
       <div className="group set-group">
         <SettingsSection id="advice" icon={<PawPrintIcon size={20} />} title={t('admin.advice')}
@@ -813,7 +811,6 @@ export default function Admin() {
           )}
         </SettingsSection>
 
-        {me && !viewer && <HarvestBook admin={admin} icon={<NotebookIcon size={20} />} />}
       </div>
 
       {/* ── Cameras ── the logins their photos come through. */}

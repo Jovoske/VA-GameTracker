@@ -104,10 +104,11 @@ const server=http.createServer((req,res)=>{
  const open=async(ctx)=>{const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));return page};
  const fresh=page=>page.locator('.tn-fresh').innerText();
  const waitFresh=(page,re)=>page.waitForFunction(re=>new RegExp(re).test(document.querySelector('.tn-fresh')?.textContent||''),re.source,{timeout:25000});
- // The bar's four tabs (Tonight, Photos, Map, Stands); the rest are under More.
+ // The bar's three tabs (Tonight, Photos, Map); the rest are under More, and Stands has none.
  // A page in the bar is one tap; the others (Cameras, Animals, Insights, Settings) are under More.
- const BAR=['Tonight','Photos','Map','Stands'];
- const tab=async(page,name)=>{if(BAR.includes(name))return page.locator('nav.tabbar > a',{hasText:name}).click();await page.locator('.tab-more-btn').click();await page.locator('#more-menu a',{hasText:name}).click()};
+ const BAR=['Tonight','Photos','Map'];
+ // Stands has no tab any more: reached in the app, without a reload, as its links do.
+ const tab=async(page,name)=>{if(name==='Stands')return page.evaluate(()=>{history.pushState({},'','/stands');dispatchEvent(new PopStateEvent('popstate'))});if(BAR.includes(name))return page.locator('nav.tabbar > a',{hasText:name}).click();await page.locator('.tab-more-btn').click();await page.locator('#more-menu a',{hasText:name}).click()};
  const set=(o)=>{hanging.forEach(s=>s.destroy());hanging.clear();Object.assign(net,{mode:'pass',only:null,missing:null,missingOnce:false,brokenPlan:false,hangMe:false,entryMissing:false},o)};
  const states=page=>page.locator('.stand-state').allInnerTexts();
  try {
@@ -121,7 +122,7 @@ const server=http.createServer((req,res)=>{
   set({mode:'drop'});await page.reload();await page.locator('.tn-verdict').waitFor();
   await waitFresh(page,/^No signal\. Plan from just now\./);
   await tab(page,'Map');await page.locator('.maplibregl-canvas').waitFor({timeout:20000});
-  assert.equal(await page.locator('nav.tabbar > a').count(),4,'the map opens with no signal: its code was stored on the first visit');
+  assert.equal(await page.locator('nav.tabbar > a').count(),3,'the map opens with no signal: its code was stored on the first visit');
   await tab(page,'Stands');await page.locator('.stand-fresh').waitFor();
   assert.match(await page.locator('.stand-fresh').innerText(),/^No signal\. Stands from just now\./);
   assert.match(await page.locator('#stand-s1').innerText(),/Yours tonight/,'who you are is saved too');
@@ -180,7 +181,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>/still didn’t load/.test(document.querySelector('.crashed').textContent),null,{timeout:15000});
   for(let i=0;i<20&&!reports.some(r=>r.kind==='chunk'&&r.route==='/map');i++)await page.waitForTimeout(250);
   assert.ok(reports.some(r=>r.kind==='chunk'&&r.route==='/map'),'a file still missing after the reload is reported');
-  assert.equal(await page.locator('nav.tabbar > a').count(),4,'a file that stays missing: a message, the tab bar kept');
+  assert.equal(await page.locator('nav.tabbar > a').count(),3,'a file that stays missing: a message, the tab bar kept');
   await tab(page,'Stands');await page.locator('.stand-entry').first().waitFor();
   assert.equal(await page.locator('.crashed').count(),0,'another tab clears it');
   await ctx.close();
@@ -199,7 +200,7 @@ const server=http.createServer((req,res)=>{
   set({});
   set({brokenPlan:true});await page.goto(base+'/');await page.locator('.crashed').waitFor();
   assert.match(await page.locator('.crashed').innerText(),/Something broke\./);
-  assert.equal(await page.locator('nav.tabbar > a').count(),4);
+  assert.equal(await page.locator('nav.tabbar > a').count(),3);
   const kept=await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('gs_cache:')));
   assert.ok(!kept.some(k=>k.startsWith('gs_cache:/forecast/tonight')),'the saved plan that broke Tonight is dropped');
   assert.ok(kept.includes('gs_cache:/stands')&&kept.includes('gs_cache:/sits'),'Stands’ saved copies are not Tonight’s to drop');

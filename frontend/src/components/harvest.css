@@ -41,12 +41,3 @@
 @media (max-width: 359.98px) {
   .hv-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
-
-/* Settings: the season's lines. */
-.hv-line {
-  display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 56px; padding: 10px 4px;
-  border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
-}
-.hv-line:disabled { cursor: default; }
-.hv-line b { font-size: var(--fs-body); font-weight: 500; }
-.hv-line span { font-size: var(--fs-caption); color: var(--text-dim); }

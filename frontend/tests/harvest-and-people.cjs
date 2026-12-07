@@ -133,28 +133,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  assert.deepEqual(nothing,[true,false]);
  await page.close();
 
- // ── Settings: the member's own lines, the admin's book and its CSV ──
- page=await newPage();
- await page.goto(base+'/settings#harvest');
- const sec=page.locator('#harvest');await sec.locator('.hv-line').first().waitFor();
- assert.equal(await sec.locator('.settings-section-name').innerText(),'Your harvest');
- assert.equal(await sec.getByRole('button',{name:/Download the season/}).count(),0);
- assert.match(await sec.locator('.hv-line').first().innerText(),/Wild boar, male, adult · seal CU-0412/);
- await page.close();
- role='admin';
- page=await newPage();
- await page.goto(base+'/settings#harvest');
- const adm=page.locator('#harvest');await adm.locator('.hv-line').first().waitFor();
- assert.equal(await adm.locator('.settings-section-name').innerText(),'Harvest book');
- const [dl]=await Promise.all([page.waitForEvent('download'),adm.getByRole('button',{name:'Download the season (CSV)'}).click()]);
- assert.equal(dl.suggestedFilename(),'harvest-2026-27.csv');
- assert.ok(fs.readFileSync(await dl.path(),'utf8').includes('Wild boar'));
- await page.close();
- role='viewer';
- page=await newPage();
- await page.goto(base+'/settings');await page.locator('#password').waitFor();
- assert.equal(await page.locator('#harvest').count(),0,'viewers have no harvest book');
- await page.close();
 
  // ── Photos: People & vehicles, an admin's alone ──
  role='admin';
