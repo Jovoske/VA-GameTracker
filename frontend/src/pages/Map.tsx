@@ -1,12 +1,15 @@
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { FrameCornersIcon } from '@phosphor-icons/react/dist/csr/FrameCorners'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { NavigationArrowIcon } from '@phosphor-icons/react/dist/csr/NavigationArrow'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
 import { StackIcon } from '@phosphor-icons/react/dist/csr/Stack'
+import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { ageLabel, api, fromEarlierNight, getFresh, noAnswer, noAnswerWords, peek, peekMe, savedCopy, thumbUrl, whenLabel, whoAmI, type Got, type StaleWhy } from '../api'
 import { useRefetchOnReturn } from '../hooks'
@@ -842,24 +845,26 @@ export default function MapPage() {
       })
 
   if (fatal) return <div className="map-page map-page--fatal">
-    <h1 className="page-title">{t('nav.map')}</h1>
-    <div className="map-message map-message--error" role="alert">{fatal}</div>
-    <div className="map-actions"><Link className="map-button" to="/stands">{t('nav.stands')}</Link><Link className="map-button" to="/cameras">{t('nav.cameras')}</Link></div>
+    <header className="page-head"><div className="page-head-text"><h1 className="page-title">{t('nav.map')}</h1></div></header>
+    <div className="notice notice--danger" role="alert"><WarningCircleIcon size={20} aria-hidden="true" /><div className="notice-body"><span className="notice-text">{fatal}</span></div></div>
+    <div className="btn-row map-fatal-links"><Link className="btn btn--secondary" to="/stands">{t('nav.stands')}</Link><Link className="btn btn--secondary" to="/cameras">{t('nav.cameras')}</Link></div>
   </div>
 
-  return <div className="map-page" style={{ '--pin-scale': prefs.bigPins ? 1.25 : 1 } as CSSProperties}>
+  return <div className={`map-page${prefs.bigPins ? ' map-page--big-pins' : ''}`}>
     <h1 className="sr-only">{t('nav.map')}</h1>
     {/* Tonight's wind says nothing about where the game was, and the views that show
         that turn the wind off: the map gets the room instead. */}
     {view === 'cameras' && <button type="button" className="map-windbar" aria-expanded={windOpen} aria-controls="map-wind-more" onClick={() => setWindOpen(v => !v)}>
-      <span className="wind-direction" aria-hidden="true"><svg viewBox="0 0 40 40" style={{ transform: from == null ? undefined : `rotate(${downwind(from) - bearing}deg)` }}><circle cx="20" cy="20" r="18" />{from != null && <path d="M20 29V11m-6 6 6-6 6 6" />}</svg></span>
+      <span className={`wind-direction${from == null ? ' wind-direction--none' : ''}`} aria-hidden="true">{from != null
+        ? <svg viewBox="0 0 40 40" style={{ transform: `rotate(${downwind(from) - bearing}deg)` }}><circle cx="20" cy="20" r="18" /><path d="M20 29V11m-6 6 6-6 6 6" /></svg>
+        : <WindIcon size={22} />}</span>
       <span className="map-wind-reading">
         <span>{windLabel}</span>
         <strong>{windWord}</strong>
         {from != null && <em>{scentTowards(downwind(from))}</em>}
       </span>
-      <span className="map-wind-speed"><strong>{speed == null || !data ? '—' : Math.round(speed)}</strong><span>km/h</span></span>
-      <span className="map-wind-chevron" aria-hidden="true">{windOpen ? '▴' : '▾'}</span>
+      {speed != null && data && <span className="map-wind-speed"><strong>{Math.round(speed)}</strong><span>km/h</span></span>}
+      <CaretDownIcon className="map-wind-chevron" size={18} aria-hidden="true" />
     </button>}
     <div className="map-stage" ref={stageRef} data-editing={editing ? 'true' : undefined} data-labels={zoom >= LABEL_ZOOM ? 'on' : undefined}
       data-view={view === 'cameras' ? undefined : view}
@@ -935,7 +940,7 @@ export default function MapPage() {
           snap={snap} onSnap={setSnap} onClose={closeSheet} onHeight={onSheetHeight}
           returnFocus={() => selected ? mapEl.current?.querySelector(`.map-pin[data-kind="${selected.kind}"][data-id="${selected.id}"]`) : null}
           focusKey={sheet === 'settings' ? 'settings' : `${sheet}-${selKey}`}
-          header={sheet === 'settings' ? <><span className="map-eyebrow">{t('nav.map')}</span><h2 className="bsheet-name">{t('mapPage.howLooks')}</h2></>
+          header={sheet === 'settings' ? <h2 className="bsheet-name">{t('mapPage.howLooks')}</h2>
             : sheet === 'pick' ? <PickHeader count={pick!.length} />
               : stand ? <StandHeader stand={stand} /> : camera ? <CameraHeader camera={camera} /> : zone ? <ZoneHeader zone={zone} /> : null}>
           {sheet === 'settings' && <MapSheet view={view} onView={setView} prefs={prefs} onPrefs={setPrefs} onRetryBase={() => { if (fallbackFrom || tileErr) retryTiles() }} zoom={zoom} baseNote={baseNote}

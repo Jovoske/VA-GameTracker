@@ -16,6 +16,7 @@ import { useRefetchOnReturn } from '../hooks'
 import { type Key, t } from '../i18n'
 import { confirmLeave } from '../map/draftGuard'
 import { checkThisDevice, listenForNewSubscriptions } from '../push'
+import { loadMap } from '../mapChunk'
 import { useNewerBuild } from '../serviceWorker'
 import { confirmSignOut } from '../sits'
 import BrandMark from './BrandMark'
@@ -45,6 +46,8 @@ const PAGES: Page[] = [
   { to: '/insights', label: 'nav.insights', Ico: ChartLineUpIcon },
   { to: '/settings', label: 'nav.settings', Ico: GearIcon },
 ]
+// The map's code starts coming on touch, not on the click a moment later (mapChunk.ts).
+const warmMap = () => { loadMap().catch(() => {}) }
 const onPage = (path: string, p: { to: string; end?: boolean }) => (p.end ? path === p.to : path.startsWith(p.to))
 
 // How long the app can sit in the background before coming back to it checks this
@@ -65,6 +68,22 @@ export default function Layout() {
   const [more, setMore] = useState(false)
   const moreRef = useRef<HTMLDivElement>(null)
   useEffect(() => { setMore(false) }, [loc.pathname])
+  // A page opened from the More list: the link that had focus went with the list,
+  // which left focus nowhere (on the page body) and a keyboard or screen reader back
+  // at the top of the document. The new page's content takes it instead. A tab in
+  // the bar keeps it: that link is still there, as in a native tab bar.
+  // Shut without a choice (Escape, a tap elsewhere), focus goes back to "More".
+  const openedOn = useRef('')
+  useEffect(() => {
+    if (more) { openedOn.current ||= loc.pathname; return }
+    if (!openedOn.current) return
+    const moved = openedOn.current !== loc.pathname
+    openedOn.current = ''
+    const el = document.activeElement
+    if (el && el !== document.body) return
+    if (moved) document.getElementById('main-content')?.focus({ preventScroll: true })
+    else moreRef.current?.querySelector<HTMLElement>('.tab-more-btn')?.focus({ preventScroll: true })
+  }, [more, loc.pathname])
   useEffect(() => {
     if (!more) return
     const away = (e: PointerEvent) => { if (!moreRef.current?.contains(e.target as Node)) setMore(false) }
@@ -154,7 +173,8 @@ export default function Layout() {
       {/* Phone: thumb-reachable bottom tabs. */}
       <nav className="tabbar" aria-label={t('nav.main')} ref={tabbar}>
         {PAGES.filter((p) => p.bar).map(({ to, label, Ico, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}
+            onPointerDown={to === '/map' ? warmMap : undefined}>
             {({ isActive }) => (
               <>
                 <span className="ico">

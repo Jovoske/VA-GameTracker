@@ -1,3 +1,4 @@
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type { Map } from 'maplibre-gl'
 import { useEffect, useState } from 'react'
 import { areaM2, crossesItself, distanceM, formatArea, formatDistance, isNewCorner, nearFirstCorner, type LngLat } from './geometry'
@@ -110,14 +111,14 @@ export default function CrosshairEditor({ map, editing, center, busy, err, onCha
         <strong>{title}</strong>
         <p className={crossed || closeCrosses ? 'map-editor-hint map-editor-hint--warn' : 'map-editor-hint'} aria-live="polite">{hint}</p>
       </div>
-      <button type="button" className="map-editor-x" aria-label={t('common.cancel')} onClick={cancel}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      <button type="button" className="icon-btn map-editor-x" aria-label={t('common.cancel')} onClick={cancel}>
+        <XIcon size={20} weight="bold" aria-hidden="true" />
       </button>
     </div>
 
     {confirmCancel ? <div className="map-editor-confirm" role="alertdialog" aria-label={t('edit.throwAway')}>
       <p>{t('edit.throwAway')}</p>
-      <div className="map-editor-row"><button type="button" className="map-button" onClick={onCancel}>{t('notes.throwAwayBtn')}</button><button type="button" className="map-button map-button--primary" onClick={() => setConfirmCancel(false)}>{t('edit.keepDrawing')}</button></div>
+      <div className="map-editor-row"><button type="button" className="btn btn--danger" onClick={onCancel}>{t('notes.throwAwayBtn')}</button><button type="button" className="btn" onClick={() => setConfirmCancel(false)}>{t('edit.keepDrawing')}</button></div>
     </div> : <>
       {zone && editing.step === 'place' && <>
         <p className="map-editor-status" aria-live="polite">
@@ -126,23 +127,24 @@ export default function CrosshairEditor({ map, editing, center, busy, err, onCha
           {area && <span>{area}</span>}
         </p>
         <div className="map-editor-row">
-          <button type="button" className="map-button map-editor-side" disabled={!pts.length || busy} onClick={() => onChange({ ...editing, points: pts.slice(0, -1) })}>{t('common.undo')}</button>
-          <button type="button" className="map-button map-button--primary map-editor-main" disabled={!canAdd || busy} onClick={addCorner}>{t('edit.addCorner')}</button>
-          {pts.length >= 3 && <button type="button" className="map-button map-editor-side" disabled={busy || crossed || closeCrosses} onClick={() => onChange({ ...editing, step: 'name' })}>{t('edit.finish')}</button>}
+          <button type="button" className="btn btn--secondary btn--inline map-editor-side" disabled={!pts.length || busy} onClick={() => onChange({ ...editing, points: pts.slice(0, -1) })}>{t('common.undo')}</button>
+          <button type="button" className="btn map-editor-main" disabled={!canAdd || busy} onClick={addCorner}>{t('edit.addCorner')}</button>
+          {pts.length >= 3 && <button type="button" className="btn btn--secondary btn--inline map-editor-side" disabled={busy || crossed || closeCrosses} onClick={() => onChange({ ...editing, step: 'name' })}>{t('edit.finish')}</button>}
         </div>
       </>}
 
       {(!zone || editing.step === 'name') && <form className="map-editor-form" onSubmit={e => { e.preventDefault(); if (!nameMissing && !busy) onSave(center) }}>
         {zone && <p className="map-editor-status"><span>{t('edit.corners', { count: pts.length })}</span>{area && <span>{area}</span>}</p>}
-        {editing.kind !== 'camera' && (zone || !editing.id) && <label className="map-field">{t('animals.name')}
-          <input maxLength={80} value={editing.name} disabled={busy} placeholder={zone ? t('edit.zonePlaceholder') : t('edit.standPlaceholder')} onChange={e => onChange({ ...editing, name: e.target.value })} />
-        </label>}
+        {editing.kind !== 'camera' && (zone || !editing.id) && <div className="field map-editor-field">
+          <label className="field-label" htmlFor="map-edit-name">{t('animals.name')}</label>
+          <input id="map-edit-name" className="input" maxLength={80} value={editing.name} disabled={busy} autoComplete="off" enterKeyHint="done" placeholder={zone ? t('edit.zonePlaceholder') : t('edit.standPlaceholder')} onChange={e => onChange({ ...editing, name: e.target.value })} />
+        </div>}
         <div className="map-editor-row">
-          {zone && <button type="button" className="map-button map-editor-side" disabled={busy} onClick={() => onChange({ ...editing, step: 'place' })}>{t('common.back')}</button>}
-          <button className="map-button map-button--primary map-editor-main" disabled={busy || nameMissing || (!zone && !center)}>{busy ? t('common.saving') : zone ? t('edit.saveBedding') : t('edit.saveHere')}</button>
+          {zone && <button type="button" className="btn btn--secondary btn--inline map-editor-side" disabled={busy} onClick={() => onChange({ ...editing, step: 'place' })}>{t('common.back')}</button>}
+          <button className="btn map-editor-main" disabled={busy || nameMissing || (!zone && !center)}>{busy ? t('common.saving') : zone ? t('edit.saveBedding') : t('edit.saveHere')}</button>
         </div>
       </form>}
-      {err && <p className="map-inline-error" role="alert">{err} <button type="button" className="map-link" disabled={busy} onClick={() => onSave(center)}>{t('common.tryAgain')}</button></p>}
+      {err && <p className="map-inline-error" role="alert">{err} <button type="button" className="btn btn--quiet btn--inline btn--small" disabled={busy} onClick={() => onSave(center)}>{t('common.tryAgain')}</button></p>}
     </>}
   </div>
 }

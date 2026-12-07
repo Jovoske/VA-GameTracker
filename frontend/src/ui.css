@@ -230,3 +230,19 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
 .choice[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .choice:disabled { opacity: 0.5; cursor: default; }
 @media (hover: hover) { .choice:hover:not(:disabled):not([aria-pressed='true']) { background: var(--surface-3); } }
+
+/* ── route wait ── a page whose code is still on its way (the map). Fills the
+   space the page will take, so nothing below jumps when it lands, and says so
+   only after a moment: a chunk that arrives quickly never flashes the words. */
+.route-wait {
+  display: grid; place-items: center; min-height: calc(100dvh - var(--tabbar-h, 64px) - var(--s-8));
+  color: var(--text-dim); font-size: var(--fs-sub);
+  animation: route-wait-in var(--d-base) var(--ease-out) 300ms both;
+}
+@keyframes route-wait-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .route-wait { animation-duration: 1ms; } }
+/* The page's content takes focus after a page opened from the More list (Layout.tsx);
+   it is a landmark, not a control, so it is not ringed. */
+#main-content:focus { outline: none; }
+/* Menus arrive by fading alone when the phone asks for less motion, as sheets do. */
+@media (prefers-reduced-motion: reduce) { .menu, .more-menu { animation-name: sheet-dim; } }

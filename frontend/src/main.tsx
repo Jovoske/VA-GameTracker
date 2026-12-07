@@ -28,7 +28,16 @@ const router = createBrowserRouter([{ path: '*', element: <App />, errorElement:
 
 // In the phone's language from the first paint: its words are fetched first (from the
 // phone itself once the app is installed), for a couple of seconds at most.
-void startLanguage().then(() => {
+// And in the app's own lettering: the typeface is only asked for once text using it
+// is on screen, so the first page painted in the phone's sans and then jumped to
+// Plex as it landed (font-display: swap). Asked for now, beside the words, it is
+// there for the first paint; from the installed app's store that is a few
+// milliseconds. A quarter of a second at most, then the page paints regardless.
+const typeface = Promise.race([
+  document.fonts?.load('1em "IBM Plex Sans Variable"').catch(() => {}),
+  new Promise((r) => setTimeout(r, 250)),
+])
+void Promise.all([startLanguage(), typeface]).then(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <RouterProvider router={router} />

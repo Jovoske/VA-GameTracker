@@ -1,3 +1,5 @@
+import { CloudArrowDownIcon } from '@phosphor-icons/react/dist/csr/CloudArrowDown'
+import { CloudCheckIcon } from '@phosphor-icons/react/dist/csr/CloudCheck'
 import { useEffect, useState } from 'react'
 import { api, getFresh, noAnswer, type Failure } from '../api'
 import { fmtNumber, t } from '../i18n'
@@ -129,8 +131,13 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
 
   return <section aria-labelledby="msheet-offline" className="msheet-offline">
     <h3 id="msheet-offline">{t('offline.title')}</h3>
-    <p className={`msheet-status${saved && !part ? ' msheet-status--saved' : ''}`} role="status">{status}</p>
-    {saved && !part && <p className="msheet-note">{t('offline.withAll', { base: baseLabel(saved.base) })}</p>}
+    <div className="msheet-state">
+      <span className={`msheet-state-icon${saved && !part ? ' is-saved' : ''}`} aria-hidden="true">{saved && !part ? <CloudCheckIcon size={22} /> : <CloudArrowDownIcon size={22} />}</span>
+      <div className="msheet-state-text">
+        <p className={`msheet-status${saved && !part ? ' msheet-status--saved' : ''}`} role="status">{status}</p>
+        {saved && !part && <p className="msheet-note">{t('offline.withAll', { base: baseLabel(saved.base) })}</p>}
+      </div>
+    </div>
     {notes.map(n => <p key={n} className="msheet-note msheet-note--warn">{n}</p>)}
 
     {/* Two savable map types: say which. Esri's world imagery can't be kept. */}
@@ -140,13 +147,16 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
     {base === 'world' && <p className="msheet-note">{t('offline.worldNo', { base: baseLabel('world') })}</p>}
 
     {busy ? <div className="msheet-progress" role="status">
-      <span>{progressWords(progress)}</span>
-      <button type="button" className="map-button" onClick={stopDownload}>{t('offline.stop')}</button>
-    </div> : <button type="button" className="map-button map-button--primary map-button--big" disabled={!box} onClick={run}>
+      <div className="msheet-progress-text">
+        <span>{progressWords(progress)}</span>
+        <span className="msheet-bar" aria-hidden="true"><i style={{ width: `${Math.round(100 * Math.min(1, progress.done / Math.max(1, progress.total)))}%` }} /></span>
+      </div>
+      <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={stopDownload}>{t('offline.stop')}</button>
+    </div> : <button type="button" className="btn btn--main msheet-download" disabled={!box} onClick={run}>
       {part && saved?.base === choice ? t('offline.finish') : saved || leftovers ? t('offline.again') : t('offline.download')}
     </button>}
     {busy && <p className="msheet-note">{t('offline.carriesOn')}</p>}
-    {p && !busy && <details className="msheet-numbers">
+    {p && !busy && <details className="fold fold--quiet msheet-numbers">
       <summary>{t('offline.about', { size: sizeLabel(p.bytes) })}</summary>
       <p>{estate
         ? t('offline.squaresOver', { n: count(p.tiles), min: p.minZoom, max: p.maxZoom, area: km(estate) })
@@ -154,23 +164,26 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
     </details>}
     {!box && estateErr && <p className="msheet-note msheet-note--warn">{estateErr} {t('offline.needsSignal')}</p>}
     {outcome && !busy && (outcome.ok ? <p className="msheet-note" role="status">{outcome.text}</p> : <InlineError text={outcome.text} />)}
-    {(saved || leftovers > 0) && !busy && (asking
-      ? <div className="map-confirm" role="group" aria-label={t('offline.removeLabel')}>
-          <p>{t('offline.removeAsk')}</p>
-          <div className="map-actions"><button type="button" className="map-button" onClick={remove}>{t('common.remove')}</button><button type="button" className="map-button" onClick={() => setAsking(false)}>{t('common.keep')}</button></div>
-        </div>
-      : <button type="button" className="map-link" onClick={() => setAsking(true)}>{t('offline.removeFromPhone')}</button>)}
-
     {admin && estate && <div className="msheet-box">
       <p className="msheet-note">
         {t(estate.box_set ? 'offline.boxSet' : 'offline.boxDrawn', { area: km(estate) })}
       </p>
       {farOff.length > 0 && <p className="msheet-note msheet-note--warn">{farWords(farOff)}</p>}
-      <div className="map-actions">
-        <button type="button" className="map-button" disabled={boxBusy} onClick={() => { const v = viewBox(); if (v) setBox(v) }}>{t('offline.useView')}</button>
-        {estate.box_set && <button type="button" className="map-button" disabled={boxBusy} onClick={() => setBox(null)}>{t('offline.roundAll')}</button>}
+      <div className="btn-row">
+        <button type="button" className="btn btn--secondary" disabled={boxBusy} onClick={() => { const v = viewBox(); if (v) setBox(v) }}>{t('offline.useView')}</button>
+        {estate.box_set && <button type="button" className="btn btn--secondary" disabled={boxBusy} onClick={() => setBox(null)}>{t('offline.roundAll')}</button>}
       </div>
       {boxErr && <InlineError text={boxErr} />}
     </div>}
+
+    {/* Last: the one destructive action, asked for twice. */}
+    {(saved || leftovers > 0) && !busy && (asking
+      ? <div className="notice notice--danger map-confirm" role="group" aria-label={t('offline.removeLabel')}>
+          <div className="notice-body">
+            <span className="notice-text">{t('offline.removeAsk')}</span>
+            <div className="btn-row map-confirm-buttons"><button type="button" className="btn btn--secondary" onClick={() => setAsking(false)}>{t('common.keep')}</button><button type="button" className="btn btn--danger-solid" onClick={remove}>{t('common.remove')}</button></div>
+          </div>
+        </div>
+      : <button type="button" className="btn btn--danger msheet-remove" onClick={() => setAsking(true)}>{t('offline.removeFromPhone')}</button>)}
   </section>
 }

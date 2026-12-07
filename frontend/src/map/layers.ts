@@ -17,7 +17,7 @@ export function setSource(map: Map, id: string, features: GeoJSON.Feature[]) { (
 export function addLayers(map: Map) {
   const c = {
     bg: token('--bg', '#0F110F'), text: token('--text', '#ECEEE8'), sand: token('--sand', '#D8B878'),
-    teal: token('--teal', '#3FB9B0'), camera: token('--camera', '#A9C2C8'),
+    teal: token('--accent', '#A5C882'), camera: token('--camera', '#A9C2C8'),
     clean: token(windToken('clean'), '#6FCB7F'), carries: token(windToken('scent_carries'), '#E3A008'), quiet: token(windToken(''), '#8A9A92'),
   }
   const wind: ExpressionSpecification = ['match', ['get', 'status'], 'clean', c.clean, 'scent_carries', c.carries, c.quiet]

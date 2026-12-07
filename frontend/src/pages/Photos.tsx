@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
@@ -80,15 +80,71 @@ function readPick(): Pick {
   }
 }
 
+/** The feed's address for a choice of chips, and for the page after `after`. */
+function feedPath(pick: Pick, after?: Cursor | null): string {
+  const q = new URLSearchParams()
+  if (pick.people) q.set('people', 'true')
+  else if (pick.species.length) q.set('species', pick.species.join(','))
+  if (pick.cameras.length) q.set('cameras', pick.cameras.join(','))
+  if (after) {
+    q.set('before', after.before)
+    if (after.before_id) q.set('before_id', after.before_id)
+  }
+  q.set('limit', String(PAGE))
+  return `/photos?${q.toString()}`
+}
+
 const timeOf = (iso: string) => fmtTime(iso)
 
 /** Newest first, as the server orders the feed: by when the photo was taken, then id. */
 const feedOrder = (a: Photo, b: Photo) =>
   Date.parse(b.captured_at) - Date.parse(a.captured_at) || (b.image_id < a.image_id ? -1 : b.image_id > a.image_id ? 1 : 0)
 
+/**
+ * One day of the feed: its heading and its tiles.
+ *
+ * Each older page used to build every tile on the page again, so by the fourth page
+ * a swipe that reached the end stalled while 240 photos were made over. A day whose
+ * photos have not changed is left as it is. Off screen, the browser skips laying it
+ * out and painting it (content-visibility), with its height held by an estimate from
+ * its rows so the scroll bar and the position do not jump.
+ */
+const DayGroup = memo(function DayGroup({ label, start, items, onOpen }: {
+  label: string; start: number; items: Photo[]; lang: string; onOpen: (i: number) => void
+}) {
+  const rows = Math.ceil(items.length / 3)
+  return (
+    <section className="photos-day-group" aria-label={label} style={{ ['--rows' as string]: rows }}>
+      <h2 className="photos-day">{label}</h2>
+      <div className="photos-grid">
+        {items.map((p, j) => (
+          <button
+            key={p.image_id}
+            type="button"
+            className={`photos-tile${p.has_person != null ? ' photos-tile--people' : ''}`}
+            onClick={() => onOpen(start + j)}
+            aria-label={`${t('wal.atCamera', { label: p.label, camera: p.camera })}, ${timeOf(p.captured_at)}`}
+          >
+            <img src={thumbUrl(p.image_id)} loading="lazy" decoding="async" draggable={false} alt="" />
+            <NoteMark count={p.notes_count} />
+            <span className="photos-tile-meta" aria-hidden="true">
+              <span className="photos-tile-label">{p.label}</span>
+              {p.group_size && p.group_size > 1 ? <span className="photos-tile-n">{p.group_size}</span> : null}
+              <span className="photos-tile-when">{timeOf(p.captured_at)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}, (a, b) => a.label === b.label && a.start === b.start && a.lang === b.lang && a.onOpen === b.onOpen
+  && a.items.length === b.items.length && a.items.every((p, i) => p === b.items[i]))
+
 export default function Photos() {
   const [params, setParams] = useSearchParams()
-  const [filters, setFilters] = useState<Filters | null>(null)
+  // The chips and the feed this session already has paint on the first frame: set
+  // from an effect, the page showed its skeleton for a frame on every return to it.
+  const [filters, setFilters] = useState<Filters | null>(() => peek<Filters>('/photos/filters')?.data ?? null)
   const [pick, setPick] = useState<Pick>(() => {
     // A link from a notification names the animal and camera; otherwise last choice.
     const sp = params.get('species')
@@ -98,8 +154,8 @@ export default function Photos() {
   })
   // The newest page from earlier in this session paints at once, then the network
   // replaces it: coming back to Photos from another tab is not "Loading…" again.
-  const [photos, setPhotos] = useState<Photo[] | null>(null)
-  const [nextBefore, setNextBefore] = useState<Cursor | null>(null)
+  const [photos, setPhotos] = useState<Photo[] | null>(() => peek<Page>(feedPath(pick))?.data.items ?? null)
+  const [nextBefore, setNextBefore] = useState<Cursor | null>(() => { const hit = peek<Page>(feedPath(pick)); return hit ? cursorOf(hit.data) : null })
   const [loadingMore, setLoadingMore] = useState(false)
   // Why the last older page didn't come: under "Show older photos", and in the viewer.
   const [moreErr, setMoreErr] = useState('')
@@ -140,18 +196,7 @@ export default function Photos() {
   }
   useEffect(() => () => ctl.current?.abort(), [])
 
-  const query = useCallback((after?: Cursor | null) => {
-    const q = new URLSearchParams()
-    if (pick.people) q.set('people', 'true')
-    else if (pick.species.length) q.set('species', pick.species.join(','))
-    if (pick.cameras.length) q.set('cameras', pick.cameras.join(','))
-    if (after) {
-      q.set('before', after.before)
-      if (after.before_id) q.set('before_id', after.before_id)
-    }
-    q.set('limit', String(PAGE))
-    return `/photos?${q.toString()}`
-  }, [pick])
+  const query = useCallback((after?: Cursor | null) => feedPath(pick, after), [pick])
 
   const load = useCallback(() => {
     const id = ++request.current
@@ -497,28 +542,7 @@ export default function Photos() {
 
       <div className="photos-feed" data-pending={pending || undefined}>
         {grouped.map((g) => (
-          <section key={g.day + g.start} className="photos-day-group" aria-label={g.label}>
-            <h2 className="photos-day">{g.label}</h2>
-            <div className="photos-grid">
-              {g.items.map((p, j) => (
-                <button
-                  key={p.image_id}
-                  type="button"
-                  className={`photos-tile${p.has_person != null ? ' photos-tile--people' : ''}`}
-                  onClick={() => setZoom(g.start + j)}
-                  aria-label={`${t('wal.atCamera', { label: p.label, camera: p.camera })}, ${timeOf(p.captured_at)}`}
-                >
-                  <img src={thumbUrl(p.image_id)} loading="lazy" decoding="async" draggable={false} alt="" />
-                  <NoteMark count={p.notes_count} />
-                  <span className="photos-tile-meta" aria-hidden="true">
-                    <span className="photos-tile-label">{p.label}</span>
-                    {p.group_size && p.group_size > 1 ? <span className="photos-tile-n">{p.group_size}</span> : null}
-                    <span className="photos-tile-when">{timeOf(p.captured_at)}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
+          <DayGroup key={g.day + g.start} label={g.label} start={g.start} items={g.items} lang={lang} onOpen={setZoom} />
         ))}
       </div>
 

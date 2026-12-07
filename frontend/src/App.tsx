@@ -1,8 +1,9 @@
 import { type ReactNode, Suspense, lazy } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, ScrollRestoration, useLocation } from 'react-router-dom'
 import { getToken, loginPath } from './api'
 import Layout from './components/Layout'
 import { t, useLang } from './i18n'
+import { loadMap } from './mapChunk'
 import Admin from './pages/Admin'
 import Animals from './pages/Animals'
 import Cameras from './pages/Cameras'
@@ -22,7 +23,7 @@ import Stands from './pages/Stands'
  * look at. Split out, the first load carries the verdict and nothing else, and
  * the map arrives when somebody actually asks for it.
  */
-const MapPage = lazy(() => import('./pages/Map'))
+const MapPage = lazy(loadMap)
 
 /** Signed out, the page asked for is kept for after signing in: an alert's photo
  *  opens once the hunter is back, not Tonight (audit D-10, I-22). */
@@ -35,6 +36,12 @@ export default function App() {
   // Every page below re-renders in a newly chosen language, from here down.
   useLang()
   return (
+    <>
+    {/* A tab or link opens its page at the top; Back returns to where the hunter
+        was on the page before (it used to open Tonight scrolled as far down as
+        Photos had been, and Back put Photos at the top). Pages paint from what the
+        session already holds, so the height is there to scroll back to. */}
+    <ScrollRestoration />
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route
@@ -62,7 +69,7 @@ export default function App() {
             // Says which thing is loading. A bare spinner here would be
             // indistinguishable from the map failing to come up at all, which on
             // a slow valley connection is the likelier reading.
-            <Suspense fallback={<div style={{ color: 'var(--text-dim)' }}>{t('map.loadingMap')}</div>}>
+            <Suspense fallback={<div className="route-wait" role="status">{t('map.loadingMap')}</div>}>
               <MapPage />
             </Suspense>
           }
@@ -73,5 +80,6 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   )
 }

@@ -180,7 +180,7 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
       <div className="weather-bars" role="img" aria-label={t('weather.barsLabel', { title, bars: buckets.map(b => `${bucketLabel(factor, b, pair)}: ${oneDecimal(b.rate)}`).join('. ') })}>
         {buckets.map(b => <div className="weather-bar-row" key={b.label} aria-hidden="true">
           <div className="weather-bar-label"><span>{bucketLabel(factor, b, pair)}</span><strong>{oneDecimal(b.rate)}</strong></div>
-          <div className="weather-bar-track"><div className={`weather-bar-fill${b === found?.more ? ' is-highest' : ''}`} style={{ width: `${max > 0 ? b.rate / max * 100 : 0}%` }} /></div>
+          <div className="weather-bar-track"><div className={`weather-bar-fill${b === found?.more ? ' is-highest' : ''}`} style={{ transform: `scaleX(${max > 0 ? b.rate / max : 0})` }} /></div>
         </div>)}
       </div>
       <p className="weather-bar-caption">{t('weather.barCaption', { count: driver?.sample_nights ?? 0 })}</p>

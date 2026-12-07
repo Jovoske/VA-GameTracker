@@ -1,3 +1,4 @@
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { createPortal } from 'react-dom'
@@ -55,19 +56,19 @@ export default function ReplayBar({ replay: r, cameras, photo, onPhoto, onClose 
           {r.nights?.map((n, i) => <option key={n.night} value={n.night}>{nightLabel(n.night, i === 0, n.so_far)} · {nightCount(n.visits)}</option>)}
         </select>
       </label>
-      <button type="button" className="mode-bar-x" aria-label={tr('replay.close')} onClick={onClose}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      <button type="button" className="icon-btn mode-bar-x" aria-label={tr('replay.close')} onClick={onClose}>
+        <XIcon size={20} weight="bold" aria-hidden="true" />
       </button>
     </div>
-    {r.nightsErr && <p className="map-inline-error" role="alert">{r.nightsErr} <button type="button" className="map-link" onClick={r.reloadNights}>{tr('common.tryAgain')}</button></p>}
-    {r.err && <p className="map-inline-error" role="alert">{r.err} <button type="button" className="map-link" onClick={r.reload}>{tr('common.tryAgain')}</button></p>}
+    {r.nightsErr && <p className="map-inline-error" role="alert">{r.nightsErr} <button type="button" className="btn btn--quiet btn--inline btn--small" onClick={r.reloadNights}>{tr('common.tryAgain')}</button></p>}
+    {r.err && <p className="map-inline-error" role="alert">{r.err} <button type="button" className="btn btn--quiet btn--inline btn--small" onClick={r.reload}>{tr('common.tryAgain')}</button></p>}
     <div className="replay-controls">
-      <button type="button" className="map-button replay-step" disabled={!r.data || r.t <= 0} onClick={() => r.setT(r.t - STEP)} aria-label={tr('replay.back5')}>{tr('replay.minus5')}</button>
-      <button type="button" className="map-button map-button--primary replay-play" disabled={!r.data || empty} onClick={r.play}
+      <button type="button" className="btn btn--secondary btn--inline replay-step" disabled={!r.data || r.t <= 0} onClick={() => r.setT(r.t - STEP)} aria-label={tr('replay.back5')}>{tr('replay.minus5')}</button>
+      <button type="button" className="btn btn--inline replay-play" disabled={!r.data || empty} onClick={r.play}
         aria-label={r.playing ? tr('replay.pause') : tr('replay.play')}>
         {r.playing ? <PauseIcon size={26} weight="fill" /> : <PlayIcon size={26} weight="fill" />}
       </button>
-      <button type="button" className="map-button replay-step" disabled={!r.data || r.t >= r.total} onClick={() => r.setT(r.t + STEP)} aria-label={tr('replay.fwd5')}>{tr('replay.plus5')}</button>
+      <button type="button" className="btn btn--secondary btn--inline replay-step" disabled={!r.data || r.t >= r.total} onClick={() => r.setT(r.t + STEP)} aria-label={tr('replay.fwd5')}>{tr('replay.plus5')}</button>
       <p className="replay-now">
         <strong>{now}</strong>
         {status && <span>{status}</span>}

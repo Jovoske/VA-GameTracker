@@ -420,6 +420,8 @@ function lastSeenLine(c: Camera, imgs: Img[]): string {
 }
 
 const STRIP = 80
+/** Photos a strip puts on the page at first, and adds each time it nears its end. */
+const STRIP_FIRST = 16
 // The most one reload asks for (the server's cap): a strip paged further back than
 // this starts over at this many.
 const STRIP_MAX = 300
@@ -517,6 +519,17 @@ export default function Cameras() {
   const [olderErr, setOlderErr] = useState<Record<string, string>>({})
   const imagesRef = useRef(images)
   imagesRef.current = images
+  // How many of each strip's photos are on the page. Four cameras of eighty photos
+  // each were 320 thumbnails built on every visit, a quarter-second stall on a phone
+  // and every one of them fetched; a strip shows a screenful and a bit, and more as
+  // it is swiped towards its end (the photos themselves are all loaded: the viewer
+  // pages through all of them).
+  const [stripShown, setStripShown] = useState<Record<string, number>>({})
+  const stripScrolled = (camId: string, el: HTMLElement, total: number) => {
+    const shown = stripShown[camId] ?? STRIP_FIRST
+    if (shown >= total || el.scrollLeft + el.clientWidth < el.scrollWidth - 600) return
+    setStripShown((prev) => ({ ...prev, [camId]: shown + STRIP_FIRST }))
+  }
 
   /** A camera's strip, again. As far back as it had been paged (a hide, a fix or a
    *  return to the app used to drop the older photos shown), or the first page. */
@@ -547,6 +560,8 @@ export default function Cameras() {
         return { ...prev, [camId]: [...(prev[camId] ?? []), ...more.filter((im) => !have.has(im.id))] }
       })
       setOlder((prev) => ({ ...prev, [camId]: more.length >= STRIP }))
+      // The page asked for comes on screen at once, where the strip was swiped to.
+      setStripShown((prev) => ({ ...prev, [camId]: shown.length + STRIP_FIRST }))
     } catch (e) {
       if ((e as Error).name !== 'AbortError' && stripRequest.current[camId] === id) {
         setOlderErr((prev) => ({ ...prev, [camId]: morePhotosFailed(e) }))
@@ -898,8 +913,9 @@ export default function Cameras() {
                   <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={() => toggleHidden(c.id)} aria-pressed="true">{t('cameras.hideEmpty')}</button>
                 </div>
               )}
-              <div className={`cam-strip${hidden ? ' cam-strip--all' : ''}`} data-swapping={swapping === c.id || undefined}>
-                {imgs.map((im) => {
+              <div className={`cam-strip${hidden ? ' cam-strip--all' : ''}`} data-swapping={swapping === c.id || undefined}
+                onScroll={hidden ? undefined : (e) => stripScrolled(c.id, e.currentTarget, imgs.length)}>
+                {(hidden ? imgs : imgs.slice(0, stripShown[c.id] ?? STRIP_FIRST)).map((im) => {
                   const isEmpty = im.is_empty_frame === true
                   const leaving = flagging.has(im.id)
                   return (
@@ -938,7 +954,7 @@ export default function Cameras() {
                   )
                 })}
                 {/* More of the strip, where the strip ends. */}
-                {older[c.id] && imgs.length > 0 && !hidden && (
+                {older[c.id] && imgs.length > 0 && !hidden && (stripShown[c.id] ?? STRIP_FIRST) >= imgs.length && (
                   <button type="button" className="cam-older" onClick={() => loadOlder(c.id)} disabled={olderBusy === c.id}>
                     {olderBusy === c.id ? t('common.loading') : t('photos.older')}
                   </button>

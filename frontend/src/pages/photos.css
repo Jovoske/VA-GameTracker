@@ -18,6 +18,17 @@
    as a tap that missed (audit C-25). */
 .photos-feed[data-pending] { opacity: 0.45; transition: opacity var(--d-fast) var(--ease-out); }
 
+/* A day off screen is neither laid out nor painted; its height meanwhile is its
+   rows of square tiles (a third of the width each) under its heading, and once it
+   has been on screen, its real height (`auto`).
+   The containment clips to the day's own box, so the day is what reaches the
+   screen's edges, and its heading and grid sit inside it. */
+.photos-day-group {
+  margin: 0 calc(-1 * var(--gutter));
+  content-visibility: auto; contain-intrinsic-size: auto calc(44px + var(--rows, 1) * (100vw / 3 + 2px));
+}
+.photos-day-group > .photos-day, .photos-day-group > .photos-grid { margin-left: 0; margin-right: 0; }
+
 /* A day's heading stays at the top while its photos scroll under it, and the next
    day's pushes it away. */
 .photos-day {

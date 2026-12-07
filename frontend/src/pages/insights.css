@@ -50,7 +50,9 @@
 .weather-bar-label { display: flex; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-1); font-size: var(--fs-caption); color: var(--text-dim); }
 .weather-bar-label strong { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .weather-bar-track { height: 8px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
-.weather-bar-fill { height: 100%; border-radius: inherit; background: var(--text-faint); transition: width var(--d-slow) var(--ease-out); }
+/* Its length is a scale, not a width: a change moves on the compositor instead of
+   laying the card out again on every frame. */
+.weather-bar-fill { height: 100%; border-radius: inherit; background: var(--text-faint); transform-origin: left center; transition: transform var(--d-slow) var(--ease-out); }
 .weather-bar-fill.is-highest { background: var(--accent); }
 .weather-bar-caption { margin: var(--s-3) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
 .weather-details { margin-top: var(--s-2); border-top: 1px solid var(--border); }

@@ -1,3 +1,4 @@
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 
@@ -181,9 +182,7 @@ export default function BottomSheet({ label, snap, onSnap, onClose, onHeight, he
         onClick={e => { if (e.detail === 0) onSnap(snap === 'full' ? 'half' : ORDER[ORDER.indexOf(snap) + 1]) }}><span /></button>
       <div className="bsheet-head">
         <div className="bsheet-title">{header}</div>
-        <button type="button" className="bsheet-close" aria-label={t('common.close')} onClick={requestClose}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-        </button>
+        <button type="button" className="icon-btn bsheet-close" aria-label={t('common.close')} onClick={requestClose}><XIcon size={20} weight="bold" aria-hidden="true" /></button>
       </div>
     </div>
     <div className="bsheet-body">{children}</div>
