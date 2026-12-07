@@ -26,6 +26,7 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.crypto import encrypt
 from app.core.db import get_db
+from app.core.logging import get_logger
 from app.i18n import localize, t
 from app.ingestion import logins
 from app.ingestion.inbox import PROVIDERS as INBOX_PROVIDERS
@@ -36,6 +37,7 @@ from app.ingestion.spypoint import SpypointAuthError, SpypointClient, SpypointEr
 from app.ingestion.ubox import UboxClient, UboxError
 from app.models import Camera, CameraAccount, SyncLog, User
 
+log = get_logger(__name__)
 router = APIRouter(prefix="/camera-accounts", tags=["camera-accounts"])
 
 
@@ -344,7 +346,7 @@ def _verify(provider: str, username: str, password: str) -> int:
             raise HTTPException(400, t("accounts.ubox_failed", error=localize(str(e)))) from e
         except (httpx.HTTPError, OSError) as e:
             raise _unreachable("UBox") from e
-    client = SpypointClient(username, password)
+    client = SpypointClient(username, password, timeout=15.0, wait_when_busy=False)
     try:
         client.login()
         return len(client.list_cameras())
@@ -356,6 +358,13 @@ def _verify(provider: str, username: str, password: str) -> int:
         raise HTTPException(400, t("accounts.spypoint_failed", error=str(e))) from e
     except (httpx.HTTPError, OSError) as e:
         raise _unreachable("SPYPOINT") from e
+    except Exception as e:
+        # An answer the app can't read: a bare 500 reached the phone as "the server
+        # isn't answering", which sent the owner after the wrong thing. Said as what
+        # it is, with the traceback in the API's error log for whoever fixes it.
+        log.exception("accounts.verify_failed", provider="spypoint")
+        raise HTTPException(502, _with_detail(
+            t("accounts.provider_odd", provider="SPYPOINT"), type(e).__name__)) from e
     finally:
         client.close()
 

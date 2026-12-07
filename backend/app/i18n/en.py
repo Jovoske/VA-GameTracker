@@ -462,6 +462,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "one": "Connected — {provider} reports {n} camera(s). Photos come in on the next fetch.",
         "other": "Connected — {provider} reports {n} camera(s). Photos come in on the next fetch.",
     },
+    "accounts.provider_odd": (
+        "{provider} answered in a way the app can't read. Nothing was saved. Try again later; if it keeps happening, the app needs updating."
+    ),
     "accounts.unreachable": (
         "Couldn't reach {provider} to check the password. Try again in a few minutes."
     ),
