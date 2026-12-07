@@ -9,6 +9,8 @@ filtered by what each person asked to hear about.
 """
 from __future__ import annotations
 
+import math
+
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
@@ -21,24 +23,36 @@ from app.models import Camera, Species
 
 
 def _ago(dt: datetime | None, now: datetime) -> str:
+    """"just now", "5 min ago", "3 h ago", "2 d ago": as the app writes an age
+    (frontend/src/i18n/format.ts ago), in the same words and with the same rounding."""
     if dt is None:
         return t("ago.unknown")
-    if (now - dt).total_seconds() < 60:
+    if _minutes(dt, now) < 2:
         return t("ago.just_now")
     return t("ago.ago", span=_dur(dt, now))
 
 
-def _dur(dt: datetime, now: datetime) -> str:
-    """Bare duration ("9d", "5h", "32m") for phrases like 'quiet for 9d'.
+def _minutes(dt: datetime, now: datetime) -> int:
+    """Whole minutes since `dt`, never below nothing: a camera whose clock runs ahead
+    (left on summer time after the clocks go back) stamps photos in the future, which
+    read "-40 min ago" (G-23)."""
+    return max(0, _round((now - dt).total_seconds() / 60))
 
-    Never below nothing: a camera whose clock runs ahead (left on summer time after
-    the clocks go back) stamps photos in the future, which read "-40m ago" (G-23)."""
-    s = max(0.0, (now - dt).total_seconds())
-    if s < 3600:
-        return t("ago.m", n=int(s // 60))
-    if s < 86400:
-        return t("ago.h", n=int(s // 3600))
-    return t("ago.d", n=int(s // 86400))
+
+def _round(x: float) -> int:
+    """Half up, as JavaScript's Math.round (Python's round() takes 2.5 to 2)."""
+    return math.floor(x + 0.5)
+
+
+def _dur(dt: datetime, now: datetime) -> str:
+    """Bare duration ("9 d", "5 h", "32 min"), rounded as the app rounds one."""
+    mins = _minutes(dt, now)
+    if mins < 60:
+        return t("ago.m", n=mins)
+    hrs = _round(mins / 60)
+    if hrs < 24:
+        return t("ago.h", n=hrs)
+    return t("ago.d", n=_round(hrs / 24))
 
 
 def compute_alerts(db: Session) -> list[dict]:

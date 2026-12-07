@@ -921,10 +921,32 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "ops.unreadable": "Sen tilatiedostoa ei voi lukea.",
     # How a scheduled job's last run failed (app.ops.scheduled_jobs).
     "jobs.database": "Tietokanta ei vastannut.",
+    "jobs.unreachable": (
+        "Ajo pysähtyi: tarvittavaan palveluun ei saatu yhteyttä. Se yrittää uudelleen seuraavalla "
+        "kerralla."
+    ),
+    "jobs.fault": "Ajo pysähtyi virheeseen: tiedot ovat sen lokissa.",
+    "jobs.stopped": "Ajo keskeytettiin ennen kuin se valmistui.",
+    "jobs.lock_lost": "Ajo keskeytettiin: se jumittui, ja toinen ajo jatkoi sen työtä.",
     "jobs.lock_timeout": "Toinen ajo oli vielä kesken, joten tämä ei päässyt alkamaan.",
     "jobs.disk_full": "Palvelimen levy on täynnä.",
-    "jobs.photo_check": "Kuvien tarkistusta ei voitu ajaa.",
-    "jobs.error": "Ajo pysähtyi virheeseen.",
+    "jobs.photo_check": "Kuvien tarkistusta ei voitu tehdä.",
+    "jobs.error": "Ajossa tuli virhe: tiedot ovat sen lokissa.",
+    "jobs.needs.key": "Kuvien tarkistus estettiin: tarkista API-avain.",
+    "jobs.needs.permission": (
+        "Kuvien tarkistus estettiin: tarkista, mihin API-avainta saa käyttää."
+    ),
+    "jobs.needs.credit": (
+        "Kuvien tarkistus estettiin: Anthropic-tilin saldo on lopussa. Lisää saldoa."
+    ),
+    "jobs.needs.model": (
+        "Kuvien tarkistus estettiin: sen tekoälymallia ei enää tarjota. Pyydä palvelimen "
+        "ylläpitäjää päivittämään sovellus."
+    ),
+    "jobs.needs.format": (
+        "Kamerapalvelu on muuttanut tapaa, jolla se vastaa. Pyydä palvelimen ylläpitäjää "
+        "päivittämään sovellus."
+    ),
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "Rajauksen on oltava GeoJSON-monikulmio.",

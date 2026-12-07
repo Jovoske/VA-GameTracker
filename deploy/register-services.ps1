@@ -6,8 +6,10 @@
 #                  the app's screens from C:\GameSense\web (FRONTEND_DIST)
 #
 # By default it only looks and says what it finds. With -Apply it creates a service
-# that is missing and starts it; a service that exists is never changed, because a
-# running server's settings are not for a script to guess at.
+# that is missing and starts it. A service that exists is left as it is, because a
+# running server's settings are not for a script to guess at, but for GameSenseAPI's
+# log files (api.log, problems in api.err.log, rolled over while running), which take
+# effect at its next restart: the script never restarts a running service.
 #
 #     powershell -ExecutionPolicy Bypass -File C:\GameSense\app\deploy\register-services.ps1
 #     powershell -ExecutionPolicy Bypass -File C:\GameSense\app\deploy\register-services.ps1 -Apply
@@ -59,8 +61,16 @@ if (-not (Read-EnvValue $envFile 'FRONTEND_DIST')) {
 if ($api) {
     Say "GameSenseAPI  present, $($api.Status), starts $($api.StartType)"
     if ($nssm) { Say ("              runs: {0} {1} (in {2})" -f (& $nssm get GameSenseAPI Application), (& $nssm get GameSenseAPI AppParameters), (& $nssm get GameSenseAPI AppDirectory)) }
-    # A service installed before api.log was rolled over while it runs gets that now.
-    if ($nssm -and $Apply) { & $nssm set GameSenseAPI AppRotateOnline 1 | Out-Null }
+    # A service installed before these were set gets them: api.log rolled over while
+    # the service runs, and its problems (stderr) in a file of their own, api.err.log,
+    # not a second handle on api.log. NSSM reads both only as the service
+    # starts, so they take effect at its next restart (the next deploy restarts it),
+    # not now; this does not restart it. Setting them again changes nothing.
+    if ($nssm -and $Apply) {
+        & $nssm set GameSenseAPI AppStderr "$logs\api.err.log" | Out-Null
+        & $nssm set GameSenseAPI AppRotateOnline 1 | Out-Null
+        Say '              log settings saved (problems to logs\api.err.log, rolled over while running): they take effect at the next restart'
+    }
 } elseif (-not $nssm) {
     Say "GameSenseAPI  MISSING, and nssm.exe was not found (on PATH or under $Root\tools)"
 } elseif ($Apply) {
@@ -68,17 +78,20 @@ if ($api) {
     & $nssm install GameSenseAPI $python serve.py
     & $nssm set GameSenseAPI AppDirectory $backend
     & $nssm set GameSenseAPI AppEnvironmentExtra "FRONTEND_DIST=$Root\web"
+    # What the service did (stdout) and its problems (stderr: app.core.logging writes
+    # WARNING and above there) each in a file of its own: NSSM does not document
+    # rolling one file over while two handles write it.
     & $nssm set GameSenseAPI AppStdout "$logs\api.log"
-    & $nssm set GameSenseAPI AppStderr "$logs\api.log"
+    & $nssm set GameSenseAPI AppStderr "$logs\api.err.log"
     & $nssm set GameSenseAPI AppRotateFiles 1
     & $nssm set GameSenseAPI AppRotateBytes 5242880
-    # Without this NSSM only rolls api.log over when the service starts: a server
-    # that runs for months grew it without bound.
+    # Without this NSSM only rolls the files over when the service starts: a server
+    # that runs for months grew them without bound.
     & $nssm set GameSenseAPI AppRotateOnline 1
     & $nssm set GameSenseAPI Start SERVICE_AUTO_START
     & $nssm set GameSenseAPI DependOnService GameSensePG
     Start-Service GameSenseAPI
-    Say 'GameSenseAPI  created and started (backend\serve.py, logs in logs\api.log)'
+    Say 'GameSenseAPI  created and started (backend\serve.py, logs in logs\api.log, problems in logs\api.err.log)'
 } else {
     Say "GameSenseAPI  MISSING - -Apply installs it with $nssm"
 }

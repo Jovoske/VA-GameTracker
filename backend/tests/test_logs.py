@@ -223,3 +223,157 @@ def test_a_server_failure_per_request_is_one_line_an_hour_in_the_error_stream(lo
             "1.1", 500)
     lines = _lines(capsys.readouterr().err)
     assert [(x["event"], x["status"]) for x in lines] == [("request", 500)]
+
+
+def _anthropic(cls_name: str, status: int, message: str = "refused"):
+    anthropic = pytest.importorskip("anthropic")
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    answer = httpx.Response(status, request=request)
+    cls = getattr(anthropic, cls_name, None) or getattr(anthropic._exceptions, cls_name)
+    return cls(message, response=answer, body=None)
+
+
+@pytest.mark.parametrize(("cls_name", "status", "message", "needs"), [
+    ("AuthenticationError", 401, "invalid x-api-key", "key"),
+    ("PermissionDeniedError", 403, "not allowed", "permission"),
+    ("NotFoundError", 404, "model: claude-old", "model"),
+    ("BadRequestError", 400, "Your credit balance is too low to access the Anthropic API.",
+     "credit"),
+])
+def test_a_refused_ai_key_needs_a_person_one_error_line_no_traceback(
+        logged, capsys, cls_name, status, message, needs):
+    exc = _anthropic(cls_name, status, message)
+    assert not logs.expected(exc) and logs.needs_person(exc) == needs
+    before = logs.errors_logged()
+    failure(structlog.get_logger("t"), "vision_sex.stopped", exc, species="red_deer")
+    failure(structlog.get_logger("t"), "vision_sex.stopped", exc, species="red_deer")
+    err = capsys.readouterr().err
+    [line] = _lines(err)  # once: the same refusal again is held back
+    assert (line["event"], line["level"], line["needs"]) == ("vision_sex.stopped", "error", needs)
+    assert "Traceback" not in err
+    assert logs.errors_logged() > before
+    assert logs.last_error()["needs"] == needs
+
+
+@pytest.mark.parametrize(("cls_name", "status"), [
+    ("RateLimitError", 429), ("InternalServerError", 500), ("ServiceUnavailableError", 503),
+    ("DeadlineExceededError", 504), ("OverloadedError", 529),
+])
+def test_a_busy_or_failing_ai_service_mends_itself_one_warning(logged, capsys, cls_name, status):
+    exc = _anthropic(cls_name, status, f"busy {uuid.uuid4().hex}")
+    assert logs.expected(exc) and logs.needs_person(exc) is None
+    before = logs.errors_logged()
+    failure(structlog.get_logger("t"), "vision_sex.stopped", exc)
+    [line] = _lines(capsys.readouterr().err)
+    assert line["level"] == "warning" and logs.errors_logged() == before
+    anthropic = pytest.importorskip("anthropic")
+    gone = anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
+    assert logs.expected(gone) and logs.needs_person(gone) is None
+    # A plain bad request is the app's own: a fault, with its traceback.
+    bad = _anthropic("BadRequestError", 400, "messages: field required")
+    assert not logs.expected(bad) and logs.needs_person(bad) is None
+
+
+def test_a_changed_camera_answer_is_one_error_with_what_is_needed_to_fix_it(logged, capsys):
+    from app.ingestion.nordic import NordicError, NordicFormatError
+    from app.ingestion.ubox import UboxError, UboxFormatError
+
+    secret = {"items": None, "content": "x", "token": "abcdefghijklmnopqrstuvwxyz",
+              "email": "me@example.com"}
+    nordic = NordicFormatError("Nordic camera list has changed format.", "cameras", secret)
+    ubox = UboxFormatError("ubox.err.bad_json", "login",
+                           b"<html>maintenance token=abcdefghijklmnopqrst me@example.com</html>")
+    log = structlog.get_logger("t")
+    before = logs.errors_logged()
+    for _ in range(3):  # forty cameras behind one changed answer: one line
+        failure(log, "nordic.camera_failed", nordic)
+    failure(log, "ubox.account_failed", ubox, account="1")
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    lines = _lines(err)
+    assert [(x["event"], x["level"], x["needs"], x["provider"], x["call"]) for x in lines] == [
+        ("nordic.camera_failed", "error", "format", "nordic", "cameras"),
+        ("ubox.account_failed", "error", "format", "ubox", "login")]
+    assert "abcdefghij" not in err and "me@example.com" not in err
+    assert '"items":null' in lines[0]["sample"] and '"content":"str"' in lines[0]["sample"]
+    assert lines[1]["sample"].startswith("<html>maintenance")
+    assert logs.errors_logged() - before == 4
+    # A refused login stays what it was: shown on that login, a warning.
+    assert logs.expected(NordicError("Nordic rejected the account or session.", 401))
+    assert logs.expected(UboxError("ubox.err.rejected_password"))
+
+
+def test_a_run_refused_its_key_says_what_to_do_in_settings(monkeypatch, tmp_path, capsys):
+    import pipeline
+
+    monkeypatch.setattr(pipeline, "configure_logging", lambda **kw: None)
+    monkeypatch.setattr(jobs, "data_dir", lambda: tmp_path)
+
+    class _Db:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, *_a, **_k):
+            return None
+
+        def rollback(self):
+            pass
+
+    monkeypatch.setattr(pipeline, "SessionLocal", lambda: _Db())
+    refused = _anthropic("AuthenticationError", 401, f"invalid x-api-key {uuid.uuid4().hex}")
+
+    def refuse(db):
+        failure(structlog.get_logger("t"), "vision_sex.stopped", refused, species="red_deer")
+        return 0
+
+    monkeypatch.setattr(pipeline, "_sex", refuse)
+    assert pipeline.main(["sex"]) == 1
+    [job] = ops.scheduled_jobs()
+    assert job["job"] == "sex" and not job["ok"]
+    assert job["problem"] == "The photo check was refused: check the API key."
+
+
+def _lost_connection():
+    import sqlalchemy.exc as se
+
+    return se.OperationalError("SELECT 1", {}, ConnectionResetError("server closed the connection"))
+
+
+@pytest.mark.parametrize(("escaped", "said"), [
+    (_lost_connection, "The database did not answer."),
+    (lambda: httpx.ConnectError("[Errno -3] Temporary failure in name resolution"),
+     "It stopped: a service it needs could not be reached. It tries again on its next run."),
+    (lambda: KeyError("photos"), "It stopped on a fault: the details are in its log."),
+    (KeyboardInterrupt, "It was stopped before it finished."),
+])
+def test_settings_says_what_stopped_a_run(monkeypatch, tmp_path, escaped, said):
+    import pipeline
+
+    monkeypatch.setattr(pipeline, "configure_logging", lambda **kw: None)
+    monkeypatch.setattr(jobs, "data_dir", lambda: tmp_path)
+
+    class _Db:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, *_a, **_k):
+            return None
+
+        def rollback(self):
+            pass
+
+    monkeypatch.setattr(pipeline, "SessionLocal", lambda: _Db())
+
+    def stop(mode, args, db):
+        raise escaped()
+
+    monkeypatch.setattr(pipeline, "_run", stop)
+    assert pipeline.main(["plan"]) == 1
+    [job] = ops.scheduled_jobs()
+    assert (job["job"], job["ok"], job["problem"]) == ("plan", False, said)

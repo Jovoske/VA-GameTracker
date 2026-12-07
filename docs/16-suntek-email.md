@@ -81,7 +81,7 @@ a wrong password fails loudly here rather than silently in a log. Re-run it afte
 `mail.env`. `deploy/update.ps1` restarts the service on every deploy.
 
 Logs: `C:\GameSense\logs\mail-receiver.log` (poller) and `C:\GameSense\logs\ftp-importer.log`
-(importer). Each poll prints one JSON line with `messages/published/skipped/errors` counts.
+(importer); a crash of either is in the `.err.log` beside it. Each poll prints one JSON line with `messages/published/skipped/errors` counts.
 
 ## Camera firmware: the real prerequisite
 

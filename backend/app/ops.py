@@ -164,15 +164,25 @@ JOB_LATE = {
     "plan": timedelta(hours=30), "score": timedelta(hours=30),
 }
 # What a failed run's last ERROR line (app.jobs.record_run) is called in Settings.
+# How a run ends early (pipeline.py _locked): the database not there at the start, or
+# an outage that escaped the run (pipeline.stopped: the database or the network, by
+# its cause), a fault in the code (pipeline.crashed), stopped by hand, or overtaken
+# after it stalled (lock_lost). Any other ERROR line is a fault the run carried on past.
 _JOB_PROBLEMS = (
     ("pipeline.database_unreachable", "jobs.database"),
-    ("pipeline.stopped", "jobs.database"),
+    ("pipeline.crashed", "jobs.fault"),
+    ("pipeline.interrupted", "jobs.stopped"),
     ("pipeline.lock_timeout", "jobs.lock_timeout"),
-    ("pipeline.lock_lost", "jobs.lock_timeout"),
+    ("pipeline.lock_lost", "jobs.lock_lost"),
     ("fetch.disk_full", "jobs.disk_full"),
     ("ai.", "jobs.photo_check"), ("detector.", "jobs.photo_check"),
     ("classifier.", "jobs.photo_check"), ("fetch.ai_failed", "jobs.photo_check"),
+    ("vision_sex.", "jobs.photo_check"),
 )
+# A run that failed on something no retry mends (app.core.logging.needs_person): the
+# AI key refused, not allowed, out of credit, the model gone, a camera provider's
+# answer changed. Settings says what to do instead of what went wrong.
+_NEEDS = ("key", "permission", "credit", "model", "format")
 
 
 def scheduled_jobs(now: datetime | None = None) -> list[dict]:
@@ -193,6 +203,10 @@ def scheduled_jobs(now: datetime | None = None) -> list[dict]:
         elif not ok:
             event = s.get("event") if isinstance(s.get("event"), str) else ""
             key = next((k for prefix, k in _JOB_PROBLEMS if event.startswith(prefix)), "jobs.error")
+            if event == "pipeline.stopped":
+                key = "jobs.database" if s.get("cause") == "database" else "jobs.unreachable"
+            if s.get("needs") in _NEEDS:
+                key = f"jobs.needs.{s['needs']}"  # it will not mend itself: what to do
             problem = t(key)
         out.append({
             "job": mode, "at": at, "ok": ok,

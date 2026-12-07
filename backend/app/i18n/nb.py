@@ -793,7 +793,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     # ---- the alerts feed on Tonight ------------------------------------------
     "ago.unknown": "ukjent",
     "ago.just_now": "akkurat nå",
-    "ago.ago": "for {span} siden",
+    "ago.ago": "{span} siden",
     "ago.m": "{n} min",
     "ago.h": "{n} t",
     "ago.d": "{n} d",
@@ -886,10 +886,30 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "ops.unreadable": "Statusfilen kan ikke leses.",
     # How a scheduled job's last run failed (app.ops.scheduled_jobs).
     "jobs.database": "Databasen svarte ikke.",
+    "jobs.unreachable": (
+        "Den stoppet: en tjeneste den trenger, kunne ikke nås. Den prøver igjen ved neste "
+        "kjøring."
+    ),
+    "jobs.fault": "Den stoppet på grunn av en feil: detaljene står i loggen.",
+    "jobs.stopped": "Den ble stoppet før den var ferdig.",
+    "jobs.lock_lost": "Den ble stoppet: den hang seg opp, og en annen kjøring tok over.",
     "jobs.lock_timeout": "En annen jobb holdt fortsatt på, så denne kunne ikke starte.",
     "jobs.disk_full": "Disken på serveren er full.",
-    "jobs.photo_check": "Bildekontrollen kunne ikke kjøres.",
-    "jobs.error": "Den stoppet på en feil.",
+    "jobs.photo_check": "Bildesjekken kunne ikke kjøres.",
+    "jobs.error": "Den støtte på en feil: detaljene står i loggen.",
+    "jobs.needs.key": "Bildesjekken ble avvist: sjekk API-nøkkelen.",
+    "jobs.needs.permission": "Bildesjekken ble avvist: sjekk hva API-nøkkelen kan brukes til.",
+    "jobs.needs.credit": (
+        "Bildesjekken ble avvist: Anthropic-kontoen er tom for kreditt. Fyll den på."
+    ),
+    "jobs.needs.model": (
+        "Bildesjekken ble avvist: AI-modellen tilbys ikke lenger. Be den som drifter serveren om "
+        "å oppdatere appen."
+    ),
+    "jobs.needs.format": (
+        "En kameratjeneste har endret hvordan den svarer. Be den som drifter serveren om å "
+        "oppdatere appen."
+    ),
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "Omrisset må være et GeoJSON-polygon.",

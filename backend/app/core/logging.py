@@ -20,11 +20,18 @@ Everything used to go to stdout, so a task's error file never held the reason a 
 failed (it was in pipeline.log only), while the libraries' INFO lines, their warnings
 and their progress bars went to stderr and filled it.
 
-What goes wrong comes in two kinds, and they are not logged alike (expected, failure):
+What goes wrong comes in three kinds, and they are not logged alike (expected,
+needs_person, failure):
 
-* an outage: no network, a provider that times out, answers 5xx or refuses a login,
-  the database away. Nothing in the app is at fault and nothing in a traceback helps:
-  one WARNING line.
+* an outage, which mends itself: no network, a provider that times out, is busy
+  (429, overloaded), answers 5xx or refuses a camera login (shown on that login in
+  Settings), the database away. Nothing in the app is at fault and nothing in a
+  traceback helps: one WARNING line.
+* something that will not mend itself but whose cause is known: the AI key refused
+  (401), not allowed (403), the account out of credit (400 billing), the model gone
+  (404), or a camera provider's answer that has changed format. One ERROR line that
+  says which (needs=key|permission|credit|model|format) and no traceback, once an
+  hour; the run exits 1 and Settings says what to do (app.ops).
 * anything else is a fault in the app: an ERROR with its traceback, once (the same
   one again within the hour is one line that says so).
 
@@ -261,7 +268,7 @@ def parse_line(line: str) -> dict | None:
 _OUTAGES = frozenset({
     "TransportError", "TimeoutException",
     "APIConnectionError", "APITimeoutError", "RateLimitError", "InternalServerError",
-    "AuthenticationError", "PermissionDeniedError",
+    "OverloadedError", "ServiceUnavailableError", "DeadlineExceededError",
     "SpypointError", "UboxError", "NordicError", "InboxError", "LoginProblem",
     "WebPushException",
 })
@@ -302,9 +309,75 @@ def _is_outage(exc: BaseException) -> bool:
     return False
 
 
+# What the Anthropic client's refusals that need a person mean (its status codes):
+# 401 a wrong or revoked key, 403 a key not allowed to do this, 404 a model that is no
+# longer offered. A 400 is the app's own request, except "out of credit".
+_REFUSED = {401: "key", 403: "permission", 404: "model"}
+_BILLING = re.compile(r"credit balance|billing|purchase credits", re.I)
+
+
+def _attention(exc: BaseException) -> str | None:
+    if getattr(exc, "answer_changed", False) is True:
+        return "format"  # app.ingestion.answers
+    if type(exc).__module__.split(".")[0] != "anthropic":
+        return None
+    status = getattr(exc, "status_code", None)
+    if not isinstance(status, int):
+        return None
+    if status == 400 and _BILLING.search(str(exc)):
+        return "credit"
+    return _REFUSED.get(status)
+
+
+def _needing(exc: BaseException | None) -> tuple[str, BaseException] | None:
+    for _ in range(5):
+        if exc is None:
+            return None
+        kind = _attention(exc)
+        if kind:
+            return kind, exc
+        exc = exc.__cause__
+    return None
+
+
+def needs_person(exc: BaseException | None) -> str | None:
+    """What `exc` needs a person to do, when it will not mend itself and its cause is
+    known (see the top of this file): "key", "permission", "credit", "model" or
+    "format"; None for an outage or a fault. `raise X from it` is that too."""
+    found = _needing(exc)
+    return found[0] if found else None
+
+
+def _attention_fields(exc: BaseException) -> dict:
+    """needs=..., and for a changed answer what is needed to fix the parser: which
+    provider, which call, a short sample (secrets left out)."""
+    kind, cause = _needing(exc) or ("", exc)
+    out: dict = {"needs": kind}
+    if kind == "format":
+        out.update(provider=getattr(cause, "provider", "") or None,
+                   call=getattr(cause, "call", "") or None,
+                   sample=getattr(cause, "sample", None))
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def database_error(exc: BaseException | None) -> bool:
+    """Whether `exc` (or what it was raised from) is the database's: an outage that is
+    the database away, not the network or a provider."""
+    for _ in range(5):
+        if exc is None:
+            return False
+        if {c.__name__ for c in type(exc).__mro__} & _DATABASE:
+            return True
+        exc = exc.__cause__
+    return False
+
+
 def expected(exc: BaseException | None) -> bool:
     """Whether `exc` is an outage (the network, a provider, the database) and not a
-    fault in the app. `raise X from outage` is that outage too."""
+    fault in the app. `raise X from outage` is that outage too. What needs a person
+    (needs_person) is not, whatever class it shares with an outage."""
+    if needs_person(exc):
+        return False
     for _ in range(5):
         if exc is None:
             return False
@@ -325,7 +398,8 @@ def one_line(exc: BaseException, limit: int = 300) -> str:
 
 def failure(log, event: str, exc: BaseException, **fields) -> None:
     """Log something that failed at the level it deserves: an outage is one WARNING
-    line, anything else an ERROR with its traceback (see the top of this file)."""
+    line, what needs a person one ERROR line, anything else an ERROR with its
+    traceback (see the top of this file)."""
     if expected(exc):
         log.warning(event, **fields, error=one_line(exc), exc_info=exc)
     else:
@@ -368,9 +442,11 @@ def last_error() -> dict | None:
     return _state.last_error
 
 
-def _note_error(event: str, said) -> None:
+def _note_error(event: str, said, needs=None, cause=None) -> None:
     _state.errors += 1
-    _state.last_error = {"event": event, "error": str(said)[:300] if said else None}
+    _state.last_error = {"event": event, "error": str(said)[:300] if said else None,
+                         "needs": needs if isinstance(needs, str) else None,
+                         "cause": cause if isinstance(cause, str) else None}
 
 
 # ── structlog: the app's own lines ────────────────────────────────────────────
@@ -383,6 +459,13 @@ def _explain(_logger, _method, event: dict) -> dict:
     if exc is None:
         return event
     event.setdefault("error", one_line(exc))
+    if needs_person(exc):
+        # Its cause is known and no traceback helps: one ERROR line that says what to do.
+        for key, value in _attention_fields(exc).items():
+            event.setdefault(key, value)
+        if event.get("level") in ("warning", "info", "debug"):
+            event["level"] = "error"
+        return event
     if expected(exc):
         if event.get("level") in ("error", "critical", "exception"):
             event["level"] = "warning"
@@ -411,7 +494,14 @@ def _render(_logger, _method, event: dict) -> str:
         if held_back:
             body += f" repeated={held_back}"
     elif level in ("error", "critical"):
-        _note_error(name, event.get("error") or event.get("reason"))
+        what = "|".join(str(event.get(k)) for k in ("needs", "provider", "call", "error"))
+        if event.get("needs") and _again(f"needs|{name}|{what}")[0]:
+            # Once an hour: the run still fails (an earlier line said so), but forty
+            # cameras behind one changed answer are not forty lines.
+            _state.errors += 1
+            raise structlog.DropEvent
+        _note_error(name, event.get("error") or event.get("reason"), event.get("needs"),
+                    event.get("cause"))
     line = _TOKEN.sub(r"\1…", f"{_head(level)} {body}")
     return line + "\n" + (_indent(trace) if trace else "")
 
@@ -509,7 +599,11 @@ class _Lines(logging.Handler):
             exc = _exception(record.exc_info)
             if exc is not None:
                 message += f" error={_value(one_line(exc))}"
-                if expected(exc):
+                if needs_person(exc):
+                    message += "".join(f" {k}={_value(v)}"
+                                       for k, v in _attention_fields(exc).items())
+                    level = max(level, logging.ERROR)
+                elif expected(exc):
                     level = min(level, logging.WARNING)
                 else:
                     text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
@@ -525,7 +619,7 @@ class _Lines(logging.Handler):
                 if held_back:
                     body += f" repeated={held_back}"
             elif level >= logging.ERROR:
-                _note_error(name, message)
+                _note_error(name, message, needs_person(exc))
             word = next(w for at, w in _WORDS if level >= at)
             line = _TOKEN.sub(r"\1…", f"{_head(word, record.created)} {body}")
             _emit(level, line + "\n" + (_indent(trace) if trace else ""))

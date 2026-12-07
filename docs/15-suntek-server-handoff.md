@@ -58,7 +58,7 @@ laptop over WinRM against the deployed revision `14254a5`.
 | Config | `C:\GameSense\ftp.env` (outside the repo; holds the only copy of the FTP password) |
 | Services | `GameSenseFTP` (receiver) and `GameSenseFTPImport` (importer), NSSM, auto-start, both running |
 | Spool | `C:\GameSense\data\ftp-spool` |
-| Logs | `C:\GameSense\logs\ftp-receiver.log`, `C:\GameSense\logs\ftp-importer.log` |
+| Logs | `C:\GameSense\logs\ftp-receiver.err.log` (the receiver logs to stderr), `C:\GameSense\logs\ftp-importer.log` (a crash in `ftp-importer.err.log`) |
 | Camera in app | "Suntek HC801LTE", id `3bf1c949-e6c3-4a42-825f-2890de499052`, estate Piedras Lisas, timezone Europe/Madrid |
 | FTP account | `suntek-01` (password in `ftp.env` only; never commit it) |
 | Bind / port | `0.0.0.0:2121`, passive TCP 50000-50009, advertised public IP `217.67.227.28` |
@@ -130,7 +130,7 @@ Still to do:
   password in `C:\GameSense\mail.env` only). Google refused the plain account password over
   IMAP, as expected; the app password works.
 - `deploy\install-mail.ps1` run: service `GameSenseMail` running, auto-start, log
-  `C:\GameSense\logs\mail-receiver.log`. It correctly skipped Google's three welcome mails.
+  `C:\GameSense\logs\mail-receiver.log` (a crash in `mail-receiver.err.log`). It correctly skipped Google's three welcome mails.
 - End-to-end test through the camera's exact path: a JPEG with EXIF capture time sent from the
   camera account to itself over `smtp.gmail.com:465` (SSL, app password) was polled within a
   minute, imported by `GameSenseFTPImport` with `timestamp_source=exif_with_offset`, and shows

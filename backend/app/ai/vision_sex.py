@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from typing_extensions import Literal
 
 from app.core.config import settings
-from app.core.logging import get_logger
+from app.core.logging import failure, get_logger
 from app.i18n import stored
 from app.models import Detection, Image
 
@@ -262,7 +262,9 @@ def sex_unclassified(db: Session, species_key: str, *, limit: int = 500) -> dict
             words = _stop_words(e)
             if words:
                 db.commit()
-                log.error("vision_sex.stopped", species=species_key, error=str(e)[:300])
+                # A refused key, no credit or a model gone needs a person: an ERROR and
+                # a failed run. A busy or unreachable service mends itself: a warning.
+                failure(log, "vision_sex.stopped", e, species=species_key)
                 raise PassStopped(words) from e
             log.warning("vision_sex.failed", detection=str(det.id), error=str(e)[:300])
             r = None

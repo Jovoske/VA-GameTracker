@@ -87,6 +87,7 @@ from app.core.config import settings  # noqa: E402
 from app.core.db import SessionLocal  # noqa: E402
 from app.core.logging import (  # noqa: E402
     configure_logging,
+    database_error,
     errors_logged,
     expected,
     get_logger,
@@ -483,9 +484,15 @@ def _locked(mode: str, argv: list[str]) -> int:
         if expected(exc):
             # The database or the network went away under the run, where nothing
             # caught it: the run failed, but there is no fault in the code to trace.
-            log.error("pipeline.stopped", mode=mode, error=one_line(exc))
+            # Which of the two it was is what Settings says (app.ops).
+            log.error("pipeline.stopped", mode=mode, error=one_line(exc),
+                      cause="database" if database_error(exc) else "network")
         else:
             log.exception("pipeline.crashed", mode=mode)
+        return 1
+    except KeyboardInterrupt:
+        # Stopped by hand (Ctrl+C in a console): a run that did not finish, said so.
+        log.error("pipeline.interrupted", mode=mode)
         return 1
     finally:
         jobs.run_under(None)

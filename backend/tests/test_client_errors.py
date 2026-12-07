@@ -431,3 +431,61 @@ def test_the_same_fault_from_one_phone_is_kept_once_an_hour_whatever_its_numbers
     # One fault (the groups' key), kept once per build: a new build may not have mended it.
     assert said == ["saved", "seen", "saved", "seen"]
     assert db_session.query(ClientError).count() == 2
+
+
+APP = "https://gamesense.example/assets/index-abc.js"
+
+
+# The same table src/crash.ts's ignorable() is checked against: the phone and the
+# server agree on what is noise.
+@pytest.mark.parametrize(("noise", "message", "stack"), [
+    # An app crash whose stack merely passes through an extension that wraps fetch.
+    (False, "TypeError: Cannot read properties of undefined (reading 'x')",
+     f"TypeError: x\n    at render ({APP}:1:200)\n"
+     f"    at chrome-extension://abcdef/content.js:4:10\n    at async load ({APP}:1:900)"),
+    (False, "x is undefined",
+     f"render@{APP}:1:200\nfetch/<@moz-extension://1234/wrap.js:3:5\nload@{APP}:1:900"),
+    (False, "undefined is not an object",
+     f"render@{APP}:1:200\n@webkit-masked-url://hidden/:2:3\nglobal code@{APP}:1:1"),
+    # The frame that threw is the extension's.
+    (True, "x is undefined", f"TypeError: x\n    at chrome-extension://abc/inject.js:1:1\n"
+                             f"    at {APP}:1:2"),
+    (True, "x is undefined", f"inject@moz-extension://1234/inject.js:1:1\nrender@{APP}:1:2"),
+    (True, "x is undefined", "@webkit-masked-url://hidden/:1:1"),
+    # No frame is the app's.
+    (True, "x is undefined",
+     "TypeError: x\n    at https://ads.other.example/tag.js:1:1\n    at <anonymous>:3:4"),
+    (True, "boom", "Error: boom\n    at <anonymous>:1:1"),
+    (False, "boom", f"Error: boom\n    at new Promise (<anonymous>)\n    at load ({APP}:1:5)"),
+    (False, "boom", ""),
+    (False, "boom", "TypeError: boom\n    at Map"),  # nothing says where it ran
+    # Safari: no connection only with its network error domains.
+    (True, "The operation couldn’t be completed. (NSURLErrorDomain error -1009.)", ""),
+    (True, "TypeError: The operation couldn't be completed. (kCFErrorDomainCFNetwork error 310.)",
+     ""),
+    (False, "The operation couldn’t be completed. (WebKitBlobResource error 1.)", ""),
+    (False, "UnknownError: The operation couldn't be completed. (IDBDatabase error 1.)", ""),
+    (True, "TypeError: Failed to fetch", ""),
+    (True, "Load failed", ""),
+    (True, "cancelled", ""),
+    (False, "cancelled upload left half a sit", ""),
+    (False, f"TypeError: Failed to fetch dynamically imported module: {APP}", ""),
+])
+def test_noise_is_what_the_phone_leaves_out_too(noise, message, stack):
+    from app.api.routes_client_errors import is_noise
+
+    assert is_noise(message, stack, "gamesense.example") is noise
+
+
+@requires_db
+def test_an_app_crash_through_an_ad_blocker_is_kept(client, people, db_session):
+    member = _auth(people["member"])
+    through = {"kind": "error", "message": "x is undefined",
+               "stack": "TypeError: x\n    at render (http://testserver/assets/i.js:1:2)\n"
+                        "    at chrome-extension://abc/wrap.js:1:1"}
+    r = client.post("/api/client-errors", json=_report(**through), headers=member)
+    assert r.json() == {"status": "saved"}
+    # The same crash thrown from another host's page is not the app's.
+    elsewhere = {**through, "stack": through["stack"].replace("testserver", "other.example")}
+    r = client.post("/api/client-errors", json=_report(**elsewhere), headers=member)
+    assert r.json() == {"status": "ignored"}

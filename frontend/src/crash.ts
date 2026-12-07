@@ -33,16 +33,44 @@ const seen = new Set<string>()
 // The words browsers use for a request that never got an answer (Chrome, Safari,
 // Firefox) and for one the app called off itself. Whole messages only: "timeout"
 // anywhere also matched "setTimeout is not a function" and "(reading 'timeout')".
-// The app's own timeouts say so with `timeout: true` (api.ts).
+// Safari's "The operation couldn't be completed" is no signal only with the error
+// domains it uses for the network: with any other (IndexedDB, a Blob) it is a fault.
+// The app's own timeouts say so with `timeout: true` (api.ts). The server's
+// is_noise (backend/app/api/routes_client_errors.py) has the same rules.
 const NO_ANSWER =
-  /^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|Network request failed|The network connection was lost\.?|The Internet connection appears to be offline\.?|The request timed out\.?|cancelled|The operation couldn.t be completed)|AbortError|The (operation|user|request) (was )?abort|signal is aborted/i
+  /^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|Network request failed|The network connection was lost\.?|The Internet connection appears to be offline\.?|The request timed out\.?|cancelled\.?$|The operation couldn.t be completed.*\b(NSURLErrorDomain|kCFErrorDomainCFNetwork)\b)|AbortError|The (operation|user|request) (was )?abort|signal is aborted/i
 // The browser's own notices and scripts that are not the app's.
 const NOT_OURS = /ResizeObserver loop|^Script error\.?$|^You were signed out/i
-const EXTENSION = /(chrome|moz|safari(-web)?)-extension:|webkit-masked-url:|^\s*at <anonymous>/m
+
+// A line of a stack that is a frame: Chrome's "    at fn (url:1:2)", Firefox's and
+// Safari's "fn@url:1:2" (Safari's "global code@url:1:2" too, and "[native code]").
+const FRAME = /^\s*at\s|@(\S+:\d+(:\d+)?|\[native code\])\s*$/
+const WHERE = /((?:\b[a-z][\w+.-]*-extension|\bwebkit-masked-url|\bhttps?|\bblob|\bfile):\/\/[^\s)]*|<anonymous>)/i
+const EXTENSION = /^((chrome|moz|safari(-web)?)-extension|webkit-masked-url):/i
+
+/** Whether a stack says the fault is not the app's: the frame that threw (the first)
+ *  is an extension's, or no frame at all is from the app's own host (another site's
+ *  script, an extension's eval: "at <anonymous>"). A crash of the app's that merely
+ *  passes through an extension wrapping fetch (an ad blocker) is the app's. No frame
+ *  that says where it ran: it is kept. */
+export function notTheApps(stack: string, host: string): boolean {
+  const frames = stack.split('\n').filter((line) => FRAME.test(line))
+  if (!frames.length) return false
+  const where = frames.map((line) => WHERE.exec(line)?.[1] ?? '')
+  if (EXTENSION.test(where[0])) return true
+  if (!where.some(Boolean)) return false // nothing says where it ran ("at Map"): kept
+  return !where.some((url) => {
+    try {
+      return new URL(url).host === host
+    } catch {
+      return false
+    }
+  })
+}
 
 /** Noise that isn't a fault in the app: an observer that skipped a frame, another
  *  site's script, a request this app gave up on itself, a phone with no signal. */
-export function ignorable(message: string, err: unknown): boolean {
+export function ignorable(message: string, err: unknown, host = location.host): boolean {
   const x = err as { name?: string; offline?: boolean; timeout?: boolean; signedOut?: boolean; status?: number; stack?: string }
   if (x?.name === 'AbortError' || x?.name === 'TimeoutError' || x?.offline || x?.timeout || x?.signedOut) return true
   // A refusal (4xx) is an answer and a dead server (5xx) is the server's own log's
@@ -50,7 +78,7 @@ export function ignorable(message: string, err: unknown): boolean {
   if (x?.status && x.status >= 400) return true
   // "Failed to fetch dynamically imported module" is a file of the app, not the network.
   if (NOT_OURS.test(message) || (NO_ANSWER.test(message) && !isChunkError(message))) return true
-  return EXTENSION.test(typeof x?.stack === 'string' ? x.stack : '')
+  return notTheApps(typeof x?.stack === 'string' ? x.stack : '', host)
 }
 
 /** A file of the app that didn't arrive: a deploy deleted it, or it never reached the phone. */

@@ -27,6 +27,7 @@ import time
 from collections import deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -59,27 +60,66 @@ KEEP_DAYS = 30
 # The same fault from the same phone within this long is the same report.
 SAME_WITHIN = timedelta(hours=1)
 
-# Not faults in the app (src/crash.ts leaves these out too; older builds did not):
-# no answer from the network in each browser's words, a request the app called off,
-# the browser's own notices, another site's or an extension's script.
+# Not faults in the app (src/crash.ts leaves these out too, by the same rules; older
+# builds did not): no answer from the network in each browser's words, a request the
+# app called off, the browser's own notices. Safari's "The operation couldn't be
+# completed" is no signal only with its network error domains: with any other
+# (IndexedDB, a Blob) it is a fault.
 _NOISE = re.compile(
     r"^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch"
-    r"|Network request failed|The network connection was lost|The Internet connection"
-    r" appears to be offline|cancelled$)"
+    r" resource\.?|Network request failed|The network connection was lost\.?"
+    r"|The Internet connection appears to be offline\.?|The request timed out\.?"
+    r"|cancelled\.?$|The operation couldn.t be completed.*\b(NSURLErrorDomain"
+    r"|kCFErrorDomainCFNetwork)\b)"
     r"|AbortError|The (operation|user|request) (was )?abort|signal is aborted"
     r"|ResizeObserver loop|^Script error\.?$|^You were signed out",
     re.IGNORECASE,
 )
-_CHUNK = re.compile(r"dynamically imported module|Importing a module script failed", re.I)
-_EXTENSION = re.compile(r"(chrome|moz|safari(-web)?)-extension:|webkit-masked-url:")
+_CHUNK = re.compile(
+    r"dynamically imported module|Importing a module script failed|Unable to preload CSS"
+    r"|error loading dynamically imported|Expected a JavaScript", re.I)
+# A line of a stack that is a frame: Chrome's "    at fn (url:1:2)", Firefox's and
+# Safari's "fn@url:1:2" (Safari's "global code@url:1:2" too, and "[native code]").
+_FRAME = re.compile(r"^\s*at\s|@(\S+:\d+(:\d+)?|\[native code\])\s*$")
+_WHERE = re.compile(
+    r"((?:\b[a-z][\w+.-]*-extension|\bwebkit-masked-url|\bhttps?|\bblob|\bfile)://[^\s)]*"
+    r"|<anonymous>)", re.I)
+_EXTENSION = re.compile(r"^((chrome|moz|safari(-web)?)-extension|webkit-masked-url):", re.I)
 
 
-def is_noise(message: str, stack: str | None) -> bool:
+def not_the_apps(stack: str | None, host: str | None) -> bool:
+    """Whether a stack says the fault is not the app's: the frame that threw (the
+    first) is an extension's, or no frame at all is from the app's own host (another
+    site's script, an extension's eval: "at <anonymous>"). A crash of the app's that
+    merely passes through an extension wrapping fetch (an ad blocker) is the app's.
+    No frame that says where it ran, or no host to compare with: kept."""
+    frames = [line for line in (stack or "").splitlines() if _FRAME.search(line)]
+    if not frames:
+        return False
+    where = [(m.group(1) if (m := _WHERE.search(line)) else "") for line in frames]
+    if _EXTENSION.match(where[0]):
+        return True
+    if not host or not any(where):
+        return False  # nothing says where it ran ("at Map"): kept
+    return not any(urlsplit(url).netloc.lower() == host.lower() for url in where if url)
+
+
+def is_noise(message: str, stack: str | None, host: str | None = None) -> bool:
     """Whether a report is a condition of the day (no signal, a timeout) or someone
-    else's script, and not a fault in the app."""
+    else's script, and not a fault in the app. `host` is the app's own (host:port),
+    as the phone that sent the report saw it."""
     if _NOISE.search(message or "") and not _CHUNK.search(message or ""):
         return True
-    return bool(_EXTENSION.search(stack or ""))
+    return not_the_apps(stack, host)
+
+
+def _app_host(request: Request) -> str | None:
+    """The app's host as the phone saw it: the Origin it posted from (a proxy in front
+    may change the Host it passes on), else the Host asked for."""
+    origin = request.headers.get("origin")
+    if origin and origin != "null":
+        return urlsplit(origin).netloc or None
+    return request.headers.get("x-forwarded-host") or request.headers.get("host")
 
 
 def fault_key(kind: str, message: str) -> str:
@@ -221,7 +261,7 @@ def report(
     if not _allow(key, PER_PERSON if user else ANONYMOUS):
         raise HTTPException(429, t("crash.too_many"))
 
-    if is_noise(body.message, body.stack):
+    if is_noise(body.message, body.stack, _app_host(request)):
         return {"status": "ignored"}
     ua = (request.headers.get("user-agent") or "")[:300] or None
     now = datetime.now(UTC)

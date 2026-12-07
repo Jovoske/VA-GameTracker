@@ -23,6 +23,8 @@ from typing import Any
 
 import httpx
 
+from app.ingestion.answers import AnswerChanged
+
 NORDIC_WEB = "https://account.nordicgamekeeper.com"
 NORDIC_API = NORDIC_WEB + "/api/ng"
 COOKIE_DOMAINS = ("account.nordicgamekeeper.com", "nordicgamekeeper.com")
@@ -67,6 +69,16 @@ class NordicError(Exception):
 
 class NordicAuthError(NordicError):
     """The vendor rejected or could not establish the cookie session."""
+
+
+class NordicFormatError(AnswerChanged, NordicError):
+    """Nordic's answer has changed format: the parser needs changing (app.ingestion.answers)."""
+
+    provider = "nordic"
+
+    def __init__(self, message: str, call: str, answer: Any = None) -> None:
+        super().__init__(message, detail=f"{call} format")
+        self._note(call, answer)
 
 
 @dataclass
@@ -170,12 +182,13 @@ def _camera_page(payload: Any) -> tuple[list, str, bool, int | None]:
     if isinstance(payload, list):
         return payload, "", False, None
     if not isinstance(payload, dict):
-        raise NordicError("Nordic returned an unexpected response structure.")
+        raise NordicFormatError("Nordic returned an unexpected response structure.",
+                                "cameras", payload)
     rows = payload.get("items")
     if not isinstance(rows, list):
         rows = payload.get("content")
     if not isinstance(rows, list):
-        raise NordicError("Nordic camera list has changed format.")
+        raise NordicFormatError("Nordic camera list has changed format.", "cameras", payload)
     cursor = payload.get("cursorKey")
     if isinstance(cursor, str) and cursor:
         total = payload.get("totalSize", payload.get("totalElements"))
@@ -282,7 +295,11 @@ class NordicClient:
                     raise NordicError("Nordic returned an unsuccessful response.",
                                       status, f"{step} {status}")
                 raw = _read_bytes(response, MAX_JSON_BYTES)
-            return json.loads(raw)
+            try:
+                return json.loads(raw)
+            except ValueError:
+                raise NordicFormatError("Nordic returned an invalid JSON response.",
+                                        step, raw) from None
         except httpx.TimeoutException:
             raise NordicError("Nordic Gamekeeper did not answer in time.", 504,
                               f"{step} timeout") from None
@@ -302,7 +319,8 @@ class NordicClient:
             "username": self._username, "password": self._password,
         })
         if not isinstance(result, dict):
-            raise NordicError("Nordic returned an unexpected response structure.")
+            raise NordicFormatError("Nordic returned an unexpected response structure.",
+                                    "login", result)
         if not list(self._client.cookies.jar):
             raise NordicAuthError("Nordic did not establish a cookie session.")
         # The vendor's UI verifies /me after signing in, too.
@@ -369,14 +387,15 @@ class NordicClient:
         short_codes: dict[str, str | None] = {}
         for row in self._camera_rows():
             if not isinstance(row, dict):
-                raise NordicError("Nordic returned an invalid camera.")
+                raise NordicFormatError("Nordic returned an invalid camera.", "cameras", row)
             identifier = _identifier(row.get("id"), "camera ID")
             if identifier in cameras:
                 continue
             name = row.get("displayName") or f"Camera {identifier}"
             status = row.get("status") or {}
             if not isinstance(status, dict):
-                raise NordicError("Nordic returned an invalid camera status.")
+                raise NordicFormatError("Nordic returned an invalid camera status.", "cameras",
+                                        row)
             battery = _number(status.get("batteryPercentage"), 0, 100)
             signal = _number(status.get("signalPercentage"), 0, 100)
             model = next((value for value in (status.get("cameraModel"), row.get("model"))
@@ -413,15 +432,18 @@ class NordicClient:
                 "page": page, "size": PHOTO_PAGE_SIZE, "mediaType": "1", "id": camera_id,
             })
             if not isinstance(payload, dict):
-                raise NordicError("Nordic returned an unexpected response structure.")
+                raise NordicFormatError("Nordic returned an unexpected response structure.",
+                                        "photos", payload)
             rows, last = payload.get("content"), payload.get("last")
             if not isinstance(rows, list) or not isinstance(last, bool) or (not rows and not last):
-                raise NordicError("Nordic media page is incomplete or has changed format.")
+                raise NordicFormatError(
+                    "Nordic media page is incomplete or has changed format.", "photos", payload)
             ids = []
             page_dates = []
             for row in rows:
                 if not isinstance(row, dict):
-                    raise NordicError("Nordic returned an invalid media record.")
+                    raise NordicFormatError("Nordic returned an invalid media record.", "photos",
+                                            row)
                 identifier = _identifier(row.get("idString") or row.get("id"), "photo ID")
                 ids.append(identifier)
                 owner = row.get("shortCode")

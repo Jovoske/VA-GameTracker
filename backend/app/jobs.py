@@ -369,6 +369,9 @@ def record_run(mode: str, started: datetime, code: int) -> None:
     if code != 0:
         said = last_error() or {}
         doc.update(event=said.get("event"), error=said.get("error"))
+        for key in ("needs", "cause"):  # what a person has to do, what stopped it (app.ops)
+            if said.get(key):
+                doc[key] = said[key]
         try:
             before = json.loads(path.read_text(encoding="utf-8"))
             doc["last_ok_at"] = before.get("last_ok_at") if isinstance(before, dict) else None
