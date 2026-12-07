@@ -1,4 +1,5 @@
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -469,16 +470,26 @@ export default function NotificationSettings() {
                     : n.push_status && DELIVERY[n.push_status]
                       ? { ...DELIVERY[n.push_status], text: t(DELIVERY[n.push_status].text), why: t(DELIVERY[n.push_status].why) }
                       : undefined
-                  return (
-                    <li key={n.id} className="set-item alert-line">
-                      <div className="row-main">
-                        {n.url ? <Link className="row-label" to={n.url}>{n.title}</Link> : <span className="row-label">{n.title}</span>}
+                  // The whole row opens the alert's photo, like every row that goes
+                  // somewhere; why one didn't reach the phone is said under it (a phone
+                  // has no hover for a tooltip).
+                  const inner = (
+                    <>
+                      <span className="row-main">
+                        <span className="row-label">{n.title}</span>
                         <span className="row-sub">{n.body}</span>
-                      </div>
-                      <div className="alert-when">
+                        {how?.warn && <span className="row-sub alert-why">{how.why}</span>}
+                      </span>
+                      <span className="alert-when">
                         <span>{ageLabel(n.updated_at || n.created_at)}</span>
-                        {how && <span className={`badge badge--plain${how.warn ? ' badge--warn' : ''}`} title={how.why}>{cap(how.text)}</span>}
-                      </div>
+                        {how && <span className={`badge badge--plain${how.warn ? ' badge--warn' : ''}`} title={how.warn ? undefined : how.why}>{cap(how.text)}</span>}
+                      </span>
+                      {n.url && <span className="row-chevron"><CaretRightIcon size={18} aria-hidden="true" /></span>}
+                    </>
+                  )
+                  return (
+                    <li key={n.id} className={n.url ? 'alert-item' : 'set-item alert-line'}>
+                      {n.url ? <Link className="set-item alert-line alert-link" to={n.url}>{inner}</Link> : inner}
                     </li>
                   )
                 })}

@@ -35,7 +35,8 @@
 .cam-meter { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cam-meter dt { font-size: var(--fs-micro); color: var(--text-dim); }
 .cam-meter dd { margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.cam-meter-value { font-size: var(--fs-sub); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* A figure stays on one line ("1,000 of 1,000"); its unit is in the label above. */
+.cam-meter-value { font-size: var(--fs-sub); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cam-meter-bar { display: block; height: 4px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
 .cam-meter-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--text-dim); }
 .cam-meter--warn .cam-meter-value { color: var(--warn); }

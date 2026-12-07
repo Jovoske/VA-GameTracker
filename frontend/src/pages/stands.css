@@ -57,6 +57,9 @@
 .stands-page .stand-outcome, .stands-page .stand-wind { margin: 0; padding: 0 var(--s-4); border-top: 1px solid var(--border); font-size: inherit; color: inherit; }
 .stands-page .stand-outcome > summary, .stands-page .stand-wind > summary { justify-content: space-between; min-height: 48px; padding: 0; color: var(--text-dim); }
 .stands-page .stand-fold-body { padding: 0 0 var(--s-4); }
+/* As on Tonight's question: on the narrowest phones one answer a row, so "Had a
+   chance, no shot" is one line, not three. */
+@media (max-width: 359px) { .stands-page .stand-outcome .choices { grid-template-columns: 1fr; } }
 .stands-page .stand-wind .ww-note { line-height: 1.5; }
 /* What the forecast says in a sentence, and what it said when you reserved. */
 .stands-page .stand-said { margin: var(--s-3) 0 0; font-size: var(--fs-sub); line-height: 1.5; color: var(--text); }

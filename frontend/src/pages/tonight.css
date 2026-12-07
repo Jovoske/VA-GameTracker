@@ -58,6 +58,12 @@
 
 /* ── under the answer ── */
 .tn-notices { display: grid; gap: var(--s-2); margin-top: var(--s-3); }
+/* The questions about a past night and "log what you shot", straight under the
+   answer (or the failure, or the skeleton): the plan comes first. */
+.tn-asks { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-4); }
+.tn-asks:empty { display: none; }
+.tn-asks > .sp, .tn-asks > .hv-prompts { margin: 0; }
+.tn-failed + .tn-asks { margin-top: 0; }
 /* Which stand and what time a wind line is for. */
 .tn-when { display: block; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
 .tn-same { margin-top: var(--s-3); }

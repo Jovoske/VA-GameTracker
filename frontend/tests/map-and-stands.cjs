@@ -113,7 +113,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  assert.equal(await valley.locator('.map-badge--callout').innerText(),'3');
  assert.equal(await valley.getAttribute('aria-label'),'Camera: Valley camera, 3 new photos');
  await valley.locator('.map-callout').click();await page.locator('.bsheet[aria-label="Camera: Valley camera"]').waitFor();
- assert.match(await page.locator('.bsheet .bsheet-meta').innerText(),/^Last photo .+ \(3 h ago\)$/);
+ assert.match(await page.locator('.bsheet .bsheet-meta').innerText(),/^Last photo (tonight|today|last night|yesterday) \d\d:\d\d$/,'one way to write a moment: the day in words, then the clock, no bracketed age');
  assert.equal(await page.locator('.cam-sheet-night').innerText(),'Last night: Wild boar · 2 visits, Red deer · 1 visit');
  await page.waitForTimeout(300);assert.deepEqual(seen,['/api/cameras/c2/seen','/api/cameras/c1/seen'],'each camera opened is marked seen');assert.equal(await valley.locator('.map-badge--callout').isHidden(),true,'opening it clears the count');
  await page.locator('.cam-strip-tile').first().waitFor();assert.equal(await page.locator('.cam-strip-tile').count(),3);

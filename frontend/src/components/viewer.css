@@ -121,13 +121,16 @@
    matters most first and in the accent. */
 .lb-actions { display: flex; gap: var(--s-1); padding: var(--s-1) var(--s-2) var(--s-2); border-top: 1px solid var(--border); }
 .lb-action {
-  flex: 1 1 0; min-width: 0; min-height: 56px; padding: 6px 2px;
+  flex: 1 1 auto; min-width: 0; min-height: 56px; padding: 6px 2px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   background: none; border: 0; border-radius: var(--r-ctl); color: var(--text);
   font: inherit; font-size: var(--fs-micro); font-weight: 500; line-height: 1.2; text-align: center; cursor: pointer;
   transition: background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
 }
 .lb-action svg { flex-shrink: 0; color: var(--text-dim); }
+/* Each word on one line, in every language at 320: the items share the width by
+   what their words need ("Merece la pena" takes more than "Guardar"). */
+.lb-action > span { white-space: nowrap; }
 .lb-action:disabled { opacity: 0.5; cursor: default; }
 .lb-action:not(:disabled):active { background: var(--surface-2); }
 @media (hover: hover) { .lb-action:hover:not(:disabled) { background: var(--surface-2); } }

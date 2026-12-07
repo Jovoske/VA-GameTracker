@@ -830,7 +830,7 @@ export default function MapPage() {
   const waiting = dataAge && !dataAge.why
   const ageNotice = !dataAge || (waiting && (!loading || Date.now() - Date.parse(dataAge.at) < 10 * 60_000)) ? ''
     : `${waiting ? '' : `${noAnswerWords(dataAge.why)} `}${fromEarlierNight(dataAge.at)
-      ? t('mapPage.fromEarlier', { when: whenLabel(dataAge.at) })
+      ? t('mapPage.fromEarlier', { when: whenLabel(dataAge.at, true) })
       : t('mapPage.from', { ago: ageLabel(dataAge.at) })}${waiting ? ` ${t('tonight.checkingNewer')}` : ''}`
   const editTitle = editing ? editing.kind === 'zone' ? editing.id ? t('mapPage.redraw', { name: editing.name }) : t('msheet.drawBedding') : editing.id ? t('mapPage.move', { name: editing.name }) : t('mapPage.newStand') : ''
   const busiest = paths?.[0]
@@ -955,14 +955,16 @@ export default function MapPage() {
             paths={pathsNote}
             offline={{ cameras, viewBox, onBox: setEstateBox }} />}
           {sheet === 'pick' && <PickBody pins={pick!} onPick={select} />}
-          {stand && <StandBody stand={stand} scentRange={data!.scent_range_m} admin={admin}
+          {/* Keyed by what is open: choosing another pin with the sheet up starts its forms
+              afresh, so a Rename draft typed for one stand can't be saved onto the next. */}
+          {stand && <StandBody key={`stand-${stand.id}`} stand={stand} scentRange={data!.scent_range_m} admin={admin}
             viewer={!who || who.role === 'viewer'} me={who?.id ?? null}
             onMove={() => startEdit({ kind: 'stand', id: stand.id, name: stand.name, at: [stand.lon, stand.lat] })}
             onRemove={() => remove('stand', stand.id)} onRename={name => rename(stand.id, name)} />}
-          {camera && <CameraBody camera={camera} admin={admin} onRename={name => renameCamera(camera.id, name)} onUseOwnGps={() => useOwnGps(camera.id)}
+          {camera && <CameraBody key={`camera-${camera.id}`} camera={camera} admin={admin} onRename={name => renameCamera(camera.id, name)} onUseOwnGps={() => useOwnGps(camera.id)}
             onAlerts={(alerts, enabled) => setCameras(cs => cs.map(c => c.id === camera.id ? { ...c, alerts, alerts_enabled: enabled } : c))}
             onMove={() => startEdit({ kind: 'camera', id: camera.id, name: camera.name, at: [camera.lon, camera.lat] })} />}
-          {zone && <ZoneBody zone={zone} admin={admin} onRemove={() => remove('zone', zone.id)} onRename={name => renameZone(zone.id, name)}
+          {zone && <ZoneBody key={`zone-${zone.id}`} zone={zone} admin={admin} onRemove={() => remove('zone', zone.id)} onRename={name => renameZone(zone.id, name)}
             onRedraw={() => { const ring = zone.polygon.coordinates[0]; startEdit({ kind: 'zone', id: zone.id, name: zone.name, at: ring.length ? [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length] : undefined }) }} />}
         </BottomSheet>}
       </div>

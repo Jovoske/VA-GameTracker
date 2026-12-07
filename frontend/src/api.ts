@@ -1,4 +1,5 @@
-import { type Lang, ago, fmtDate, fmtTime, fmtWeekday, isLang, lang, setLanguage, t } from './i18n'
+import { type Lang, ago, fmtTime, isLang, lang, setLanguage, t } from './i18n'
+import { nightBefore, nightOf, photoHeading, whenSeen } from './night'
 import { currentSubscription, forgetThisDevice } from './push'
 
 const TOKEN_KEY = 'gs_token'
@@ -553,14 +554,16 @@ export function plainWords(text: string): string {
   return t.replace(/\s+([.,;:])/g, '$1').trim()
 }
 
-/** "21:40" today, "Tue 21:40" this week, "4 Sept 21:40" before that. */
-export function whenLabel(iso: string): string {
-  const d = new Date(iso)
-  const time = fmtTime(d)
-  const days = (Date.now() - d.getTime()) / 86_400_000
-  if (d.toDateString() === new Date().toDateString()) return time
-  if (days < 6) return `${fmtWeekday(d)} ${time}`
-  return `${fmtDate(d, { day: 'numeric', month: 'short' })} ${time}`
+/** A moment, said the one way the whole app says it: the day as a hunter names it,
+ * then the clock. "Tonight 21:40", "Today 08:20", "Last night 21:14", "Yesterday
+ * 08:20", "Thursday 08:20", "Thu night 21:14", "Thu 4 Sept 08:20" before that. The
+ * day is relative, so no "(1 d ago)" follows it. `inSentence` for one in the middle
+ * of a sentence. The photo viewer and the map's
+ * camera sheet say the same photo's time the same way. */
+export function whenLabel(iso: string, inSentence = false): string {
+  // Inside a sentence the near days are plain words: "Last photo yesterday 08:20".
+  const near = nightOf(iso) >= nightBefore(nightOf(Date.now()))
+  return `${inSentence && near ? whenSeen(iso) : photoHeading(iso).label} ${fmtTime(iso)}`
 }
 
 /** `language`: what the person chose, on any phone; null before anyone chose. */

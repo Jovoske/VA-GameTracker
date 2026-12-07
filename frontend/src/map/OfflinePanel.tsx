@@ -1,23 +1,12 @@
 import { CloudArrowDownIcon } from '@phosphor-icons/react/dist/csr/CloudArrowDown'
 import { CloudCheckIcon } from '@phosphor-icons/react/dist/csr/CloudCheck'
 import { useEffect, useState } from 'react'
-import { api, getFresh, noAnswer, type Failure } from '../api'
+import { ageLabel, api, getFresh, noAnswer, type Failure } from '../api'
 import { fmtNumber, t } from '../i18n'
 import { baseLabel, type BaseId } from './basemaps'
 import type { Camera } from './geometry'
 import { plan, readSaved, removeSaved, sameBox, SAVABLE, sizeLabel, startDownload, stopDownload, storedCount, useDownload, type Box, type EstateBox, type Progress, type Saved } from './offline'
 import { InlineError } from './PlaceSheet'
-
-/** "just now", "3 h ago", "2 days ago". */
-export function savedAge(iso: string, now = Date.now()): string {
-  const mins = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000))
-  if (mins < 2) return t('time.justNow')
-  if (mins < 60) return t('time.minAgo', { n: fmtNumber(mins) })
-  const hours = Math.round(mins / 60)
-  if (hours < 24) return t('time.hAgo', { n: fmtNumber(hours) })
-  const days = Math.round(hours / 24)
-  return t('offline.daysAgo', { count: days, n: fmtNumber(days) })
-}
 
 const km = (box: EstateBox) => `${fmtNumber(box.box_km[0])} × ${fmtNumber(box.box_km[1])} km`
 const count = (n: number) => fmtNumber(n)
@@ -123,7 +112,7 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
     if (!part && Date.now() - Date.parse(saved.at) > 7 * 86_400_000) notes.push(t('offline.old'))
   }
   const status = saved === undefined ? t('alertsSet.checking')
-    : saved ? `${part ? t('offline.partSaved') : t('offline.mapSaved')} · ${sizeLabel(saved.bytes)} · ${savedAge(saved.at)}`
+    : saved ? `${part ? t('offline.partSaved') : t('offline.mapSaved')} · ${sizeLabel(saved.bytes)} · ${ageLabel(saved.at)}`
       : leftovers ? t('offline.leftovers')
         : t('offline.notSaved')
   const outcome = removed ? { ok: true, text: t('offline.removed') } : job.outcome

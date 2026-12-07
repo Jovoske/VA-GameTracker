@@ -129,7 +129,7 @@ export function UpdateStatus({ info }: { info: VersionInfo | null }) {
       )}
       {d.running && (
         <p className="status-line status-line--main">
-          {d.running_since ? t('server.runningSince', { what, when: whenLabel(d.running_since) }) : t('server.running', { what })}
+          {d.running_since ? t('server.runningSince', { what, when: whenLabel(d.running_since, true) }) : t('server.running', { what })}
         </p>
       )}
       {!d.late && (

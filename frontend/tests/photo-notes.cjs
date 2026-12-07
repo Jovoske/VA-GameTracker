@@ -72,7 +72,7 @@ const assert=require('node:assert/strict');
  const wal=page.locator('.wal-tile').first();await wal.waitFor();
  assert.equal(await wal.locator('.wal-note').innerText(),'Big boar, third night running');
  // An hour ago is yesterday between midnight and one: the time then carries its day.
- assert.match(await wal.locator('.wal-who').innerText(),/^Pedro · (\w{3} )?\d\d:\d\d$/,'the note’s author and time');
+ assert.match(await wal.locator('.wal-who').innerText(),/^Pedro · (Tonight|Today|Last night|Yesterday) \d\d:\d\d$/,'the note’s author and time, the moment written the one way');
  assert.equal(await wal.locator('.wal-meta').innerText(),'Charca');
  assert.equal(await wal.locator('.wal-tag').innerText(),'Wild boar');
  const who=await wal.locator('.wal-who').evaluate(el=>el.scrollWidth<=el.clientWidth);
@@ -115,7 +115,7 @@ const assert=require('node:assert/strict');
  assert.equal(posts.length,2);
  assert.equal(posts[0].id,posts[1].id,'the second try is the same note');
  assert.match(posts[0].id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
- assert.match(await page.locator('.lb-note-text').first().innerText(),/^Me · \d\d:\d\d\nBig stag/);
+ assert.match(await page.locator('.lb-note-text').first().innerText(),/^Me · (Tonight|Today) \d\d:\d\d\nBig stag/);
  // Saved, the sheet's step is off the history: Back now closes the photo.
  await page.goBack();await page.waitForTimeout(400);
  assert.equal(await page.locator('.ov[role="dialog"]').count(),0,'Back closes the viewer after a save');

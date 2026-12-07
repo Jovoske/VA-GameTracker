@@ -15,11 +15,11 @@ import { UsersIcon } from '@phosphor-icons/react/dist/csr/Users'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ageLabel, api, changePassword, noAnswer, peekMe, plainWords, signOut, whoAmI } from '../api'
+import { ageLabel, api, changePassword, noAnswer, peekMe, plainWords, signOut, whenLabel, whoAmI } from '../api'
 import { confirmSignOut } from '../sits'
 import { useOnServerLanguage } from '../hooks'
 import LanguagePicker from '../components/LanguagePicker'
-import { type Key, LANGS, fmtDate, fmtList, fmtNumber, lasted, t, tOr, tn, useLang } from '../i18n'
+import { type Key, LANGS, fmtList, fmtNumber, lasted, t, tOr, tn, useLang } from '../i18n'
 import HarvestBook from '../components/HarvestBook'
 import AccessRequests from '../components/AccessRequests'
 import NotificationSettings from '../components/NotificationSettings'
@@ -853,7 +853,7 @@ export default function Admin() {
                     {a.provider === 'ubox' && a.last_import && (
                       <p className="login-fact">
                         {t('admin.lastImport', {
-                          when: a.last_import.at ? ` (${fmtDate(a.last_import.at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })})` : '',
+                          when: a.last_import.at ? ` (${whenLabel(a.last_import.at, true)})` : '',
                           added: a.last_import.downloaded, close: a.last_import.interval_skipped, daily: a.last_import.daily_limit_skipped,
                         })}
                         {a.last_import.no_image > 0 && ` ${t('admin.noPhotoN', { n: a.last_import.no_image })}`}

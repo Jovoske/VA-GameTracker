@@ -1,6 +1,6 @@
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { type Failure, api, getToken, peek, plainWords } from '../api'
+import { type Failure, api, getToken, peek, plainWords, whenLabel } from '../api'
 import { type Key, cap, fmtDate, fmtNumber, t } from '../i18n'
 import { HarvestForm, type HarvestLine, lineWords } from './Harvest'
 import SettingsSection from './SettingsSection'
@@ -22,7 +22,8 @@ type Book = {
   can_export: boolean
 }
 
-const when = (iso: string) => fmtDate(iso, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+// When it was shot, as the app says every moment ("Last night 21:14").
+const when = (iso: string) => whenLabel(iso)
 const day = (isoDate: string) => fmtDate(`${isoDate}T12:00:00Z`, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 function failed(e: unknown, what: Key): string {

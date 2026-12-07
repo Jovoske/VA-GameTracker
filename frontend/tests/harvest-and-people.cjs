@@ -166,6 +166,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.locator('.photos-people-note').waitFor();
  await page.waitForFunction(()=>document.querySelectorAll('.photos-tile').length===2);
  assert.ok(feedAsks.some(q=>q.includes('people=true')&&!q.includes('species=')));
+ // A day below the first is drawn a frame later (content-visibility), and words not yet drawn read as ''.
+ await page.waitForFunction(()=>[...document.querySelectorAll('.photos-tile-label')].map(e=>e.innerText).join('|')==='Person|Vehicle',null,{timeout:10000}).catch(()=>{});
  assert.deepEqual(await page.locator('.photos-tile-label').allInnerTexts(),['Person','Vehicle']);
  await page.locator('.photos-tile').first().click();
  await page.locator('.lb-people-note').waitFor();

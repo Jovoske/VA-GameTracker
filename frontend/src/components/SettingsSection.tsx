@@ -120,8 +120,10 @@ export default function SettingsSection({
       <h3 className="settings-section-title">
         <button type="button" className="settings-section-head" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
           {lead && <span className="row-icon" aria-hidden="true">{lead}</span>}
-          <span className="settings-section-name">{title}</span>
-          {summary != null && summary !== false && summary !== '' && <span className="settings-section-value">{summary}</span>}
+          <span className="settings-section-text">
+            <span className="settings-section-name">{title}</span>
+            {summary != null && summary !== false && summary !== '' && <span className="settings-section-value">{summary}</span>}
+          </span>
           <CaretDownIcon className="settings-section-caret" size={18} aria-hidden />
         </button>
       </h3>

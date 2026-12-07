@@ -211,6 +211,7 @@ const assert=require('node:assert/strict');
  const loma=page.locator('#stand-s3');await loma.locator('.ww-line').waitFor();
  assert.equal(await loma.locator('.stand-wind-slot').innerText(),'Loma isn’t on the map yet, so its wind can’t be judged.');
  assert.equal(await page.locator('#stand-s2 .stand-wind-slot').innerText(),'No wind forecast for the week yet.');
+ assert.equal(await page.locator('#stand-s2 .stand-wind').count(),0,'no fold that would only say "no forecast" again');
  week.stands[1]=solana;
  await loma.locator('.stand-wind > summary').click();
  assert.equal(await loma.locator('.ww-table').count(),0,'no grid of hours it can’t judge');

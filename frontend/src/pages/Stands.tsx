@@ -301,6 +301,13 @@ export default function Stands() {
         // A stand that can't be judged, or a week with no forecast, says why once, in the
         // week's line: "Not on the map yet." over "Loma isn't on the map yet, so…" said it twice.
         const verdict = wind && week && !(weekSaysWhy(week) && !judgedWind(wind.status)) ? windVerdict(wind.status) : null
+        // No forecast for the week at all: the line on the card says so once, and the
+        // fold, which would only say it again (the week, tonight, when you reserved), is
+        // not offered.
+        const noForecast = !!week && week.status === 'ok' && !week.evenings.some((e) => e.hours.some((h) => h.wind_dir_deg != null))
+        // What the wind was when you reserved, only when it isn't what tonight says now.
+        const reservedSaid = mine && sit?.wind_text && sit.wind_text !== wind?.text && !(noForecast && !isCall(sit.wind_status)) ? sit.wind_text : ''
+        const windFold = !noForecast || !!reservedSaid
         // A copy kept with no signal says how old it is.
         const windAge = wk.got?.stale ? t('stands.windFrom', { ago: ageLabel(wk.got.at) }) : ''
         const windFor_ = verdict ? [windWhen(wind!), windAge].filter(Boolean).join(', ') : ''
@@ -348,17 +355,17 @@ export default function Stands() {
                 {OUTCOMES.map(([value, label]) => <button key={value} type="button" className="choice" aria-pressed={sit.outcome === value} disabled={!!busy} onClick={() => run(s.id, () => report(sit.id, value), t('stands.reportSaved'))}>{t(label)}</button>)}
               </div>
             </details>}
-            <details className="fold fold--quiet stand-wind">
+            {windFold && <details className="fold fold--quiet stand-wind">
               <summary>{t('stands.windHours')}</summary>
               <div className="stand-fold-body">
-                {wk.week && week ? <WindWeekStrip week={wk.week} stand={week} /> : <p className="ww-note">{wk.wait}</p>}
-                {wind?.text && <p className="stand-said">{wind.text}</p>}
-                {mine && sit?.wind_text && <p className="stand-said">
+                {!noForecast && (wk.week && week ? <WindWeekStrip week={wk.week} stand={week} /> : <p className="ww-note">{wk.wait}</p>)}
+                {!noForecast && wind?.text && <p className="stand-said">{wind.text}</p>}
+                {reservedSaid && sit && <p className="stand-said">
                   <span className="stand-said-when">{sit.claimed_at ? t('stands.whenReservedAt', { time: estateClock(sit.claimed_at) }) : t('stands.whenReserved')}{sit.wind_at && isCall(sit.wind_status) ? `, ${t('wind.forTime', { time: estateClock(sit.wind_at) })}` : ''}</span>
-                  {sit.wind_text}
+                  {reservedSaid}
                 </p>}
               </div>
-            </details>
+            </details>}
             {/* On the card itself, as it always was: not something to find inside "Wind hours".
                 Only an admin can place a stand; for anyone else the map has nothing to show. */}
             {(placed || me?.role === 'admin') && <Link className="link stand-map-link" to={`/map?stand=${s.id}`}>

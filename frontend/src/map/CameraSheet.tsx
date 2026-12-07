@@ -90,7 +90,7 @@ function trouble(c: Camera): ReactNode | null {
 }
 
 export function CameraHeader({ camera }: { camera: Camera }) {
-  const last = camera.latest ? t('camSheet.lastPhoto', { when: whenLabel(camera.latest.captured_at), ago: ageLabel(camera.latest.captured_at) }) : t('camSheet.noAnimalPhotos')
+  const last = camera.latest ? t('camSheet.lastPhoto', { when: whenLabel(camera.latest.captured_at, true) }) : t('camSheet.noAnimalPhotos')
   return <Heading kind="camera" word={t('map.camera')} name={camera.name}>
     <p className="bsheet-meta">{last}</p>
   </Heading>
@@ -162,7 +162,7 @@ function PhotoStrip({ camera, notesTick, onNotes, onRetry }: { camera: Camera; n
         return <li key={p.image_id}>
           {/* No "×3" on the tile: everywhere else that means three animals. The viewer
               pages through the burst's photos. */}
-          <button type="button" className="cam-strip-tile" aria-label={frames > 1 ? t('camSheet.tileBurst', { label: p.label, when: whenLabel(p.captured_at), n: frames }) : t('camSheet.tile', { label: p.label, when: whenLabel(p.captured_at) })} onClick={() => setZoom(at)}>
+          <button type="button" className="cam-strip-tile" aria-label={frames > 1 ? t('camSheet.tileBurst', { label: p.label, when: whenLabel(p.captured_at, true), n: frames }) : t('camSheet.tile', { label: p.label, when: whenLabel(p.captured_at, true) })} onClick={() => setZoom(at)}>
             <img src={thumbUrl(p.image_id)} alt="" loading="lazy" decoding="async" draggable={false} />
             <NoteMark count={notes} />
             <span aria-hidden="true">{whenLabel(p.captured_at)}</span>

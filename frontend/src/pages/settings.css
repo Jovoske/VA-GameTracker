@@ -36,9 +36,19 @@
 .settings-section-head:not(:disabled):active { transform: none; background: var(--surface-2); }
 @media (hover: hover) { .settings-section-head:hover { background: var(--surface-2); } }
 .settings-section-head:focus-visible { outline-offset: -2px; }
-.settings-section-name { flex: 1; min-width: 0; line-height: 1.35; }
+/* The name and the value share a line while the name's longest word and the whole
+   value fit; the name then takes the rest and wraps between words, never inside one.
+   Where they don't fit (a one-word Finnish or Swedish name beside "Inga väntar"), the
+   value moves under the name, right-aligned, rather than either breaking mid-word.
+   The name keeps at least 6em, so it is never a column of single words. */
+.settings-section-text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-3); row-gap: 2px; }
+.settings-section-name { flex: 1 1 min-content; min-width: min(100%, 6em); line-height: 1.35; overflow-wrap: break-word; hyphens: manual; }
 .settings-section-head[aria-expanded='true'] .settings-section-name { font-weight: 600; }
-.settings-section-value { flex-shrink: 1; min-width: 0; max-width: 55%; font-size: var(--fs-sub); line-height: 1.35; color: var(--text-dim); text-align: right; overflow-wrap: anywhere; }
+/* Plain text wraps to two lines at most, then ends in an ellipsis; a badge keeps its
+   size and never truncates. */
+.settings-section-value { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: var(--fs-sub); line-height: 1.35; color: var(--text-dim); text-align: right; overflow-wrap: break-word; }
+.settings-section-value:not(:has(.badge)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.settings-section-value:has(.badge) { flex-shrink: 0; }
 .settings-section-value .badge { text-align: left; }
 .settings-section-caret { flex-shrink: 0; color: var(--text-faint); transition: transform var(--d-base) var(--ease-out); }
 .settings-section-head[aria-expanded='true'] .settings-section-caret { transform: rotate(180deg); }
@@ -128,7 +138,11 @@ button.set-item:focus-visible { outline-offset: -2px; }
 .quiet-hours .input { color-scheme: dark; }
 /* ── Alerts: recent ── what was sent, when, and what became of it. */
 .alert-line { align-items: flex-start; padding: var(--s-3) 0; }
-.alert-line a.row-label { display: inline-flex; align-items: center; min-height: var(--tap); margin: -10px 0; color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+/* An alert with a photo is a row that opens it: the whole row, ending in a chevron. */
+.alert-link { color: var(--text); text-decoration: none; }
+.alert-link:active { opacity: 0.7; }
+.alert-link .row-chevron { align-self: center; }
+.alert-line .row-label { display: block; line-height: 1.35; }
 .alert-when { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); white-space: nowrap; }
 
 /* ── Camera logins ── one block per login: its name and state, what it is, what

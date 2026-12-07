@@ -10,10 +10,10 @@ import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { UserMinusIcon } from '@phosphor-icons/react/dist/csr/UserMinus'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
-import { type Failure, api, imageUrl, plainWords, whoAmI } from '../api'
+import { type Failure, api, imageUrl, plainWords, whenLabel, whoAmI } from '../api'
 import { useReducedMotion } from '../hooks'
 import { cap, fmtDate, fmtTime, t } from '../i18n'
-import { estateStamp, photoHeading } from '../night'
+import { estateStamp } from '../night'
 import Overlay, { Sheet } from './Overlay'
 import { FixSheet, type PhotoFix, type Saved, fixSpecies, markEmpty, undoFix } from './PhotoFix'
 import PhotoNotesPanel from './PhotoNotes'
@@ -567,7 +567,7 @@ export default function PhotoLightbox({
   const shownPeople = peopleChange && peopleChange.id === im.id ? peopleChange : null
   // The bar says when, as the photo list's headings do ("Last night, 21:40"); the
   // facts sheet has the whole date.
-  const when = `${photoHeading(im.captured_at).label}, ${fmtTime(im.captured_at)}`
+  const when = whenLabel(im.captured_at)
   const of = `${photos.length}${hasMore ? '+' : ''}`
   // A toast over the photo keeps its taps: they are not a swipe or a double-tap.
   const own = {
