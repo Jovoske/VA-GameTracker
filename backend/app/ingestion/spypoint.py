@@ -275,8 +275,12 @@ def _retry_after(resp: httpx.Response) -> float | None:
 class SpypointClient:
     def __init__(
         self, username: str, password: str, timeout: float = 30.0,
-        camera_timezone: str | None = None,
+        camera_timezone: str | None = None, wait_when_busy: bool = True,
     ) -> None:
+        # A person waiting on "Check and connect" can't sit through SPYPOINT's "busy,
+        # come back in 30 s": the tunnel gives up on a request after 100 s and the
+        # phone hears only that the server isn't answering. The scheduled sync waits.
+        self._wait_when_busy = wait_when_busy
         self._username = username
         self._password = password
         # The zone the cameras' clocks are set to; SPYPOINT timestamps are wall
@@ -308,7 +312,7 @@ class SpypointClient:
             )
 
         resp = post()
-        wait = _retry_after(resp)
+        wait = _retry_after(resp) if self._wait_when_busy else None
         if wait is not None:  # busy: wait as long as asked, once, then try again
             log.info("spypoint.retry_after", status=resp.status_code, seconds=wait)
             time.sleep(wait)
@@ -355,7 +359,11 @@ class SpypointClient:
 
     # ── cameras ─────────────────────────────────────────────
     def list_cameras(self) -> list[SpypointCamera]:
-        data = self._request("GET", "/camera/all").json()
+        resp = self._request("GET", "/camera/all")
+        try:
+            data = resp.json()
+        except ValueError as e:
+            raise SpypointFormatError("camera list is not JSON", "cameras", resp.text) from e
         if not isinstance(data, list):
             data = data.get("cameras", []) if isinstance(data, dict) else []
         return [self._parse_camera(c) for c in data]

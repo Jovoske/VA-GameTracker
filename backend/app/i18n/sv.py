@@ -524,6 +524,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
             "Ansluten — {provider} rapporterar {n} kameror. Bilderna kommer vid nästa hämtning."
         ),
     },
+    "accounts.provider_odd": (
+        "{provider} svarade på ett sätt som appen inte kan läsa. "
+        "Inget sparades. Försök igen senare; om det fortsätter behöver appen uppdateras."
+    ),
     "accounts.unreachable": (
         "Kunde inte nå {provider} för att kontrollera lösenordet. Försök igen om några minuter."
     ),

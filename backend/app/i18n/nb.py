@@ -501,6 +501,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "one": "Tilkoblet — {provider} melder {n} kamera. Bildene kommer ved neste henting.",
         "other": "Tilkoblet — {provider} melder {n} kameraer. Bildene kommer ved neste henting.",
     },
+    "accounts.provider_odd": (
+        "{provider} svarte på en måte appen ikke kan lese. "
+        "Ingenting ble lagret. Prøv igjen senere; skjer det igjen, må appen oppdateres."
+    ),
     "accounts.unreachable": (
         "Fikk ikke kontakt med {provider} for å sjekke passordet. Prøv igjen om noen minutter."
     ),
