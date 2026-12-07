@@ -520,7 +520,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "other": "Yhdistetty — {provider} ilmoittaa {n} kameraa. Kuvat tulevat seuraavalla haulla.",
     },
     "accounts.provider_odd": (
-        "{provider} vastasi tavalla, jota sovellus ei ymmärrä. Mitään ei tallennettu. Yritä myöhemmin uudelleen; jos tämä toistuu, sovellus pitää päivittää."
+        "{provider} vastasi tavalla, jota sovellus ei ymmärrä. "
+        "Mitään ei tallennettu. Yritä myöhemmin uudelleen; "
+        "jos tämä toistuu, sovellus pitää päivittää."
     ),
     "accounts.unreachable": (
         "Palveluun {provider} ei saatu yhteyttä salasanan tarkistamiseksi. Yritä muutaman minuutin "

@@ -545,7 +545,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         ),
     },
     "accounts.provider_odd": (
-        "{provider} respondió de una forma que la app no entiende. No se ha guardado nada. Inténtalo más tarde; si sigue pasando, hay que actualizar la app."
+        "{provider} respondió de una forma que la app no entiende. "
+        "No se ha guardado nada. Inténtalo más tarde; si sigue pasando, hay que actualizar la app."
     ),
     "accounts.unreachable": (
         "No se pudo contactar con {provider} para comprobar la contraseña. Inténtalo de nuevo en "
