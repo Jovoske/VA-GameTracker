@@ -403,7 +403,8 @@ def test_a_changed_ubox_answer_says_which_call_and_never_echoes_secrets():
     from app.core.logging import expected, needs_person
     from app.ingestion.ubox import UboxFormatError
 
-    with client_for(lambda _: httpx.Response(200, text="<html>token=abc oops 0f3a9c2e7b1d4e5f</html>")) as c:
+    page = "<html>token=abc oops 0f3a9c2e7b1d4e5f</html>"
+    with client_for(lambda _: httpx.Response(200, text=page)) as c:
         with pytest.raises(UboxFormatError) as error:
             c.list_devices()
     assert (error.value.provider, error.value.call) == ("ubox", "/api/v2/user/device_list")

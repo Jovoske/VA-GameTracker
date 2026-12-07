@@ -10,7 +10,6 @@ filtered by what each person asked to hear about.
 from __future__ import annotations
 
 import math
-
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
