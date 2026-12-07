@@ -698,7 +698,8 @@ export default function Admin() {
           <span className="row-icon" aria-hidden="true"><UserCircleIcon size={20} /></span>
           <div className="row-main">
             <span className="row-sub">{t('admin.signedInAs')}</span>
-            <span className="row-label">{me?.email ?? <span className="skeleton skeleton--text set-name-wait" />}</span>
+            {/* Too long for the row, an address breaks after its @, not mid-word. */}
+            <span className="row-label">{me ? <>{me.email.split('@')[0]}@<wbr />{me.email.split('@').slice(1).join('@')}</> : <span className="skeleton skeleton--text set-name-wait" />}</span>
           </div>
           {me && <span className="badge badge--plain">{tOr(`role.${me.role}Cap`, me.role)}</span>}
         </div>
