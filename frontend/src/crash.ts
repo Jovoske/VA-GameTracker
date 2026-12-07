@@ -31,9 +31,11 @@ let sent = 0
 const seen = new Set<string>()
 
 // The words browsers use for a request that never got an answer (Chrome, Safari,
-// Firefox) and for one the app called off itself.
+// Firefox) and for one the app called off itself. Whole messages only: "timeout"
+// anywhere also matched "setTimeout is not a function" and "(reading 'timeout')".
+// The app's own timeouts say so with `timeout: true` (api.ts).
 const NO_ANSWER =
-  /^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|Network request failed|The network connection was lost\.?|The Internet connection appears to be offline\.?|cancelled|The operation couldn.t be completed)|AbortError|The (operation|user|request) (was )?abort|signal is aborted|timed? ?out\b/i
+  /^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|Network request failed|The network connection was lost\.?|The Internet connection appears to be offline\.?|The request timed out\.?|cancelled|The operation couldn.t be completed)|AbortError|The (operation|user|request) (was )?abort|signal is aborted/i
 // The browser's own notices and scripts that are not the app's.
 const NOT_OURS = /ResizeObserver loop|^Script error\.?$|^You were signed out/i
 const EXTENSION = /(chrome|moz|safari(-web)?)-extension:|webkit-masked-url:|^\s*at <anonymous>/m

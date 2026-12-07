@@ -104,17 +104,28 @@ class _LogFile:
         return open(self.path, "a", encoding="utf-8", errors="backslashreplace")  # noqa: SIM115
 
     def _roll_if_big(self) -> bool:
+        # The live file is moved aside first: on Windows that is the step refused while
+        # another run has it open, and then nothing has moved. Shifting the older ones
+        # first lost one of them at every refused try.
+        held = self.path.with_name(f"{self.path.name}.{os.getpid()}.rolling")
         try:
             if not self.path.exists() or self.path.stat().st_size <= LOG_MAX_BYTES:
                 return False
+            os.replace(self.path, held)
+        except OSError:
+            return False  # another run has it open (Windows): it rolls over later
+        try:
             for n in range(LOG_KEEP - 1, 0, -1):
                 older = self.path.with_name(f"{self.path.name}.{n}")
                 if older.exists():
                     os.replace(older, self.path.with_name(f"{self.path.name}.{n + 1}"))
-            os.replace(self.path, self.path.with_name(f"{self.path.name}.1"))
-            return True
         except OSError:
-            return False  # another run has it open (Windows): it rolls over later
+            pass
+        try:
+            os.replace(held, self.path.with_name(f"{self.path.name}.1"))
+        except OSError:
+            pass
+        return True
 
     def write(self, text: str) -> None:
         try:
@@ -248,7 +259,6 @@ def parse_line(line: str) -> dict | None:
 # times out (httpx, the Anthropic client), and a camera provider or a mailbox that
 # says no (app.ingestion: each is turned into words on the login it belongs to).
 _OUTAGES = frozenset({
-    "OperationalError", "InterfaceError",
     "TransportError", "TimeoutException",
     "APIConnectionError", "APITimeoutError", "RateLimitError", "InternalServerError",
     "AuthenticationError", "PermissionDeniedError",
@@ -256,12 +266,33 @@ _OUTAGES = frozenset({
     "WebPushException",
 })
 _BUILTIN_OUTAGES: tuple[type[BaseException], ...] = (ConnectionError, TimeoutError)
+# httpx counts these as transport errors, but they are this app's own request at
+# fault (a URL without its scheme, a header that cannot be sent), not the network.
+_NOT_OUTAGES = frozenset({"UnsupportedProtocol", "LocalProtocolError"})
+_DATABASE = frozenset({"OperationalError", "InterfaceError"})
+
+
+def _database_away(exc: BaseException) -> bool:
+    """A database error that says the database is not there: no code (the connection
+    failed or was lost), or one of PostgreSQL's for that: a connection exception (08),
+    the server shutting down or starting up (57P), too many connections (53300). Any
+    other code is a fault in the app's own query: a deadlock (40P01), a statement
+    timeout (57014)."""
+    for e in (exc, getattr(exc, "orig", None)):
+        code = getattr(e, "sqlstate", None) or getattr(e, "pgcode", None)
+        if isinstance(code, str) and code:
+            return code.startswith(("08", "57P")) or code == "53300"
+    return True
 
 
 def _is_outage(exc: BaseException) -> bool:
     if isinstance(exc, _BUILTIN_OUTAGES):
         return True
     names = {c.__name__ for c in type(exc).__mro__}
+    if names & _NOT_OUTAGES:
+        return False
+    if names & _DATABASE:
+        return _database_away(exc)
     if names & _OUTAGES or names & {"gaierror", "herror", "SSLError"}:
         return True
     if "HTTPStatusError" in names:
@@ -522,9 +553,16 @@ def _access_line(record: logging.LogRecord) -> bool:
     with _lock:
         if _state.access is not None:
             _state.access.write(text)
-    if failed or _state.access is None:
-        # A 5xx is the server's own failure: it belongs with the problems too.
-        _emit(logging.WARNING if failed else logging.INFO, text)
+    if failed:
+        # A 5xx is the server's own failure: it belongs with the problems too, once an
+        # hour per address (whoever asked, whatever the query), as any warning is: the
+        # database away all night is not a line per request in the service's log.
+        again, held_back = _again(f"request|{status} {method} {str(path).split('?', 1)[0]}")
+        if not again:
+            _emit(logging.WARNING, text if not held_back else
+                  f"{text[:-1]} repeated={held_back}\n")
+    elif _state.access is None:
+        _emit(logging.INFO, text)
     return True
 
 

@@ -11,6 +11,7 @@ import logging
 import uuid
 import warnings
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -175,3 +176,50 @@ def test_a_log_file_is_rolled_over_and_never_grows_without_bound(tmp_path, monke
     assert path.stat().st_size <= 100_000 + 70 * 1024
     assert path.with_name("pipeline.log.1").exists()
     assert not path.with_name(f"pipeline.log.{logs.LOG_KEEP + 1}").exists()
+
+
+def test_a_deadlock_or_a_bad_url_is_a_fault_and_a_lost_connection_an_outage():
+    import psycopg.errors as pe
+    import sqlalchemy.exc as se
+
+    def wrapped(err):
+        return se.OperationalError("SELECT 1", {}, err)
+
+    assert not logs.expected(wrapped(pe.DeadlockDetected("deadlock detected")))
+    assert not logs.expected(wrapped(pe.QueryCanceled("canceling statement due to timeout")))
+    assert not logs.expected(httpx.UnsupportedProtocol("Request URL is missing a protocol"))
+    assert logs.expected(wrapped(pe.OperationalError("server closed the connection")))
+    assert logs.expected(wrapped(pe.AdminShutdown("terminating connection")))
+    assert logs.expected(httpx.ConnectError("refused"))
+
+
+def test_a_roll_over_refused_on_windows_loses_none_of_the_older_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(logs, "LOG_MAX_BYTES", 10_000)
+    path = tmp_path / "pipeline.log"
+    for n, word in ((1, "one"), (2, "two"), (3, "three")):
+        path.with_name(f"pipeline.log.{n}").write_text(word)
+    path.write_text("x" * 20_000)
+    real = logs.os.replace
+
+    def held_open(src, dst):  # Windows: another run has the live file open
+        if Path(src) == path:
+            raise PermissionError(32, "being used by another process")
+        return real(src, dst)
+
+    monkeypatch.setattr(logs.os, "replace", held_open)
+    f = logs._LogFile(path)
+    for _ in range(4):
+        f.write("y" * 70 * 1024 + "\n")
+    f.close()
+    assert [path.with_name(f"pipeline.log.{n}").read_text() for n in (1, 2, 3)] == [
+        "one", "two", "three"]
+
+
+def test_a_server_failure_per_request_is_one_line_an_hour_in_the_error_stream(logged, capsys):
+    path = "/api/cameras-" + uuid.uuid4().hex
+    for port in range(5):
+        logging.getLogger("uvicorn.access").info(
+            '%s - "%s %s HTTP/%s" %d', f"10.0.0.2:{50000 + port}", "GET", f"{path}?p={port}",
+            "1.1", 500)
+    lines = _lines(capsys.readouterr().err)
+    assert [(x["event"], x["status"]) for x in lines] == [("request", 500)]

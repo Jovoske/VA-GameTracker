@@ -74,6 +74,16 @@ def spawned(monkeypatch, tmp_path):
     return started
 
 
+@pytest.fixture(autouse=True)
+def fresh_log_memory():
+    """A warning is written once an hour (app.core.logging): one test's warning must
+    not hide the same warning from a later test that looks for it."""
+    from app.core import logging as logs
+
+    with logs._lock:
+        logs._seen.clear()
+
+
 @pytest.fixture(scope="session")
 def admin_engine():
     eng = create_engine(ADMIN_DSN, isolation_level="AUTOCOMMIT")

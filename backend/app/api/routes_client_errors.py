@@ -243,14 +243,17 @@ def report(
         return {"status": "logged"}
 
     message = body.message or "(no message)"
-    again = db.execute(
-        select(ClientError.id).where(
-            ClientError.user_id == user.id, ClientError.kind == body.kind,
-            ClientError.message == message, ClientError.build == body.build,
+    # The same fault as Settings groups it (fault_key: the numbers in it aside), in the
+    # same build; a phone's last hour is a few rows at most (PER_PERSON).
+    key = fault_key(body.kind, message)
+    lately = db.execute(
+        select(ClientError.kind, ClientError.message).where(
+            ClientError.user_id == user.id,
+            ClientError.build.is_not_distinct_from(body.build),
             ClientError.created_at > now - SAME_WITHIN,
-        ).limit(1)
-    ).first()
-    if again is not None:
+        )
+    ).all()
+    if any(fault_key(k, m) == key for k, m in lately):
         return {"status": "seen"}
     db.add(ClientError(
         user_id=user.id, kind=body.kind, message=message,

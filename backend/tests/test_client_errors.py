@@ -184,12 +184,13 @@ def test_the_window_slides():
 @requires_db
 def test_only_the_newest_reports_are_kept(client, people, db_session, monkeypatch):
     monkeypatch.setattr(routes_client_errors, "KEEP", 3)
-    for i in range(5):
-        client.post("/api/client-errors", json=_report(message=f"crash {i}"),
+    # Five different faults (a number alone does not make one: fault_key).
+    for i, word in enumerate(("map", "photos", "stands", "plan", "cameras")):
+        client.post("/api/client-errors", json=_report(message=f"crash in {word}"),
                     headers=_auth(people["member"] if i % 2 else people["admin"]))
     kept = [r["message"] for r in client.get("/api/client-errors",
                                               headers=_auth(people["admin"])).json()]
-    assert kept == ["crash 4", "crash 3", "crash 2"]
+    assert kept == ["crash in cameras", "crash in plan", "crash in stands"]
 
 
 @requires_db
@@ -416,3 +417,17 @@ def test_reports_older_than_a_month_are_let_go(client, people, db_session):
     admin = _auth(people["admin"])
     assert client.get("/api/client-errors/groups", headers=admin).json() == []
     assert db_session.query(ClientError).count() == 0
+
+
+@requires_db
+def test_the_same_fault_from_one_phone_is_kept_once_an_hour_whatever_its_numbers(
+    client, people, db_session,
+):
+    member = _auth(people["member"])
+    said = [client.post("/api/client-errors", headers=member, json=_report(
+        kind="render", message=f"Cannot read properties of undefined (reading 'x') {n}",
+        build=build)).json()["status"] for n, build in ((12, "b1"), (13, "b1"),
+                                                         (14, None), (15, None))]
+    # One fault (the groups' key), kept once per build: a new build may not have mended it.
+    assert said == ["saved", "seen", "saved", "seen"]
+    assert db_session.query(ClientError).count() == 2
