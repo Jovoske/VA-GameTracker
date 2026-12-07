@@ -85,8 +85,7 @@ export function offset(lat: number, lon: number, bearing: number, metres: number
 export const windLabel = (status: string) => t(status === 'clean' ? 'wind.away' : status === 'scent_carries' ? 'wind.toward' : 'wind.uncertain')
 // Theme tokens, so the map and the Stands page share one palette. Amber, not red:
 // red is kept for safety, and a wrong wind is a reason to sit elsewhere, not a stop.
-export const windToken = (status: string) => status === 'clean' ? '--v-best' : status === 'scent_carries' ? '--marginal' : '--v-quiet'
-export const windColor = (status: string) => `var(${windToken(status)})`
+export const windToken = (status: string) => status === 'clean' ? '--accent' : status === 'scent_carries' ? '--warn' : '--text-dim'
 export function windGeometry(stand: MapStand, fallbackRange: number) {
   const { lat, lon, wind } = stand
   // The API retains a fallback bearing for uncertain flow. Do not draw it as advice.

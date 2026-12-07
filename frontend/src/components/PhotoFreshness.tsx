@@ -1,3 +1,4 @@
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { Link } from 'react-router-dom'
 import { ageLabel } from '../api'
 import { fmtList, t } from '../i18n'
@@ -12,7 +13,8 @@ export type Freshness = {
 }
 
 /**
- * One plain line when the plan rests on photos that have stopped coming in.
+ * One plain message when the plan rests on photos that have stopped coming in, with
+ * the way to fix it.
  *
  * "Plan from just now" says when the answer was worked out, not how old its photos
  * are: with a login broken or the scheduled fetch stopped, a fresh-looking plan can
@@ -25,9 +27,14 @@ export default function PhotoFreshness({ freshness }: { freshness?: Freshness | 
     ? freshness.last_fetch_ok_at ? t('fresh.stoppedSince', { ago: ageLabel(freshness.last_fetch_ok_at) }) : t('fresh.stopped')
     : t('fresh.loginsNot', { names: fmtList(freshness.logins) })
   return (
-    <p className="tn-fresh tn-fresh--photos" data-stale="true" role="status">
-      {text}{newest}{' '}
-      <Link to="/settings#accounts">{t('fresh.cameraLogins')}</Link>
-    </p>
+    <div className="notice notice--warn" role="status">
+      <WarningIcon size={20} aria-hidden="true" />
+      <div className="notice-body">
+        <span>{text}{newest}</span>
+        <div className="notice-actions">
+          <Link className="btn btn--secondary btn--small btn--inline" to="/settings#accounts">{t('fresh.cameraLogins')}</Link>
+        </div>
+      </div>
+    </div>
   )
 }

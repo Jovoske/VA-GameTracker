@@ -82,16 +82,16 @@ const assert=require('node:assert/strict');
   .filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&!el.classList.contains('skip-link')&&(r.height<44||r.width<44)})
   .map(el=>`${el.tagName} ${(el.getAttribute('aria-label')||el.textContent||'').trim().slice(0,30)} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`));
 
- // ── 320 px: five tabs and "More"; nothing off the edge (K-11) ──
+ // ── 320 px: four tabs and "More", the same five at every width; nothing off the edge (K-11) ──
  let page=await newPage({width:320,height:640},{at:afternoon});
  await page.goto(base+'/stands');
  await page.locator('.ww-line').first().waitFor();
  const bar=await page.evaluate(()=>{const t=document.querySelector('.tabbar');return{scroll:t.scrollWidth,client:t.clientWidth,shown:[...t.querySelectorAll(':scope > a, .tab-more-btn')].filter(a=>a.getBoundingClientRect().width>0).map(a=>a.textContent.trim())}});
  assert.equal(bar.scroll,bar.client,'nothing behind a sideways scroll');
- assert.deepEqual(bar.shown,['Tonight','Photos','Map','More']);
+ assert.deepEqual(bar.shown,['Tonight','Photos','Map','Stands','More']);
  await page.getByRole('button',{name:'More'}).click();
  const menu=page.locator('#more-menu');await menu.waitFor();
- assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Insights','Settings']);
+ assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Animals','Insights','Settings']);
  for(const h of await menu.locator('a').evaluateAll(as=>as.map(a=>a.getBoundingClientRect().height)))assert.ok(h>=56,`a More row is ${h}px`);
  await page.keyboard.press('Escape');await menu.waitFor({state:'detached'});
  await page.getByRole('button',{name:'More'}).click();await menu.getByRole('link',{name:'Settings'}).click();
@@ -103,7 +103,7 @@ const assert=require('node:assert/strict');
  await page.goto(base+'/stands');
  const charca=page.locator('#stand-s1');
  assert.equal(await charca.locator('.ww-line').innerText(),'Right wind for Charca: tonight 19–21 h, Thu');
- assert.equal(await charca.locator('.stand-wind-line').innerText(),'Wind is right. Scent goes away from bedding.\nFor 20:39');
+ assert.equal(await charca.locator('.stand-wind-line').innerText(),'Wind is right\nFor 20:39');
  await charca.locator('.stand-wind > summary').click();
  const table=charca.locator('.ww-table');await table.waitFor();
  assert.equal(await table.locator('tbody tr').count(),7);
@@ -211,6 +211,7 @@ const assert=require('node:assert/strict');
  const loma=page.locator('#stand-s3');await loma.locator('.ww-line').waitFor();
  assert.equal(await loma.locator('.stand-wind-slot').innerText(),'Loma isn’t on the map yet, so its wind can’t be judged.');
  assert.equal(await page.locator('#stand-s2 .stand-wind-slot').innerText(),'No wind forecast for the week yet.');
+ assert.equal(await page.locator('#stand-s2 .stand-wind').count(),0,'no fold that would only say "no forecast" again');
  week.stands[1]=solana;
  await loma.locator('.stand-wind > summary').click();
  assert.equal(await loma.locator('.ww-table').count(),0,'no grid of hours it can’t judge');
@@ -244,7 +245,7 @@ const assert=require('node:assert/strict');
  await add.dblclick();await page.getByText('Added maria@x.es. They sign in with that email and password.').waitFor();
  assert.equal(writes.filter(w=>w.path==='/api/users'&&w.method==='POST').length,1,'one add for a double tap');
  await openSection(page,/^Password/);
- await page.getByLabel('Current password').fill('old-password-1');await page.getByLabel('New password').fill('new-password-1');
+ await page.getByLabel('Current password').fill('old-password-1');await page.getByLabel('New password').fill('new-password-1');await page.getByLabel('Confirm password').fill('new-password-1');
  await page.getByRole('button',{name:'Change password'}).dblclick();
  await page.getByText('Changed. Other phones are signed out.').waitFor();
  assert.equal(writes.filter(w=>w.path==='/api/auth/change-password').length,1,'one change for a double tap');

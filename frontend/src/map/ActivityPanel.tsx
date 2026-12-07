@@ -1,3 +1,4 @@
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useLayoutEffect, useRef } from 'react'
 import { t } from '../i18n'
 import { PARTS, PERIODS, circleRadius, legendSizes, rateWords, type Activity, type ActivityCamera, type ActivityFilters } from './activity'
@@ -30,8 +31,8 @@ export function ActivityBar({ filters, onFilters, data, onClose, cardOpen = fals
       <div className="mode-seg" role="radiogroup" aria-label={t('activity.howFar')}>
         {PERIODS.map(p => <button key={p.id} type="button" role="radio" aria-checked={filters.nights === p.id} onClick={() => onFilters({ ...filters, nights: p.id })}>{t(p.label)}</button>)}
       </div>
-      <button type="button" className="mode-bar-x" aria-label={t('activity.close')} onClick={onClose}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      <button type="button" className="icon-btn mode-bar-x" aria-label={t('activity.close')} onClick={onClose}>
+        <XIcon size={20} weight="bold" aria-hidden="true" />
       </button>
     </div>
     <div className="mode-seg mode-seg--parts" role="radiogroup" aria-label={t('activity.part')}>
@@ -85,8 +86,8 @@ export function ActivityCard({ camera, data, onOpen, onClose, onHeight }: {
   return <section ref={root} className="act-card" aria-label={t('activity.at', { name: c.name })} aria-live="polite">
     <div className="act-card-head">
       <h2>{c.name}</h2>
-      <button type="button" className="bsheet-close" aria-label={t('common.close')} onClick={onClose}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      <button type="button" className="icon-btn bsheet-close" aria-label={t('common.close')} onClick={onClose}>
+        <XIcon size={20} weight="bold" aria-hidden="true" />
       </button>
     </div>
     <p className="act-card-read">{c.read}</p>
@@ -96,7 +97,7 @@ export function ActivityCard({ camera, data, onOpen, onClose, onHeight }: {
         <summary>{t('activity.numbers')}</summary>
         {numbers.map(line => <p key={line}>{line}</p>)}
       </details> : <span />}
-      <button type="button" className="map-button map-button--primary act-card-open" onClick={onOpen}>{t('activity.openCamera')}</button>
+      <button type="button" className="btn btn--inline act-card-open" onClick={onOpen}>{t('activity.openCamera')}</button>
     </div>
   </section>
 }

@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 from app import geo, jobs, media
 from app.core.config import settings
 from app.core.db import error_name
-from app.core.logging import get_logger
+from app.core.logging import failure, get_logger
 from app.enrichment.enrich import enrich_image
 from app.i18n import stored
 from app.ingestion.logins import (
@@ -533,7 +533,7 @@ def _run(db: Session, *, label: str, per_camera, per_new_camera=None) -> dict:
                 db.rollback()
                 words = login_error(e, "spypoint")
                 summary.update(status="error", error=words)
-                log.error(f"{label}.account_failed", account=acct["username"], error=str(e))
+                failure(log, f"{label}.account_failed", e, account=acct["username"])
                 with _books(db, acct, summary, label):
                     _record(db, acct, error=words)
                     _keep(db, acct, None)  # sign in afresh next time
@@ -566,7 +566,7 @@ def _run(db: Session, *, label: str, per_camera, per_new_camera=None) -> dict:
                     failures.append(words)
                     if cam.spypoint_id not in fetched:
                         _camera_failed(db, cam.spypoint_id, words, label)
-                    log.error(f"{label}.camera_failed", camera=cam.name, error=str(e))
+                    failure(log, f"{label}.camera_failed", e, camera=cam.name)
                     results.append({"camera": cam.name, "account_id": key, "error": str(e)})
             if failures:
                 summary["status"] = "error" if len(failures) == len(cameras) else "partial"
@@ -674,7 +674,7 @@ def backfill_account(db: Session, account_id: str, *, months: int = 2) -> dict:
                 db.rollback()
                 failed += 1
                 _camera_failed(db, cam.spypoint_id, login_error(e, "spypoint"), "backfill_account")
-                log.error("backfill_account.camera_failed", camera=cam.name, error=str(e))
+                failure(log, "backfill_account.camera_failed", e, camera=cam.name)
                 results.append({"camera": cam.name, "error": str(e)})
         row = _account_row(db, entry)
         if row is not None:

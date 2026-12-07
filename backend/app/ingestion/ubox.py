@@ -24,6 +24,7 @@ import httpx
 
 from app.core.logging import get_logger
 from app.i18n import stored
+from app.ingestion.answers import AnswerChanged
 
 log = get_logger(__name__)
 UBOX_API = "https://portal.ubianet.com"
@@ -80,6 +81,16 @@ def _retry_after(response: httpx.Response) -> float | None:
 
 class UboxError(Exception):
     """An intentionally credential-free error, safe to show in account/sync UI."""
+
+
+class UboxFormatError(AnswerChanged, UboxError):
+    """UBox's answer has changed format: the parser needs changing (app.ingestion.answers)."""
+
+    provider = "ubox"
+
+    def __init__(self, message: str, call: str, answer: Any = None) -> None:
+        super().__init__(message)
+        self._note(call, answer)
 
 
 class UboxPageLimitError(UboxError):
@@ -235,17 +246,17 @@ class UboxClient:
         return response
 
     @staticmethod
-    def _payload(response: httpx.Response) -> dict[str, Any]:
+    def _payload(response: httpx.Response, call: str) -> dict[str, Any]:
         try:
             payload = response.json()
         except ValueError:
-            raise UboxError(stored("ubox.err.bad_json")) from None
+            raise UboxFormatError(stored("ubox.err.bad_json"), call, response.content) from None
         if not isinstance(payload, dict):
-            raise UboxError(stored("ubox.err.unexpected"))
+            raise UboxFormatError(stored("ubox.err.unexpected"), call, payload)
         return payload
 
     @staticmethod
-    def _data(payload: dict[str, Any]) -> dict[str, Any]:
+    def _data(payload: dict[str, Any], call: str) -> dict[str, Any]:
         if payload.get("code") not in (0, "0"):
             # Vendor text can echo credentials; never include it in errors/logs.
             if str(payload.get("code")) == "20002":
@@ -255,7 +266,7 @@ class UboxClient:
             raise UboxError(stored("ubox.err.rejected_request"))
         data = payload.get("data")
         if not isinstance(data, dict):
-            raise UboxError(stored("ubox.err.no_data"))
+            raise UboxFormatError(stored("ubox.err.no_data"), call, payload)
         return data
 
     def login(self) -> str:
@@ -274,10 +285,10 @@ class UboxClient:
             raise UboxError(stored("ubox.err.unreachable_login")) from None
         if response.status_code != 200:
             raise UboxError(stored("ubox.err.login_http", status=response.status_code))
-        data = self._data(self._payload(response))
+        data = self._data(self._payload(response, "login"), "login")
         token = data.get("Token")
         if not isinstance(token, str) or not token:
-            raise UboxError(stored("ubox.err.no_token"))
+            raise UboxFormatError(stored("ubox.err.no_token"), "login", data)
         self._token = token
         self.token_valid_hours = _integer(data.get("token_valid_hours"))
         return token
@@ -304,7 +315,7 @@ class UboxClient:
                     )
             except httpx.HTTPError:
                 raise UboxError(stored("ubox.err.unreachable")) from None
-            payload = self._payload(response) if response.status_code == 200 else {}
+            payload = self._payload(response, path) if response.status_code == 200 else {}
             if response.status_code == 401 or self._expired(payload):
                 self._token = None
                 if attempt == 0:
@@ -313,17 +324,17 @@ class UboxClient:
                 raise UboxError(stored("ubox.err.auth_expired"))
             if response.status_code != 200:
                 raise UboxError(stored("ubox.err.request_http", status=response.status_code))
-            return self._data(payload)
+            return self._data(payload, path)
         raise UboxError(stored("ubox.err.auth_failed"))
 
     def list_devices(self) -> list[UboxDevice]:
         data = self._request("/api/v2/user/device_list")
         if not isinstance(data.get("items"), list) or not isinstance(data.get("infos"), list):
-            raise UboxError(stored("ubox.err.no_devices"))
+            raise UboxFormatError(stored("ubox.err.no_devices"), "device_list", data)
         merged: dict[str, dict[str, Any]] = {}
         for item in [*data["items"], *data["infos"]]:
             if not isinstance(item, dict) or not item.get("device_uid"):
-                raise UboxError(stored("ubox.err.device_no_id"))
+                raise UboxFormatError(stored("ubox.err.device_no_id"), "device_list", item)
             uid = str(item["device_uid"])
             merged[uid] = {**merged.get(uid, {}), **item}
         return [self._parse_device(item) for item in merged.values()]
@@ -398,7 +409,7 @@ class UboxClient:
             data = self._cloud_page(device_uid, since, until, page, page_size)
             items = data.get("list")
             if not isinstance(items, list):
-                raise UboxError(stored("ubox.err.no_events"))
+                raise UboxFormatError(stored("ubox.err.no_events"), "cloud_list", data)
             count = data.get("count")
             count = count if isinstance(count, dict) else {}
             pages = _integer(count.get("pages"))
@@ -412,7 +423,7 @@ class UboxClient:
                     raise UboxError(stored("ubox.err.incomplete_page"))
                 break
             if any(not isinstance(item, dict) for item in items):
-                raise UboxError(stored("ubox.err.bad_event"))
+                raise UboxFormatError(stored("ubox.err.bad_event"), "cloud_list", items)
             # IDs/timestamps are stable when expiring signed image URLs change.
             signature = repr([(i.get("id"), i.get("uuid"), i.get("event_time")) for i in items])
             if signature in seen_pages:
@@ -422,7 +433,8 @@ class UboxClient:
             for item in items:
                 event = self._parse_event(item, device_uid)
                 if event is None:
-                    raise UboxError(stored("ubox.err.bad_event_fields"))
+                    raise UboxFormatError(stored("ubox.err.bad_event_fields"), "cloud_list",
+                                          item)
                 elif since <= event.captured_at <= until:
                     events[event.event_id] = event
             if pages is not None and page >= pages:

@@ -1,4 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
+import type { Icon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
+import { ArrowsDownUpIcon } from '@phosphor-icons/react/dist/csr/ArrowsDownUp'
+import { BatteryLowIcon } from '@phosphor-icons/react/dist/csr/BatteryLow'
+import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
+import { BinocularsIcon } from '@phosphor-icons/react/dist/csr/Binoculars'
+import { CameraSlashIcon } from '@phosphor-icons/react/dist/csr/CameraSlash'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { CloudSlashIcon } from '@phosphor-icons/react/dist/csr/CloudSlash'
+import { HourglassIcon } from '@phosphor-icons/react/dist/csr/Hourglass'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { MinusCircleIcon } from '@phosphor-icons/react/dist/csr/MinusCircle'
+import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
+import { PlusCircleIcon } from '@phosphor-icons/react/dist/csr/PlusCircle'
+import { QuestionIcon } from '@phosphor-icons/react/dist/csr/Question'
+import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
+import { TrendDownIcon } from '@phosphor-icons/react/dist/csr/TrendDown'
+import { TrendUpIcon } from '@phosphor-icons/react/dist/csr/TrendUp'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
+import { WifiSlashIcon } from '@phosphor-icons/react/dist/csr/WifiSlash'
+import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   type Failure,
@@ -13,9 +35,9 @@ import {
 } from '../api'
 import PhotoFreshness, { type Freshness } from '../components/PhotoFreshness'
 import HarvestPrompt from '../components/Harvest'
-import SitPrompts from '../components/SitPrompts'
-import { WindWeekLine, WindWeekStrip, useWindWeek } from '../components/WindWeek'
-import { type Key, fmtNumber, fmtTime, minutesSince, t } from '../i18n'
+import { useSitPrompts } from '../components/SitPrompts'
+import { WindWeekLine, WindWeekStrip, judgedWind, useWindWeek } from '../components/WindWeek'
+import { type Key, fmtNumber, fmtTime, minutesSince, t, tOr } from '../i18n'
 import { compass, isCall } from '../map/geometry'
 import { useRefetchOnReturn, useReveal } from '../hooks'
 import './tonight.css'
@@ -112,17 +134,38 @@ const windFor = (w: Wind) => [w.stand, isCall(w.status) && (w.now ? t('wind.now'
 const estateTime = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
 const visitsOf = (cl: ClassCount) => cl.visits ?? cl.count ?? 0
 
-// Verdict states are carried by word and shape; colour is a third channel.
-const VERDICTS: Record<Verdict, { label: Key; glyph: string; color: string }> = {
-  BEST_ODDS: { label: 'verdict.best', glyph: '▲', color: 'var(--v-best)' },
-  WORTH_A_LOOK: { label: 'verdict.look', glyph: '◐', color: 'var(--v-look)' },
-  QUIET: { label: 'verdict.quiet', glyph: '○', color: 'var(--v-quiet)' },
-  NO_DATA: { label: 'verdict.noData', glyph: '▨', color: 'var(--v-quiet)' },
+// A verdict is its word and its icon; the tone (the one accent, amber, or none) is a
+// third channel, never the only one.
+type Tone = 'ok' | 'warn' | 'plain'
+const VERDICTS: Record<Verdict, { label: Key; Ico: Icon; tone: Tone }> = {
+  BEST_ODDS: { label: 'verdict.best', Ico: CheckCircleIcon, tone: 'ok' },
+  WORTH_A_LOOK: { label: 'verdict.look', Ico: BinocularsIcon, tone: 'warn' },
+  QUIET: { label: 'verdict.quiet', Ico: MinusCircleIcon, tone: 'plain' },
+  NO_DATA: { label: 'verdict.noData', Ico: QuestionIcon, tone: 'plain' },
 }
 const verdictOf = (v: string) => VERDICTS[v as Verdict] ?? VERDICTS.NO_DATA
-const verdictColor = (v: string) => verdictOf(v).color
-const impactColor = (impact: string) =>
-  impact.startsWith('+') ? 'var(--go)' : impact === '•' ? 'var(--text-dim)' : 'var(--marginal)'
+const badgeTone = (tone: Tone) => (tone === 'plain' ? '' : ` badge--${tone}`)
+const iconTone = (tone: Tone) => (tone === 'plain' ? 'row-icon' : `row-icon row-icon--${tone}`)
+
+// A reason counts for the place ("+++"), against it ("--"), or is only worth knowing ("•").
+const factorOf = (impact: string): { Ico: Icon; tone: Tone; label: Key } =>
+  impact.startsWith('+') ? { Ico: PlusCircleIcon, tone: 'ok', label: 'tonight.for' }
+    : impact === '•' ? { Ico: InfoIcon, tone: 'plain', label: 'tonight.neutral' }
+      : { Ico: MinusCircleIcon, tone: 'warn', label: 'tonight.against' }
+
+// What changed since last night, by kind (backend forecasting/changes.py).
+const CHANGED_ICON: Record<string, Icon> = {
+  camera_down: CameraSlashIcon,
+  return: TrendUpIcon,
+  gone_quiet: TrendDownIcon,
+  silence: TrendDownIcon,
+  shift: ArrowsDownUpIcon,
+  checking: HourglassIcon,
+}
+// The feed under the plan (backend forecasting/alerts.py): an animal seen, a flat
+// battery, a camera gone quiet.
+const ALERT_ICON: Record<string, Icon> = { sighting: PawPrintIcon, camera: BatteryLowIcon, quiet: TrendDownIcon }
+const alertTone = (severity: string): Tone => (severity === 'high' ? 'ok' : severity === 'warn' ? 'warn' : 'plain')
 
 const PICK_KEY = 'gs_species_filter'
 // A plan left on screen through the evening asks again this often, and its age
@@ -163,19 +206,33 @@ function TonightWeek({ standId }: { standId: string }) {
   useRefetchOnReturn(reload)
   const row = wk.week?.stands.find((x) => x.stand_id === standId)
   return (
-    <div className="tn-line tn-week">
-      <span className="tn-line-k">{t('tonight.thisWeek')}</span>
-      <span className="tn-line-v">
-        {row ? <WindWeekLine stand={row} className="tn-week-line" /> : <span className="tn-week-wait" role="status">{wk.wait}</span>}
-        {/* A copy kept with no signal says how old it is, as the plan above does; its
-            line only offers tonight's hours not yet over (WindWeekLine). */}
-        {row && wk.got?.stale && <span className="tn-line-when tn-week-age">{noAnswerWords(wk.got.why)} {t('tonight.checkedAgo', { ago: ageLabel(wk.got.at) })}</span>}
-        <details className="tn-week-hours">
-          <summary>{t('tonight.hourByHour')}</summary>
-          {row && wk.week ? <WindWeekStrip week={wk.week} stand={row} /> : <p className="ww-note">{wk.wait}</p>}
-        </details>
-      </span>
-    </div>
+    <li className="row-rule tn-week">
+      <span className="tn-week-k">{t('tonight.thisWeek')}</span>
+      {row ? <WindWeekLine stand={row} className="tn-week-line" /> : <span className="tn-week-wait" role="status">{wk.wait}</span>}
+      {/* A copy kept with no signal says how old it is, as the plan above does; its
+          line only offers tonight's hours not yet over (WindWeekLine). */}
+      {row && wk.got?.stale && <span className="tn-week-age">{noAnswerWords(wk.got.why)} {t('tonight.checkedAgo', { ago: ageLabel(wk.got.at) })}</span>}
+      <details className="fold tn-week-hours">
+        <summary>{t('tonight.hourByHour')}</summary>
+        {row && wk.week ? <WindWeekStrip week={wk.week} stand={row} /> : <p className="ww-note">{wk.wait}</p>}
+      </details>
+    </li>
+  )
+}
+
+/** The plan's shape while it is worked out, at the plan's own size: the place, the
+ *  four figures. Nothing moves when the answer takes its place. */
+function PlanSkeleton() {
+  return (
+    <>
+      <div className="card tn-hero tn-hero--wait" aria-hidden="true">
+        <span className="skeleton tn-skel-badge" />
+        <span className="skeleton tn-skel-place" />
+        <span className="skeleton tn-skel-reason" />
+        <span className="skeleton skeleton--block tn-skel-figures" />
+      </div>
+      <p className="sr-only" role="status">{t('tonight.working')}</p>
+    </>
   )
 }
 
@@ -198,6 +255,9 @@ export default function Tonight() {
   const [d, setD] = useState<Overview | null>(() => peek<Overview>('/analytics/overview')?.data ?? null)
   const [alerts, setAlerts] = useState<Alert[]>(() => peek<Alert[]>('/alerts')?.data ?? [])
   const [species, setSpecies] = useState<SpeciesOpt[]>(() => huntable(peek<SpeciesOpt[]>('/species')?.data ?? []))
+  // Whether the chips are known yet (a saved list, or an answer). Until then their
+  // row is held open, so the plan under it doesn't drop when they come.
+  const [speciesKnown, setSpeciesKnown] = useState(() => !!peek<SpeciesOpt[]>('/species'))
   const [err, setErr] = useState('')
   const [notice, setNotice] = useState('')
   const [checking, setChecking] = useState(true)
@@ -205,6 +265,7 @@ export default function Tonight() {
   // caught up yet.
   const [settling, setSettling] = useState(false)
   const [, setTick] = useState(0)
+  const sit = useSitPrompts('tonight')
 
   const planRef = useRef(plan)
   planRef.current = plan
@@ -263,6 +324,7 @@ export default function Tonight() {
       .then((got) => {
         const offered = huntable(got.data)
         setSpecies(offered)
+        setSpeciesKnown(true)
         if (got.stale) return
         // A saved pick of an animal no longer offered (turned off or hidden in
         // Settings) filtered the plan invisibly, with no chip lit (A-16, I-07).
@@ -277,7 +339,8 @@ export default function Tonight() {
         if (hit) setPlan(hit)
         loadPlan(kept)
       })
-      .catch(() => {})
+      // No list and no answer: the row closes rather than wait for ever.
+      .catch(() => { if (!ctl.signal.aborted) setSpeciesKnown(true) })
   }
 
   function load() {
@@ -334,20 +397,20 @@ export default function Tonight() {
   const verdictIn = useReveal(!!f)
   const grown = useReveal(!!d)
 
-  /* Which animals the ground is ranked for. Chips list only species left on in
-     Settings that the cameras have actually recorded. Also on the "could not load"
-     screen: the plan saved for another pick ("Anything") is one tap away. */
-  const chips = species.length > 0 && (
+  /* Which animals the ground is ranked for, on one line that scrolls sideways. Chips
+     list only species left on in Settings that the cameras have actually recorded.
+     Also on the "could not load" screen: the plan saved for another pick
+     ("Anything") is one tap away. */
+  const chips = species.length > 0 ? (
     <div className="tn-after" role="group" aria-label={t('tonight.after')}>
-      <div className="tn-after-label" aria-hidden="true">{t('tonight.after')}</div>
-      <div className="tn-chips">
-        <button className="tn-chip" aria-pressed={picked.length === 0} onClick={pickAll}>
+      <div className="chips tn-chips">
+        <button className="chip tn-chip" aria-pressed={picked.length === 0} onClick={pickAll}>
           {t('tonight.anything')}
         </button>
         {species.map((s) => (
           <button
             key={s.id}
-            className="tn-chip"
+            className="chip tn-chip"
             aria-pressed={picked.includes(s.id)}
             onClick={() => toggleSpecies(s.id)}
             title={t('alertsSet.sightings', { count: s.detections })}
@@ -355,28 +418,71 @@ export default function Tonight() {
             {s.common_name}
           </button>
         ))}
-        <Link to="/settings#advice" className="tn-chip-edit">{t('tonight.editList')}</Link>
+        <Link to="/settings#advice" className="tn-chip-edit">
+          <SlidersHorizontalIcon size={18} aria-hidden="true" />{t('tonight.editList')}
+        </Link>
+      </div>
+    </div>
+  ) : !speciesKnown && (
+    <div className="tn-after" aria-hidden="true">
+      <div className="chips tn-chips-wait">
+        <span className="skeleton" /><span className="skeleton" /><span className="skeleton" /><span className="skeleton" />
       </div>
     </div>
   )
-  const noticeLine = notice && <div className="status-panel" role="status">{notice}<button className="text-action" onClick={() => setNotice('')}>{t('common.ok')}</button></div>
-
-  // Your sit, before the plan: "Back to sit" after the phone closed the app mid-sit,
-  // and "What happened last night?" in the morning, then the morning's "log what you
-  // shot" (the harvest book). With no plan saved and no signal, the way back into the
-  // seat must still be there. Same place in every state below, so the plan arriving
-  // doesn't start it over.
-  const top = <><h1 className="page-title">{t('nav.tonight')}</h1><SitPrompts page="tonight" /><HarvestPrompt /></>
-
-  if (!f && err) return (
-    <div className="tonight">
-      {top}
-      <div className="status-panel" role="alert">{t('tonight.couldntLoad', { why: err })}<button className="text-action" onClick={() => load()}>{t('common.tryAgain')}</button></div>
-      {noticeLine}
-      {chips}
+  const noticeLine = notice && (
+    <div className="notice" role="status">
+      <WifiSlashIcon size={20} aria-hidden="true" />
+      <div className="notice-body">
+        <span>{notice}</span>
+        <div className="notice-actions"><button className="btn btn--secondary btn--small btn--inline" onClick={() => setNotice('')}>{t('common.ok')}</button></div>
+      </div>
     </div>
   )
-  if (!f) return <div className="tonight">{top}<div className="status-panel" role="status">{t('tonight.working')}</div></div>
+
+  // One shape in every state below (loading, failed, loaded), so the plan arriving
+  // doesn't start a half-answered question or an open harvest form over.
+  // The page's head, then a sit that is on right now ("Back to sit" after the phone
+  // closed the app mid-sit; with no plan saved and no signal the way back into the
+  // seat must still be there), then the answer: where to sit and the figures, above
+  // the fold. The questions about a past night ("What happened last night?") and the
+  // morning's "log what you shot" (the harvest book) come straight after the plan's
+  // main card, or after the failure or the skeleton, before Why and the rest.
+  const shell = (o: { sub?: ReactNode; actions?: ReactNode; pre?: ReactNode; main: ReactNode; rest?: ReactNode; after?: ReactNode; plan?: boolean }) => (
+    <div className="tonight">
+      <header className="page-head">
+        <div className="page-head-text">
+          <h1 className="page-title">{t('nav.tonight')}</h1>
+          {o.sub}
+        </div>
+        {o.actions && <div className="page-head-actions">{o.actions}</div>}
+      </header>
+      {sit.live}
+      {o.pre}
+      <section className={o.plan ? `tn-verdict${settling ? ' settling' : ''}` : 'tn-plan'} aria-labelledby={o.plan ? 'tn-verdict-h' : undefined}>
+        {o.main}
+        <div className="tn-asks">
+          {sit.asks}
+          <HarvestPrompt />
+        </div>
+        {o.rest}
+      </section>
+      {o.after}
+    </div>
+  )
+
+  if (!f && err) return shell({
+    main: (
+      <div className="empty tn-failed" role="alert">
+        <CloudSlashIcon size={40} aria-hidden="true" />
+        <h2 className="empty-title">{t('tonight.couldntLoadTitle')}</h2>
+        <p className="empty-text">{err}</p>
+        <button className="btn btn--inline" onClick={() => load()}>{t('common.tryAgain')}</button>
+      </div>
+    ),
+    after: <>{noticeLine}{chips}</>,
+  })
+  if (!f) return shell({ sub: <span className="skeleton skeleton--text tn-skel-sub" aria-hidden="true" />, pre: chips, main: <PlanSkeleton /> })
 
   const c = f.conditions
   const r = f.recommended
@@ -384,7 +490,7 @@ export default function Tonight() {
   const maxH = Math.max(...(d?.by_hour ?? []).map((x) => x.count), 1)
   const maxCam = Math.max(...(d?.by_camera ?? []).map((x) => x.sightings), 1)
   const maxSp = Math.max(...(d?.by_species ?? []).map((x) => x.count), 1)
-  // The green band is the headline's Best hours, so the chart can't name other ones
+  // The marked band is the headline's Best hours, so the chart can't name other ones
   // (audit A-26). Without a recommendation there is no band.
   const bw = r?.best_window
   const inWindow = (hr: number) => !!bw && (
@@ -400,275 +506,354 @@ export default function Tonight() {
   const nothingChanged = f.changed?.kind === 'none' && !!f.changed.text
   const shownAlerts = alerts.filter((a) => !(a.type === 'quiet' && (nothingChanged || (a.camera && a.camera === f.changed?.camera))))
 
-  return (
-    <div className="tonight">
-      {top}
-      {err && <div className="status-panel" role="alert">{t('tonight.couldntRefresh', { why: err })}<button className="text-action" onClick={() => load()}>{t('common.tryAgain')}</button></div>}
-      {noticeLine}
-      {chips}
+  // The wind at the sit. Wrong, or not judged at all, is a thing to know and goes
+  // under the answer as a message; right (or too light to call) is a row under Wind.
+  const wind = f.wind?.text ? f.wind : null
+  const windJudged = !!wind && judgedWind(wind.status)
+  const windWrong = wind?.status === 'scent_carries'
+  const windWord = wind && windJudged ? tOr(`sitWind.${wind.status}`, '') : ''
+  const windWhen = wind ? windFor(wind) : ''
+  const oldForecast = c.forecast_stale && c.forecast_fetched_at ? t('week.oldForecast', { time: estateTime(c.forecast_fetched_at) }) : ''
+  const windAsRow = !!wind && windJudged && !windWrong
+  const windAsNotice = !!wind && !windAsRow
 
-      {/* How old the plan on screen really is. A saved copy says why it is on
-          screen ("No signal."), and one from an earlier night says so. */}
-      <p className="tn-fresh" data-stale={old || plan!.stale} role={plan!.stale ? 'status' : undefined}>
+  // The figures under the place: when, the sunset the hours follow, the wind, the moon.
+  // Best hours follow sunset; the sunset they follow is said beside them.
+  const dark = c.darkness_minutes != null ? Math.round(c.darkness_minutes / 60) : null
+  const figures: { key: string; label: string; value: string; note?: string; warn?: boolean; long?: boolean }[] = []
+  if (r) figures.push({ key: 'hours', label: t('tonight.bestHours'), value: hours(r.best_window), long: !r.best_window })
+  if (c.sunset_local) figures.push({ key: 'sunset', label: t('tonight.sunsetLabel'), value: c.sunset_local })
+  if (c.wind_dir_deg != null) {
+    figures.push({ key: 'wind', label: t('weather.wind'), value: t('tonight.windFigure', { from: compass(c.wind_dir_deg), kmh: Math.round(c.wind_speed_kmh ?? 0) }), note: windWord || undefined, warn: windWrong })
+  } else if (r && wind) {
+    figures.push({ key: 'wind', label: t('weather.wind'), value: t('tonight.noForecast'), long: true })
+  }
+  if (c.moon_illum != null) {
+    figures.push({ key: 'moon', label: t('weather.moon'), value: t('tonight.moonLit', { pct: fmtNumber(c.moon_illum, { maximumFractionDigits: 0 }) }), note: dark != null ? t('tonight.dark', { h: dark }) : undefined })
+  } else if (dark != null) {
+    figures.push({ key: 'dark', label: t('weather.moon'), value: t('tonight.dark', { h: dark }), long: true })
+  }
+
+  const changed = f.changed?.text ? f.changed : null
+  const ChangedIcon = changed ? CHANGED_ICON[changed.kind] ?? InfoIcon : InfoIcon
+  // A first run: no camera has sent a night of photos yet, so there is nothing to rank.
+  const firstRun = !r && f.verdict === 'NO_DATA' && f.nights_of_data === 0
+
+  return shell({
+    /* How old the plan on screen really is, always in the same place. A saved copy
+       says why it is on screen ("No signal."), and one from an earlier night says so. */
+    sub: (
+      <p className="page-sub tn-fresh" data-stale={old || plan!.stale} data-old={old || undefined} role={plan!.stale ? 'status' : undefined}>
+        {plan!.stale ? <WifiSlashIcon size={16} aria-hidden="true" /> : old && <WarningIcon size={16} aria-hidden="true" />}
         {plan!.stale && <span>{noAnswerWords(plan!.why)} </span>}
         <span>{old ? t('tonight.planFromOld', { ago: ageLabel(plan!.at), night: oldWords }) : t('tonight.planFrom', { ago: ageLabel(plan!.at) })}</span>
         {checking && !plan!.stale && minutesSince(plan!.at) >= 2 && <span> {t('tonight.checkingNewer')}</span>}
-        {plan!.stale && !checking && <button className="tn-fresh-retry" onClick={() => load()}>{t('common.tryAgain')}</button>}
       </p>
-      <PhotoFreshness freshness={f.freshness} />
-
-      {/* ── The decision ───────────────────────────── */}
-      <section
-        className={`card tn-verdict hero-enter${settling ? ' settling' : ''}`}
-        data-in={verdictIn}
-        style={{ borderTop: `3px solid ${v.color}` }}
-        aria-labelledby="tn-verdict-h"
-      >
-        <div className="tn-verdict-head">
-          <span className="tn-verdict-glyph" style={{ color: v.color }} aria-hidden="true">{v.glyph}</span>
-          <div>
-            <h2 id="tn-verdict-h" className="tn-verdict-label">{t(v.label)}</h2>
-            {r && <div className="tn-verdict-cam">{r.camera}</div>}
+    ),
+    actions: plan!.stale && (checking
+      ? <span className="tn-busy" role="status" aria-label={t('common.checking')}><span className="spinner" aria-hidden="true" /></span>
+      : <button className="icon-btn" aria-label={t('common.tryAgain')} onClick={() => load()}><ArrowClockwiseIcon size={22} aria-hidden="true" /></button>),
+    pre: (
+      <>
+        {err && (
+          <div className="notice notice--warn" role="alert">
+            <WarningIcon size={20} aria-hidden="true" />
+            <div className="notice-body">
+              <span>{t('tonight.couldntRefresh', { why: err })}</span>
+              <div className="notice-actions"><button className="btn btn--secondary btn--small btn--inline" onClick={() => load()}>{t('common.tryAgain')}</button></div>
+            </div>
           </div>
+        )}
+        {noticeLine}
+        {chips}
+        <PhotoFreshness freshness={f.freshness} />
+      </>
+    ),
+    plan: true,
+    /* ── The answer: where, what the odds are, when ── */
+    main: (
+      <>
+        <div className="card tn-hero hero-enter" data-in={verdictIn}>
+          <h2 id="tn-verdict-h" className={`badge badge--plain tn-verdict-label${badgeTone(v.tone)}`}>
+            <v.Ico size={18} aria-hidden="true" />{t(v.label)}
+          </h2>
+          {r && <p className="tn-place">{r.camera}</p>}
+          {(r?.reason ?? f.reason) && <p className="tn-reason">{r ? r.reason : f.reason}</p>}
+          {figures.length > 0 && (
+            <div className="stat-grid tn-figures">
+              {figures.map((x) => (
+                <div key={x.key} className="stat">
+                  <div className="stat-label">{x.label}</div>
+                  <div className={`stat-value${x.long ? ' tn-figure-long' : ''}`}>{x.value}</div>
+                  {x.note && <div className={`stat-note${x.warn ? ' tn-figure-warn' : ''}`}>{x.note}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+          {firstRun && <Link className="btn btn--secondary tn-first" to="/cameras">{t('nav.cameras')}</Link>}
         </div>
 
-        {!r && f.reason && <p className="tn-reason">{f.reason}</p>}
-        {!r && c.sunset_local && <div className="tn-sunset">{t('tonight.sunset', { time: c.sunset_local })}</div>}
-
-        {r && (
-          <>
-            <div className="tn-hours" data-none={!r.best_window || undefined}><small>{t('tonight.bestHours')}</small>{hours(r.best_window)}</div>
-            {c.sunset_local && <div className="tn-sunset">{t('tonight.sunset', { time: c.sunset_local })}</div>}
-            <div className="tn-species">{r.species}</div>
-            <div className="tn-reason">{r.reason}</div>
-            <div className="tn-caveat">{r.caveat}</div>
-
-            {f.wind?.text && (
-              <div className="tn-line">
-                <span className="tn-line-k">{t('weather.wind')}</span>
-                <span
-                  className="tn-line-v"
-                  data-tone={f.wind.status === 'scent_carries' ? 'warn' : undefined}
-                  data-soft={!f.wind.is_advice}
-                >
-                  {f.wind.text}
-                  {windFor(f.wind) && <span className="tn-line-when">{windFor(f.wind)}</span>}
-                  {c.forecast_stale && c.forecast_fetched_at && (
-                    <span className="tn-line-when">{t('week.oldForecast', { time: estateTime(c.forecast_fetched_at) })}</span>
-                  )}
-                </span>
-              </div>
-            )}
-            {f.wind?.stand_id && <TonightWeek standId={f.wind.stand_id} />}
-
-            {f.changed?.text && (
-              <div className="tn-line">
-                <span className="tn-line-k">{t('tonight.changed')}</span>
-                <span className="tn-line-v" data-tone={f.changed.kind === 'camera_down' ? 'down' : undefined}>
-                  {f.changed.text}
-                </span>
-              </div>
-            )}
-
-            <div className="tn-cond">
-              {c.moon_illum != null && <span>{t('tonight.moon', { pct: fmtNumber(c.moon_illum, { maximumFractionDigits: 0 }) })}</span>}
-              {c.darkness_minutes != null && <span>{t('tonight.dark', { h: Math.round(c.darkness_minutes / 60) })}</span>}
-              {c.wind_dir_deg != null && (
-                <span>{t('tonight.windCond', { from: compass(c.wind_dir_deg), kmh: Math.round(c.wind_speed_kmh ?? 0) })}</span>
-              )}
-            </div>
-
-            {f.factors && f.factors.length > 0 && (
-              <div className="tn-why">
-                <h3 className="sect" style={{ marginBottom: 8 }}>{t('tonight.why')}</h3>
-                {f.factors.map((fac, i) => (
-                  <div key={i} className="tn-why-row">
-                    <span className="tn-why-impact" style={{ color: impactColor(fac.impact) }}>{fac.impact}</span>
-                    <span style={{ flex: 1 }}>{fac.text}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {r.classes && r.classes.length > 0 && (
-              <>
-                <h3 className="sect" style={{ marginTop: 14, marginBottom: 6 }}>{t('tonight.seenHere')}</h3>
-                <div className="tn-classes" style={{ marginTop: 0 }}>
-                  {r.classes.map((cl) => (
-                    <span key={cl.label} className="tn-class">
-                      {cl.label} <span>{t('common.visits', { count: visitsOf(cl) })}</span>
-                    </span>
-                  ))}
+        {/* ── Things to know, under the answer ── */}
+        {(windAsNotice || (changed && changed.kind !== 'none')) && (
+          <div className="tn-notices">
+            {windAsNotice && (
+              <div className={`notice${windWrong ? ' notice--warn' : ''}`}>
+                <WindIcon size={20} aria-hidden="true" />
+                <div className="notice-body">
+                  {windWord && <strong className="notice-title">{windWord}</strong>}
+                  <span>{wind!.text}</span>
+                  {windWhen && <span className="tn-when">{windWhen}</span>}
+                  {oldForecast && <span className="tn-when">{oldForecast}</span>}
                 </div>
-              </>
+              </div>
             )}
+            {changed && changed.kind !== 'none' && (
+              <div className={`notice${changed.kind === 'camera_down' ? ' notice--warn' : ''}`}>
+                <ChangedIcon size={20} aria-hidden="true" />
+                <div className="notice-body">{changed.text}</div>
+              </div>
+            )}
+          </div>
+        )}
+        {changed?.kind === 'none' && <p className="group-note tn-same">{changed.text}</p>}
+      </>
+    ),
+    rest: (
+      <>
+        {(windAsRow || wind?.stand_id) && (
+          <>
+            <h3 className="sect tn-sect">{t('weather.wind')}</h3>
+            <ul className="group">
+              {windAsRow && (
+                <li className="row">
+                  <span className={iconTone(wind!.status === 'clean' ? 'ok' : 'plain')}><WindIcon size={24} aria-hidden="true" /></span>
+                  <span className="row-main">
+                    <span className="row-label">{windWord}</span>
+                    <span className="row-sub">{wind!.text}</span>
+                    {windWhen && <span className="row-sub tn-when">{windWhen}</span>}
+                    {oldForecast && <span className="row-sub tn-when">{oldForecast}</span>}
+                  </span>
+                </li>
+              )}
+              {wind?.stand_id && <TonightWeek standId={wind.stand_id} />}
+            </ul>
+          </>
+        )}
+
+        {f.factors && f.factors.length > 0 && (
+          <>
+            <h3 className="sect tn-sect">{t('tonight.why')}</h3>
+            <ul className="group">
+              {f.factors.map((fac, i) => {
+                const k = factorOf(fac.impact)
+                return (
+                  <li key={i} className="row">
+                    <span className={iconTone(k.tone)}><k.Ico size={24} aria-hidden="true" /></span>
+                    <span className="row-main">
+                      <span className="row-label"><span className="sr-only">{t(k.label)}: </span>{fac.text}</span>
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+
+        {r?.classes && r.classes.length > 0 && (
+          <>
+            <h3 className="sect tn-sect">{t('tonight.seenHere')}</h3>
+            <ul className="group">
+              {r.classes.map((cl) => (
+                <li key={cl.label} className="row">
+                  <span className="row-main"><span className="row-label">{cl.label}</span></span>
+                  <span className="row-value">{t('common.visits', { count: visitsOf(cl) })}</span>
+                </li>
+              ))}
+            </ul>
           </>
         )}
 
         {f.alternates.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <h3 className="sect" style={{ marginBottom: 8 }}>{t('tonight.otherPlaces')}</h3>
-            <div className="tn-alts">
-              {f.alternates.map((a) => (
-                <div key={a.camera_id ?? a.camera} className="tn-alt">
-                  <span className="tn-alt-glyph" style={{ color: verdictColor(a.verdict) }} aria-hidden="true">
-                    {verdictOf(a.verdict).glyph}
-                  </span>
-                  <span className="tn-alt-name">{a.camera} · {a.species}</span>
-                  <span className="tn-alt-seen">{t('tonight.seenOf', { n: a.nights_present, count: a.active_nights })}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <>
+            <h3 className="sect tn-sect">{t('tonight.otherPlaces')}</h3>
+            <ul className="group">
+              {f.alternates.map((a) => {
+                const av = verdictOf(a.verdict)
+                return (
+                  <li key={a.camera_id ?? a.camera} className="row">
+                    <span className="row-main">
+                      <span className="row-label">{a.camera}</span>
+                      <span className="row-sub">{`${a.species} · ${t('tonight.seenOf', { n: a.nights_present, count: a.active_nights })}`}</span>
+                    </span>
+                    <span className={`badge${badgeTone(av.tone)}`}>{t(av.label)}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
         )}
 
-        <div className="tn-foot">
+        {r?.caveat && <p className="group-note">{r.caveat}</p>}
+        <p className="group-note tn-foot">
           {/* Translators can replace text nodes. Remove an owned element on refresh,
               so React never tries to remove a text node the browser has moved. */}
           <span>{f.nights_of_data > 0 ? t('tonight.fromNights', { count: f.nights_of_data }) : t('tonight.noNights')}</span>
           {f.exposure?.note && <span> {f.exposure.note}</span>}
-        </div>
-      </section>
-
-      {/* Cameras that are not sending. Their silence is a hardware fact, not an
-          empty wood, so it is reported rather than folded into the ranking. */}
-      {f.alerts && f.alerts.length > 0 && (
-        <section className="card tn-card" aria-labelledby="tn-cams-h">
-          <h2 id="tn-cams-h" className="sect">{t('tonight.notSending')}</h2>
-          {f.alerts.map((a) => (
-            <div key={a.camera_id ?? a.camera} className="tn-camrow">
-              <span className="tn-camrow-name">{a.camera}</span>
-              <span className="tn-camrow-detail">{a.detail}</span>
-            </div>
-          ))}
-          {f.alerts.some((a) => a.ranked !== false) && (
-            <div className="tn-note">
-              {f.alerts.every((a) => a.ranked !== false) ? t('tonight.rankedAll') : t('tonight.rankedSome')}
-            </div>
-          )}
-        </section>
-      )}
-
-      {shownAlerts.length > 0 && (
-        <section className="card tn-card" aria-labelledby="tn-alerts-h">
-          <h2 id="tn-alerts-h" className="sect">{t('alertsSet.alerts')}</h2>
-          {shownAlerts.map((a, i) => {
-            const col =
-              a.severity === 'high' ? 'var(--go)' : a.severity === 'warn' ? 'var(--marginal)' : 'var(--teal)'
-            return (
-              <div key={i} className="tn-alert">
-                <span className="tn-alert-dot" style={{ background: col }} aria-hidden="true" />
-                <div>
-                  <div className="tn-alert-title">{a.title}</div>
-                  <div className="tn-alert-text">{a.text}</div>
-                </div>
-              </div>
-            )
-          })}
-        </section>
-      )}
-
-      {/* ── The numbers, folded away ───────────────── */}
-      {hasNumbers && (
-        <details className="tn-details">
-          <summary>{t('weather.showNumbers')}</summary>
-
-          {f.where && f.where.length > 0 && (
-            <div className={`block${settling ? ' settling' : ''}`}>
-              <h2 className="sect">{t('tonight.everyCamera')}</h2>
-              {f.where.map((w) => (
-                <div key={w.camera_id ?? w.camera} className="tn-where">
-                  <span className="tn-where-glyph" style={{ color: verdictColor(w.verdict) }} aria-hidden="true">
-                    {verdictOf(w.verdict).glyph}
+        </p>
+      </>
+    ),
+    after: (
+      <>
+        {/* Cameras that are not sending. Their silence is a hardware fact, not an
+            empty wood, so it is reported rather than folded into the ranking. */}
+        {f.alerts && f.alerts.length > 0 && (
+          <section className="tn-section" aria-labelledby="tn-cams-h">
+            <h2 id="tn-cams-h" className="sect tn-sect">{t('tonight.notSending')}</h2>
+            <div className="group">
+              {f.alerts.map((a) => (
+                <div key={a.camera_id ?? a.camera} className="row">
+                  <span className="row-icon row-icon--warn"><CameraSlashIcon size={24} aria-hidden="true" /></span>
+                  <span className="row-main">
+                    <span className="row-label">{a.camera}</span>
+                    <span className="row-sub">{a.detail}</span>
                   </span>
-                  <div style={{ flex: 1 }}>
-                    <div className="tn-where-head">
-                      <span className="tn-where-name">{w.camera}</span>
-                      <span className="tn-where-verdict" style={{ color: verdictColor(w.verdict) }}>
-                        {t(verdictOf(w.verdict).label)}
-                      </span>
-                      <span className="tn-where-meta">{hours(w.best_window)}</span>
-                      <span className="tn-where-meta">{t('tonight.seenOf', { n: w.nights_present, count: w.active_nights })}</span>
-                    </div>
-                    <div className="tn-classes" style={{ marginTop: 5 }}>
-                      {w.classes.length === 0 && <span className="tn-where-meta">{t('tonight.noGroup')}</span>}
-                      {w.classes.map((cl) => (
-                        <span key={cl.label} className="tn-class">
-                          {cl.label} <span>{t('common.visits', { count: visitsOf(cl) })}{cl.photos != null && ` (${t('common.photos', { count: cl.photos })})`}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
                 </div>
               ))}
-              <div className="tn-note" style={{ marginTop: 4 }}>
-                {t('tonight.visitIs')}
-              </div>
+              <Link className="row" to="/cameras">
+                <span className="row-main"><span className="row-label">{t('nav.cameras')}</span></span>
+                <span className="row-chevron"><CaretRightIcon size={18} aria-hidden="true" /></span>
+              </Link>
             </div>
-          )}
+            {f.alerts.some((a) => a.ranked !== false) && (
+              <p className="group-note">
+                {f.alerts.every((a) => a.ranked !== false) ? t('tonight.rankedAll') : t('tonight.rankedSome')}
+              </p>
+            )}
+          </section>
+        )}
 
-          {f.calibration?.statement && (
-            <div className="block">
-              <h2 className="sect">{t('tonight.howOften')}</h2>
-              {f.calibration.lines && f.calibration.lines.length > 0
-                ? <ul className="tn-record">{f.calibration.lines.map((line) => <li key={line}>{line}</li>)}</ul>
-                : <div style={{ fontSize: 13, lineHeight: 1.5 }}>{f.calibration.statement}</div>}
-            </div>
-          )}
+        {shownAlerts.length > 0 && (
+          <section className="tn-section" aria-labelledby="tn-alerts-h">
+            <h2 id="tn-alerts-h" className="sect tn-sect">{t('alertsSet.alerts')}</h2>
+            <ul className="group">
+              {shownAlerts.map((a, i) => {
+                const AlertIcon = ALERT_ICON[a.type] ?? BellIcon
+                return (
+                  <li key={i} className="row">
+                    <span className={iconTone(alertTone(a.severity))}><AlertIcon size={24} aria-hidden="true" /></span>
+                    <span className="row-main">
+                      <span className="row-label">{a.title}</span>
+                      <span className="row-sub">{a.text}</span>
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
 
-          {d && (
-            <>
-              <div className="block">
-                <h2 className="sect">{t('tonight.byHour')} {bw && <span className="sect-note">{t('tonight.bestInGreen')}</span>}</h2>
-                <div className="tn-bars-y">
-                  {d.by_hour.map((x) => (
-                    <div key={x.hour} title={`${hh(x.hour)}: ${x.count}`}>
-                      <div className="bar-y" style={{ height: `${(x.count / maxH) * 100}%`, minHeight: x.count ? 2 : 0, background: inWindow(x.hour) ? 'var(--go)' : 'var(--surface-2)', borderRadius: 'var(--r-chip) var(--r-chip) 0 0', transform: `scaleY(${grown ? 1 : 0})` }} />
-                    </div>
-                  ))}
-                </div>
-                <div className="tn-bars-x">
-                  {d.by_hour.map((x) => (
-                    <div key={x.hour}>{x.hour % 6 === 0 ? x.hour : ''}</div>
-                  ))}
-                </div>
-              </div>
+        {/* ── The numbers, folded away ───────────────── */}
+        {hasNumbers && (
+          <details className="fold tn-details">
+            <summary>{t('weather.showNumbers')}</summary>
 
-              <div className="block">
-                <h2 className="sect">{t('tonight.byCamera')}</h2>
-                {d.by_camera.map((cam) => (
-                  <div key={cam.id ?? cam.name} className="tn-hrow">
-                    <div className="tn-hrow-name">{cam.name}</div>
-                    <div className="tn-hrow-track">
-                      <div className="bar-x" style={{ width: '100%', height: '100%', background: 'var(--teal)', transform: `scaleX(${grown ? cam.sightings / maxCam : 0})` }} />
-                    </div>
-                    <div className="tn-hrow-n">{cam.sightings}</div>
-                  </div>
-                ))}
-              </div>
-
-              {d.by_species.length > 0 && (
-                <div className="block">
-                  <h2 className="sect">{t('tonight.byAnimal')}</h2>
-                  {d.by_species.slice(0, 8).map((s) => (
-                    <div key={s.species} className="tn-hrow">
-                      <div className="tn-hrow-name">{s.species}</div>
-                      <div className="tn-hrow-track">
-                        <div className="bar-x" style={{ width: '100%', height: '100%', background: 'var(--sand)', transform: `scaleX(${grown ? s.count / maxSp : 0})` }} />
+            {f.where && f.where.length > 0 && (
+              <section className={settling ? 'settling' : undefined}>
+                <h2 className="sect tn-sect">{t('tonight.everyCamera')}</h2>
+                <div className="tn-wheres">
+                  {f.where.map((w) => {
+                    const wv = verdictOf(w.verdict)
+                    return (
+                      <div key={w.camera_id ?? w.camera} className="card tn-where">
+                        <div className="tn-where-head">
+                          <h3 className="tn-where-name">{w.camera}</h3>
+                          <span className={`badge${badgeTone(wv.tone)}`}>{t(wv.label)}</span>
+                        </div>
+                        <p className="tn-where-seen">{t('tonight.seenOf', { n: w.nights_present, count: w.active_nights })}</p>
+                        <dl className="facts">
+                          <div><dt>{t('tonight.bestHours')}</dt><dd>{hours(w.best_window)}</dd></div>
+                          {w.classes.map((cl) => (
+                            <div key={cl.label}>
+                              <dt>{cl.label}</dt>
+                              <dd>{t('common.visits', { count: fmtNumber(visitsOf(cl)) })}{cl.photos != null && ` (${t('common.photos', { count: fmtNumber(cl.photos) })})`}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        {w.classes.length === 0 && <p className="tn-where-none">{t('tonight.noGroup')}</p>}
                       </div>
-                      <div className="tn-hrow-n">{s.count}</div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
-              )}
+                <p className="group-note">{t('tonight.visitIs')}</p>
+              </section>
+            )}
 
-              <div className="tn-totals">
-                {t('tonight.totals', { animals: d.totals.sightings, empty: d.totals.empty, nights: d.totals.nights })}
-              </div>
-            </>
-          )}
-        </details>
-      )}
-    </div>
-  )
+            {f.calibration?.statement && (
+              <section>
+                <h2 className="sect tn-sect">{t('tonight.howOften')}</h2>
+                {f.calibration.lines && f.calibration.lines.length > 0
+                  ? <ul className="group tn-record">{f.calibration.lines.map((line) => <li key={line} className="row">{line}</li>)}</ul>
+                  : <p className="card group-pad tn-record-one">{f.calibration.statement}</p>}
+              </section>
+            )}
+
+            {d && (
+              <>
+                <section>
+                  <h2 className="sect tn-sect">{t('tonight.byHour')}</h2>
+                  <div className="card group-pad">
+                    <div className="tn-bars-y" data-grown={grown}>
+                      {d.by_hour.map((x) => (
+                        <div key={x.hour} title={`${hh(x.hour)}: ${x.count}`}>
+                          <div className={`bar-y${inWindow(x.hour) ? ' tn-bar--best' : ''}`} style={{ height: `${(x.count / maxH) * 100}%`, minHeight: x.count ? 2 : 0 }} />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="tn-bars-x" aria-hidden="true">
+                      {d.by_hour.map((x) => (
+                        <div key={x.hour}>{x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : ''}</div>
+                      ))}
+                    </div>
+                    {bw && <p className="tn-legend"><span className="tn-swatch" aria-hidden="true" />{t('tonight.bestBand')}</p>}
+                  </div>
+                </section>
+
+                <section>
+                  <h2 className="sect tn-sect">{t('tonight.byCamera')}</h2>
+                  <ul className="card group-pad tn-hbars" data-grown={grown}>
+                    {d.by_camera.map((cam) => (
+                      <li key={cam.id ?? cam.name} className="tn-hrow">
+                        <span className="tn-hrow-name">{cam.name}</span>
+                        <span className="tn-hrow-track"><span className="bar-x" style={{ width: `${(cam.sightings / maxCam) * 100}%` }} /></span>
+                        <span className="tn-hrow-n">{fmtNumber(cam.sightings)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                {d.by_species.length > 0 && (
+                  <section>
+                    <h2 className="sect tn-sect">{t('tonight.byAnimal')}</h2>
+                    <ul className="card group-pad tn-hbars" data-grown={grown}>
+                      {d.by_species.slice(0, 8).map((s) => (
+                        <li key={s.species} className="tn-hrow">
+                          <span className="tn-hrow-name">{s.species}</span>
+                          <span className="tn-hrow-track"><span className="bar-x" style={{ width: `${(s.count / maxSp) * 100}%` }} /></span>
+                          <span className="tn-hrow-n">{fmtNumber(s.count)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                <p className="group-note tn-totals">
+                  {t('tonight.totals', { animals: fmtNumber(d.totals.sightings), empty: fmtNumber(d.totals.empty), nights: fmtNumber(d.totals.nights) })}
+                </p>
+              </>
+            )}
+          </details>
+        )}
+      </>
+    ),
+  })
 }

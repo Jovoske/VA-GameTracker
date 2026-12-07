@@ -1,37 +1,47 @@
-/* The wind hour by hour (WindWeek): the line up front, the week's strip behind a fold. */
+/* The wind hour by hour (WindWeek): the line up front, the week's strip behind a fold.
+   Shown on Tonight and on every stand. */
 
-.ww-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.ww-line { margin: 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
 .ww-line[data-right] { color: var(--text); }
 
-.ww { margin: 8px 0 4px; }
+.ww { margin: var(--s-2) 0 var(--s-1); }
 /* Eight hours and the evening's name fit a 320 px screen: fixed columns, no sideways scroll. */
 .ww-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; }
-.ww-table th { font-size: 12px; font-weight: 500; color: var(--text-dim); padding: 0 0 2px; text-align: center; }
+.ww-table th { font-size: var(--fs-micro); font-weight: 500; color: var(--text-dim); padding: 0 0 2px; text-align: center; }
 .ww-table thead th:first-child, .ww-table tbody th { width: 52px; text-align: left; }
 .ww-table tbody th { padding: 0; }
 /* The evening's name is the row's handle; a tap anywhere on the row shows its speeds. */
 .ww-table tbody tr:not(.ww-speeds) { cursor: pointer; }
 .ww-day {
-  display: block; width: 100%; min-height: 44px; padding: 0 2px; border: 0; background: none; text-align: left;
-  font: inherit; font-size: 13px; font-weight: 500; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: block; width: 100%; min-height: var(--tap); padding: 0 2px; border: 0; background: none; text-align: left;
+  font: inherit; font-size: var(--fs-caption); font-weight: 500; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-.ww-table tbody tr[data-right] .ww-day { color: var(--v-best); font-weight: 600; }
+.ww-table tbody tr[data-right] .ww-day { color: var(--accent); font-weight: 600; }
 .ww-table tbody tr[data-open] .ww-day { text-decoration: underline; text-underline-offset: 3px; }
+/* An hour: its mark, and where the wind comes from under it. A right hour is lit;
+   the rest stay quiet, so the eye lands on when to sit. */
 .ww-table td {
-  height: 44px; padding: 2px 0; text-align: center; vertical-align: middle;
+  height: var(--tap); padding: 2px 0; text-align: center; vertical-align: middle;
   background: var(--surface-2); border-radius: var(--r-chip);
 }
-.ww-table td[data-status='clean'] { background: color-mix(in srgb, var(--v-best) 16%, var(--surface-2)); }
+.ww-table td[data-status='clean'] { background: var(--accent-soft); }
 .ww-table td[data-gone] { opacity: 0.4; }
-.ww-glyph { display: block; font-size: 14px; font-weight: 700; line-height: 1.1; }
+.ww-mark { display: flex; align-items: center; justify-content: center; height: 16px; color: var(--text-faint); }
+[data-status='clean'] > .ww-mark { color: var(--accent); }
 /* Where the wind comes from: eight points, two letters at most, readable at dusk. */
-.ww-from { display: block; font-size: 12px; font-weight: 500; line-height: 1.25; color: var(--text-dim); }
+.ww-from { display: block; min-height: 15px; font-size: var(--fs-micro); font-weight: 500; line-height: 1.25; color: var(--text-dim); }
+[data-status='clean'] > .ww-from { color: var(--text); }
 /* An evening's speeds, under it, hour by hour. */
-.ww-table tr.ww-speeds th { font-size: 12px; color: var(--text-dim); padding-left: 2px; }
-.ww-table tr.ww-speeds td { height: 28px; background: none; font-size: 13px; color: var(--text); }
-.ww-note { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.ww-table tr.ww-speeds th { font-size: var(--fs-micro); color: var(--text-dim); padding-left: 2px; }
+.ww-table tr.ww-speeds td { height: 28px; background: none; font-size: var(--fs-caption); color: var(--text); }
+/* The key: each mark beside its words. */
+.ww-key { list-style: none; display: grid; gap: var(--s-1); margin: var(--s-3) 0 0; padding: 0; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
+.ww-key li { display: flex; align-items: flex-start; gap: var(--s-2); }
+.ww-key .ww-mark { flex-shrink: 0; width: 18px; height: 18px; border-radius: var(--r-chip); background: var(--surface-2); }
+.ww-key [data-status='clean'] > .ww-mark { background: var(--accent-soft); }
+.ww-note { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.5; color: var(--text-dim); }
 @media (min-width: 420px) {
   .ww-table thead th:first-child, .ww-table tbody th { width: 58px; }
-  .ww-from { font-size: 13px; }
+  .ww-from { font-size: var(--fs-caption); }
 }

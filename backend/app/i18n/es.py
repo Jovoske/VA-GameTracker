@@ -945,6 +945,34 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "La comprobación no pudo ejecutarse ({error}).",
     "ops.unreadable": "No se puede leer su archivo de estado.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "La base de datos no respondió.",
+    "jobs.unreachable": (
+        "Se detuvo: no se pudo conectar con un servicio que necesita. Lo vuelve a intentar en la "
+        "próxima ejecución."
+    ),
+    "jobs.fault": "Se detuvo por un error: los detalles están en su registro.",
+    "jobs.stopped": "Se detuvo antes de terminar.",
+    "jobs.lock_lost": "Se detuvo: se quedó colgada y otra ejecución tomó el relevo.",
+    "jobs.lock_timeout": "Otra tarea seguía en marcha, así que esta no pudo empezar.",
+    "jobs.disk_full": "El disco del servidor está lleno.",
+    "jobs.photo_check": "No se pudo ejecutar la revisión de fotos.",
+    "jobs.error": "Dio un error: los detalles están en su registro.",
+    "jobs.needs.key": "La revisión de fotos fue rechazada: revisa la clave de la API.",
+    "jobs.needs.permission": (
+        "La revisión de fotos fue rechazada: revisa qué permite usar la clave de la API."
+    ),
+    "jobs.needs.credit": (
+        "La revisión de fotos fue rechazada: la cuenta de Anthropic no tiene saldo. Recárgala."
+    ),
+    "jobs.needs.model": (
+        "La revisión de fotos fue rechazada: su modelo de IA ya no se ofrece. Pide a quien "
+        "gestiona el servidor que actualice la app."
+    ),
+    "jobs.needs.format": (
+        "Un servicio de cámaras ha cambiado su forma de responder. Pide a quien gestiona el "
+        "servidor que actualice la app."
+    ),
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "El contorno debe ser un polígono GeoJSON.",

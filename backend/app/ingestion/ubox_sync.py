@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 from app import jobs, media
 from app.core.config import settings
 from app.core.db import error_name
-from app.core.logging import get_logger
+from app.core.logging import failure, get_logger
 from app.enrichment.enrich import enrich_image
 from app.i18n import stored
 from app.ingestion.logins import (
@@ -442,13 +442,12 @@ def _run(db: Session, *, hours: int = 24, account_id=None, days: int | None = No
                         _camera_failed(db, device.uid, words)
                         results.append({"account_id": str(account.id), "camera": device.name,
                                         "error": error_name(exc)})
-                        log.error("ubox.camera_failed", account=str(account.id),
-                                  error=error_name(exc))
+                        failure(log, "ubox.camera_failed", exc, account=str(account.id))
         except Exception as exc:
             db.rollback()
             words = login_error(exc, "ubox")
             summary.update(status="error", error=words)
-            log.error("ubox.account_failed", account=str(account.id), error=error_name(exc))
+            failure(log, "ubox.account_failed", exc, account=str(account.id))
             with bookkeeping(db, summary, event="ubox.login_not_saved", account=str(account.id)):
                 if (row := db.get(CameraAccount, account.id)) is not None:
                     record(db, row, error=words)

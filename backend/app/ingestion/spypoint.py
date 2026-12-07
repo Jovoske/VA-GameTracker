@@ -16,6 +16,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.ingestion.answers import AnswerChanged
 
 log = get_logger(__name__)
 
@@ -30,6 +31,16 @@ class SpypointError(Exception):
 
 class SpypointAuthError(SpypointError):
     """SPYPOINT refused the username or password."""
+
+
+class SpypointFormatError(AnswerChanged, SpypointError):
+    """SPYPOINT's answer has changed format: the parser needs changing (app.ingestion.answers)."""
+
+    provider = "spypoint"
+
+    def __init__(self, message: str, call: str, answer: Any = None) -> None:
+        super().__init__(message)
+        self._note(call, answer)
 
 
 # A 429 or 5xx is waited out once when SPYPOINT says how long (Retry-After), up to
@@ -306,9 +317,14 @@ class SpypointClient:
             raise SpypointAuthError(f"login refused: HTTP {resp.status_code}", resp.status_code)
         if resp.status_code != 200:
             raise SpypointError(f"login failed: HTTP {resp.status_code}", resp.status_code)
-        token = resp.json().get("token")
+        try:
+            answer = resp.json()
+        except ValueError:
+            raise SpypointFormatError("login response is not JSON", "login",
+                                      resp.content) from None
+        token = answer.get("token") if isinstance(answer, dict) else None
         if not token:
-            raise SpypointError("login response missing token")
+            raise SpypointFormatError("login response missing token", "login", answer)
         self._token = token
         return token
 

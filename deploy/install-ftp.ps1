@@ -175,10 +175,14 @@ Set-Svc $svcRecv AppParameters 'receiver.py'
 Set-Svc $svcRecv AppDirectory $receiver
 Set-Svc $svcRecv AppEnvironmentExtra "FTP_USERNAME=$ftpUser" "FTP_PASSWORD=$ftpPass" "FTP_SPOOL_ROOT=$spool" `
     "FTP_BIND=$bind" "FTP_PORT=$port" "FTP_PUBLIC_IP=$publicIp" "PYTHONUNBUFFERED=1"
+# stdout and stderr each to a file of its own: NSSM does not document rolling one file
+# over while two handles write it. The receiver logs to stderr (Python's logging), so
+# what it did and any crash are in ftp-receiver.err.log; ftp-receiver.log holds stdout.
 Set-Svc $svcRecv AppStdout "$logs\ftp-receiver.log"
-Set-Svc $svcRecv AppStderr "$logs\ftp-receiver.log"
+Set-Svc $svcRecv AppStderr "$logs\ftp-receiver.err.log"
 Set-Svc $svcRecv AppRotateFiles 1
 Set-Svc $svcRecv AppRotateBytes 10485760
+Set-Svc $svcRecv AppRotateOnline 1
 Set-Svc $svcRecv AppExit Default Restart
 Set-Svc $svcRecv AppRestartDelay 5000
 Set-Svc $svcRecv Start SERVICE_AUTO_START
@@ -188,10 +192,12 @@ Ensure-Service $svcImport $python
 Set-Svc $svcImport AppParameters "-m app.ingestion.ftp_import run --camera-id $cameraId --spool $spool --timezone $tz --watch --interval 30"
 Set-Svc $svcImport AppDirectory $backend
 Set-Svc $svcImport AppEnvironmentExtra "PYTHONUNBUFFERED=1"
+# What it imported (stdout) in ftp-importer.log, a crash (stderr) in ftp-importer.err.log.
 Set-Svc $svcImport AppStdout "$logs\ftp-importer.log"
-Set-Svc $svcImport AppStderr "$logs\ftp-importer.log"
+Set-Svc $svcImport AppStderr "$logs\ftp-importer.err.log"
 Set-Svc $svcImport AppRotateFiles 1
 Set-Svc $svcImport AppRotateBytes 10485760
+Set-Svc $svcImport AppRotateOnline 1
 Set-Svc $svcImport AppExit Default Restart
 Set-Svc $svcImport AppRestartDelay 5000
 Set-Svc $svcImport Start SERVICE_AUTO_START
@@ -208,7 +214,7 @@ foreach ($i in 1..20) {
     if ((Get-Service $svcRecv).Status -ne 'Running') { break }
     if (Test-NetConnection $testHost -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue) { $up = $true; break }
 }
-if (-not $up) { Fail "receiver is not listening on ${testHost}:$port - see $logs\ftp-receiver.log" }
+if (-not $up) { Fail "receiver is not listening on ${testHost}:$port - see $logs\ftp-receiver.err.log" }
 
 $smoke = @'
 import ftplib, io, os, sys, time
@@ -239,13 +245,13 @@ Set-Content -Path $smokePath -Value $smoke -Encoding ASCII
 & $python $smokePath $testHost $port $ftpUser $ftpPass $spool *> "$logs\ftp-install-smoke.log"
 $smokeExit = $LASTEXITCODE
 Get-Content "$logs\ftp-install-smoke.log" | ForEach-Object { Write-Host "   $_" }
-if ($smokeExit -ne 0) { Fail "loopback upload failed - see $logs\ftp-install-smoke.log and $logs\ftp-receiver.log" }
+if ($smokeExit -ne 0) { Fail "loopback upload failed - see $logs\ftp-install-smoke.log and $logs\ftp-receiver.err.log" }
 
 # ---- 5. importer, firewall, summary ---------------------------------------------------------
 Step 'importer'
 Start-Service $svcImport
 Start-Sleep -Seconds 5
-if ((Get-Service $svcImport).Status -ne 'Running') { Fail "importer did not stay running - see $logs\ftp-importer.log" }
+if ((Get-Service $svcImport).Status -ne 'Running') { Fail "importer did not stay running - see $logs\ftp-importer.err.log" }
 Write-Host "   running"
 
 if ($bind -ne '127.0.0.1') {
@@ -277,4 +283,4 @@ if ($bind -eq '127.0.0.1') {
 Write-Host "   2. on the router, forward TCP $port and TCP $passiveLo-$passiveHi to this server"
 Write-Host '   3. test an upload from outside the LAN (phone hotspot) with any FTP client'
 Write-Host '   4. load the camera settings via MMSCONFIG / Parameter.dat and trigger one photo'
-Write-Host "   5. watch $logs\ftp-receiver.log and $logs\ftp-importer.log; the photo appears under the camera in the app"
+Write-Host "   5. watch $logs\ftp-receiver.err.log (the receiver's log) and $logs\ftp-importer.log; the photo appears under the camera in the app"

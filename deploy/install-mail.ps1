@@ -21,7 +21,7 @@
 #
 # What it does, in order:
 #   1. checks the importer service and the spool exist, creates the receiver venv if missing
-#   2. installs/updates the auto-start NSSM service GameSenseMail (logs: C:\GameSense\logs\mail-receiver.log)
+#   2. installs/updates the auto-start NSSM service GameSenseMail (logs: C:\GameSense\logs\mail-receiver.log, a crash in mail-receiver.err.log)
 #   3. proves the mailbox login works with a one-shot poll BEFORE starting the service
 #   4. starts the service and prints the camera's SMTP settings
 #
@@ -124,10 +124,13 @@ if ($fromFilt) { $envExtra += "MAIL_FROM_FILTER=$fromFilt" }
 Set-Svc AppParameters 'receiver.py'
 Set-Svc AppDirectory $receiver
 Set-Svc AppEnvironmentExtra @envExtra
+# Its log (stdout) and a crash (stderr) each to a file of its own: NSSM does not
+# document rolling one file over while two handles write it.
 Set-Svc AppStdout "$logs\mail-receiver.log"
-Set-Svc AppStderr "$logs\mail-receiver.log"
+Set-Svc AppStderr "$logs\mail-receiver.err.log"
 Set-Svc AppRotateFiles 1
 Set-Svc AppRotateBytes 10485760
+Set-Svc AppRotateOnline 1
 Set-Svc AppExit Default Restart
 Set-Svc AppRestartDelay 5000
 Set-Svc Start SERVICE_AUTO_START
@@ -151,7 +154,7 @@ if ($smokeExit -ne 0) { Fail "could not log in to $user@$host_ or read $folder -
 Step 'start'
 Start-Service $svcMail
 Start-Sleep -Seconds 5
-if ((Get-Service $svcMail).Status -ne 'Running') { Fail "$svcMail did not stay running - see $logs\mail-receiver.log" }
+if ((Get-Service $svcMail).Status -ne 'Running') { Fail "$svcMail did not stay running - see $logs\mail-receiver.err.log and $logs\mail-receiver.log" }
 if ((Get-Service $svcImport).Status -ne 'Running') { Start-Service $svcImport -EA SilentlyContinue }
 Get-Service $svcMail, $svcImport | Format-Table Name, Status -AutoSize
 

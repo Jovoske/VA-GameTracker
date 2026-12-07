@@ -97,8 +97,8 @@ const okStatus = {
     await sys.locator('[data-restore="bad"]').getByRole('alert').getByText('3 of 50 photos looked for are not in the backup’s photo folder.', { exact: false }).waitFor();
     await sys.locator('[data-disk="low"]').getByText('12.3 GB free. Getting full: free some space on the server soon.').waitFor();
     await head('system').getByText('Needs a look').waitFor();
-    const amber = await sys.locator('[data-disk="low"] span').nth(1).evaluate((el) => getComputedStyle(el).color);
-    const red = await sys.locator('[data-backup="bad"] span').nth(1).evaluate((el) => getComputedStyle(el).color);
+    const amber = await sys.locator('[data-disk="low"] .badge').evaluate((el) => getComputedStyle(el).color);
+    const red = await sys.locator('[data-backup="bad"] .badge').evaluate((el) => getComputedStyle(el).color);
     assert.notEqual(amber, red, 'getting full is amber, a failed backup red');
     if (shots) { await v.screenshot({ path: `${shots}/version-failed.png` }); await sys.screenshot({ path: `${shots}/system-bad.png` }); }
 

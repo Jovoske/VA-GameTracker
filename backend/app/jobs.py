@@ -339,6 +339,53 @@ def read_note(db, key: str) -> dict:
     return dict(row.value or {}) if row is not None else {}
 
 
+# The jobs Task Scheduler runs by the clock (deploy/register-tasks.ps1). How the last
+# run of each went is kept for Settings -> System; the one-offs a button starts say
+# how they went where they were started.
+SCHEDULED = ("sync", "notify", "sex", "plan", "score")
+
+
+def run_file(mode: str) -> Path:
+    return data_dir() / f"job-{mode}.json"
+
+
+def record_run(mode: str, started: datetime, code: int) -> None:
+    """Leave how this run of a scheduled job went beside the locks, as the deploy and
+    the backup leave theirs (app.ops reads them all): when, its exit code, and for a
+    failed one what its last ERROR line said.
+
+    A file and not a row: the run that most needs reporting is the one that could
+    not reach the database. Task Scheduler's own "last result" is only seen by
+    someone signed in to the server.
+    """
+    if mode not in SCHEDULED:
+        return
+    from app.core.logging import last_error
+
+    path = run_file(mode)
+    now = datetime.now(UTC)
+    doc: dict = {"job": mode, "started_at": started.isoformat(), "finished_at": now.isoformat(),
+                 "exit": code, "last_ok_at": now.isoformat() if code == 0 else None}
+    if code != 0:
+        said = last_error() or {}
+        doc.update(event=said.get("event"), error=said.get("error"))
+        for key in ("needs", "cause"):  # what a person has to do, what stopped it (app.ops)
+            if said.get(key):
+                doc[key] = said[key]
+        try:
+            before = json.loads(path.read_text(encoding="utf-8"))
+            doc["last_ok_at"] = before.get("last_ok_at") if isinstance(before, dict) else None
+        except (OSError, ValueError):
+            pass
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fresh = path.with_name(f"{path.name}.{os.getpid()}.new")
+        fresh.write_text(json.dumps(doc), encoding="utf-8")
+        os.replace(fresh, path)
+    except OSError as e:
+        log.warning("jobs.run_not_recorded", mode=mode, error=str(e))
+
+
 # The launcher spawn() goes through: it starts the job and exits at once, so the job
 # is nobody's child. NSSM, which runs the web service on the server, stops a service
 # by killing every process descended from it (AppKillProcessTree, on by default),

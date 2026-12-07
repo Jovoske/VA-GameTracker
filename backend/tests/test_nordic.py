@@ -414,3 +414,49 @@ def test_network_failure_is_temporary_and_does_not_echo_request():
         client.login()
     assert error.value.status == 503
     assert "private" not in str(error.value)
+
+
+@pytest.mark.parametrize("payload, call", [
+    ({"cameras": [{"id": "x", "serial": "secret-serial-number"}]}, "cameras"),
+    ("text", "cameras"),
+])
+def test_a_changed_answer_says_which_call_and_its_shape_and_never_its_values(payload, call):
+    from app.core.logging import expected, needs_person
+    from app.ingestion.nordic import NordicFormatError
+
+    with client_for(lambda r: authorize(r) or httpx.Response(200, json=payload)) as client:
+        with pytest.raises(NordicFormatError) as error:
+            client.list_cameras()
+    assert (error.value.provider, error.value.call) == ("nordic", call)
+    assert "secret-serial" not in (error.value.sample or "")
+    assert needs_person(error.value) == "format" and not expected(error.value)
+
+
+def test_an_answer_that_is_not_json_is_a_changed_answer_with_its_first_characters():
+    from app.core.logging import needs_person
+    from app.ingestion.nordic import NordicFormatError
+
+    def handler(request):
+        if request.url.path == CAMERAS:
+            return httpx.Response(200, text="<html>Down for maintenance user@example.test")
+        return authorize(request)
+
+    with client_for(handler) as client, pytest.raises(NordicFormatError) as error:
+        client.list_cameras()
+    assert error.value.call == "cameras"
+    assert error.value.sample.startswith("<html>Down for maintenance")
+    assert "example.test" not in error.value.sample
+    assert needs_person(error.value) == "format"
+
+
+def test_a_refused_or_failing_nordic_is_not_a_changed_answer():
+    from app.core.logging import expected, needs_person
+
+    def handler(request):
+        if request.url.path == CAMERAS:
+            return httpx.Response(502, text="private vendor text")
+        return authorize(request)
+
+    with client_for(handler) as client, pytest.raises(NordicError) as error:
+        client.list_cameras()
+    assert needs_person(error.value) is None and expected(error.value)

@@ -1,7 +1,11 @@
+import type { Icon } from '@phosphor-icons/react'
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
+import { TildeIcon } from '@phosphor-icons/react/dist/csr/Tilde'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Got, type StaleWhy, fromEarlierNight, getFresh, nightOf, noAnswer, noAnswerWords, peek } from '../api'
 import { type Key, fmtTime, t, tOr } from '../i18n'
-import { compass, windColor } from '../map/geometry'
+import { compass } from '../map/geometry'
 import { hourGone, lineNow } from '../windline'
 import './windweek.css'
 
@@ -11,10 +15,11 @@ import './windweek.css'
  *
  * The line up front says when it is right: "Right wind for Charca: tonight 19–21 h,
  * Thu, Sat". The strip behind the fold is the week at a glance: a row an evening, a
- * column an hour from 17 to 24, each hour right (✓), wrong (✗) or too light to call
- * (~), with where the wind comes from under it, and an evening's speeds under it on
- * a tap. It is the same verdict Stands, the map and Sit mode give, judged for every
- * hour instead of one.
+ * column an hour from 17 to 24, each hour right (a tick), wrong (a cross) or too
+ * light to call (a wave), with where the wind comes from under it, and an evening's
+ * speeds under it on a tap. The shape says it, so it still reads under a red
+ * headlamp; the right hours are the ones that are lit. It is the same verdict Stands,
+ * the map and Sit mode give, judged for every hour instead of one.
  */
 
 export type WeekHour = {
@@ -47,9 +52,11 @@ export type WindWeek = {
   sunset_local?: string | null
 }
 
-const GLYPH: Record<string, string> = { clean: '✓', scent_carries: '✗', too_light: '~' }
+const MARK: Record<string, Icon> = { clean: CheckIcon, scent_carries: XIcon, too_light: TildeIcon }
+/** The key under the strip: each mark and what it says. */
+const KEY: [string, Key][] = [['clean', 'week.keyRight'], ['scent_carries', 'week.keyWrong'], ['too_light', 'week.keyLight']]
 /** A verdict on the wind (right, wrong, too light), not the reason there is none. */
-export const judgedWind = (status: string | null | undefined) => !!status && status in GLYPH
+export const judgedWind = (status: string | null | undefined) => !!status && status in MARK
 /** An hour's verdict in words ("right wind"), for a screen reader. */
 const word = (status: string) => tOr(`windWord.${status}`, status)
 const estateClock = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
@@ -154,13 +161,12 @@ export function WindWeekStrip({ week, stand }: { week: WindWeek; stand: WeekStan
                   const said = from
                     ? t('week.hourFrom', { time: h.at_local, verdict: word(h.status), from, kmh: Math.round(h.wind_speed_kmh ?? 0) })
                     : t('week.hour', { time: h.at_local, verdict: word(h.status) })
+                  const Mark = MARK[h.status]
                   return (
                     <td key={h.hour} data-status={h.status} data-gone={hourGone(h.at, now) || undefined}>
                       <span className="sr-only">{said}</span>
-                      <span aria-hidden="true" className="ww-glyph" style={{ color: GLYPH[h.status] ? windColor(h.status) : undefined }}>
-                        {GLYPH[h.status] ?? '·'}
-                      </span>
-                      <span aria-hidden="true" className="ww-from">{from ?? '–'}</span>
+                      <span aria-hidden="true" className="ww-mark">{Mark && <Mark size={14} weight="bold" />}</span>
+                      <span aria-hidden="true" className="ww-from">{from}</span>
                     </td>
                   )
                 })}
@@ -170,7 +176,7 @@ export function WindWeekStrip({ week, stand }: { week: WindWeek; stand: WeekStan
                   <th scope="row">km/h</th>
                   {ev.hours.map((h) => (
                     <td key={h.hour} data-gone={hourGone(h.at, now) || undefined}>
-                      {h.wind_speed_kmh != null ? Math.round(h.wind_speed_kmh) : '–'}
+                      {h.wind_speed_kmh != null ? Math.round(h.wind_speed_kmh) : ''}
                     </td>
                   ))}
                 </tr>
@@ -179,8 +185,14 @@ export function WindWeekStrip({ week, stand }: { week: WindWeek; stand: WeekStan
           })}
         </tbody>
       </table>
+      <ul className="ww-key">
+        {KEY.map(([status, words]) => {
+          const Mark = MARK[status]
+          return <li key={status} data-status={status}><span className="ww-mark" aria-hidden="true"><Mark size={14} weight="bold" /></span>{t(words)}</li>
+        })}
+      </ul>
       <p className="ww-note">
-        {t('week.key')}
+        {t('week.keyNote')}
         {week.evenings[0]?.sunset_local ? ` ${t('week.sunset', { day: week.evenings[0].tonight ? t('week.tonight') : week.evenings[0].day, time: week.evenings[0].sunset_local })}` : ''}
         {week.forecast_stale && week.forecast_fetched_at ? ` ${t('week.oldForecast', { time: estateClock(week.forecast_fetched_at) })}` : ''}
       </p>

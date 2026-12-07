@@ -397,3 +397,29 @@ def test_a_busy_ubox_is_waited_out_once_when_it_says_how_long(monkeypatch):
     assert slept == [3.0] and calls == ["/api/v3/login"] * 2 + ["/api/v2/user/device_list"]
     client.use_token("kept")
     assert client.list_devices() == [] and client.token == "kept"
+
+
+def test_a_changed_ubox_answer_says_which_call_and_never_echoes_secrets():
+    from app.core.logging import expected, needs_person
+    from app.ingestion.ubox import UboxFormatError
+
+    page = "<html>token=abc oops 0f3a9c2e7b1d4e5f</html>"
+    with client_for(lambda _: httpx.Response(200, text=page)) as c:
+        with pytest.raises(UboxFormatError) as error:
+            c.list_devices()
+    assert (error.value.provider, error.value.call) == ("ubox", "/api/v2/user/device_list")
+    assert error.value.sample == "<html>… oops …</html>"
+    assert needs_person(error.value) == "format" and not expected(error.value)
+
+    answer = {"code": 0, "data": {"devices": [{"device_uid": "never-a-real-password"}]}}
+    with client_for(lambda _: httpx.Response(200, json=answer)) as c:
+        with pytest.raises(UboxFormatError) as error:
+            c.list_devices()
+    assert error.value.call == "device_list"
+    assert error.value.sample == '{"devices":["list(1)","object(1)"]}'
+
+    # Refused: shown on the login in Settings, a warning that mends when it is fixed.
+    with client_for(lambda _: httpx.Response(200, json={"code": 20005, "msg": "x"})) as c:
+        with pytest.raises(UboxError) as error:
+            c.login()
+    assert needs_person(error.value) is None and expected(error.value)

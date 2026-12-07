@@ -102,7 +102,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await form.getByLabel(/Weight/).fill('78,5');
  await form.getByLabel(/Seal number/).fill('CU-0412');
  // Closed under a glove: all of it is still there.
- await page.getByRole('button',{name:'← Back'}).click();await form.waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Back',exact:true}).click();await form.waitFor({state:'detached'});
  await card.getByRole('button',{name:'Log the animal'}).click();await form.waitFor();
  assert.equal(await form.getByLabel(/Seal number/).inputValue(),'CU-0412');
  assert.equal(await form.getByRole('button',{name:'Wild boar'}).getAttribute('aria-pressed'),'true');
@@ -166,6 +166,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.locator('.photos-people-note').waitFor();
  await page.waitForFunction(()=>document.querySelectorAll('.photos-tile').length===2);
  assert.ok(feedAsks.some(q=>q.includes('people=true')&&!q.includes('species=')));
+ // A day below the first is drawn a frame later (content-visibility), and words not yet drawn read as ''.
+ await page.waitForFunction(()=>[...document.querySelectorAll('.photos-tile-label')].map(e=>e.innerText).join('|')==='Person|Vehicle',null,{timeout:10000}).catch(()=>{});
  assert.deepEqual(await page.locator('.photos-tile-label').allInnerTexts(),['Person','Vehicle']);
  await page.locator('.photos-tile').first().click();
  await page.locator('.lb-people-note').waitFor();
@@ -176,7 +178,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.locator('.lb-toast').getByRole('button',{name:'Undo'}).click();
  await page.locator('.lb-toast').filter({hasText:'Back with the people and vehicles'}).waitFor();
  assert.deepEqual(cleared,[['p1',true],['p1',false]]);
- await page.getByRole('button',{name:/← Back/}).click();await page.waitForTimeout(300);
+ await page.getByRole('button',{name:'Back to photos'}).click();await page.waitForTimeout(300);
  assert.equal(await page.locator('.photos-tile').count(),2,'taken back: it stays in the list');
  await page.close();
 
@@ -197,7 +199,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.locator('.hv-ask').waitFor();
  assert.ok(await page.evaluate(()=>!!localStorage.getItem('gs_cache:/harvests/asks')),'the card is kept for no signal');
  // Settings, as on a phone (the header's Sign out is the desktop's).
- await page.getByRole('link',{name:/Settings|More/}).first().click();
+ await page.getByRole('button',{name:'More'}).click();await page.getByRole('link',{name:'Settings'}).click();
  await page.locator('#account').getByRole('button',{name:'Sign out'}).click();
  await page.waitForURL(/\/login/);
  assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('/harvests'))),[]);

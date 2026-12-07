@@ -1231,5 +1231,5 @@ def test_a_tunnel_on_the_lan_address_is_warned_about_and_never_lets_the_publishe
     r = client.post("/api/auth/login", headers={"CF-Connecting-IP": "203.0.113.9"},
                     json={"email": "admin@gamesense.local", "password": "changeme"})
     assert r.status_code == 403
-    said = capsys.readouterr().out
+    said = capsys.readouterr().err  # a warning: the service's problems, on stderr
     assert "throttle.untrusted_tunnel" in said and "TRUSTED_PROXIES" in said

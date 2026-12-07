@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type Got, getFresh, nightBefore, nightOf, peek } from '../api'
 import { useRefetchOnReturn } from '../hooks'
@@ -17,6 +18,10 @@ import './sitprompts.css'
  *   report used to be possible only until 06:00, so quiet sits stayed "unreported"
  *   for good and the record leant towards the good nights (J-22). Stands asks only
  *   about earlier nights: tonight's ended sit asks on its own stand.
+ *
+ * Tonight shows the two apart (the sit that is on above the plan, the questions under
+ * its main card), so the state lives in useSitPrompts and the page places the two
+ * parts; Stands shows them together through the default export. One fetch either way.
  *
  * Which is which is decided here, by the same rule as the server (sits.ts isOn), not
  * by the list a sit came in: a copy saved at 05:50 must not keep an evening sit
@@ -56,7 +61,7 @@ function whenWords(sit: MySit, tonight: string): string {
 
 const clock = (iso: string) => fmtTime(iso)
 
-export default function SitPrompts({ page }: { page: 'tonight' | 'stands' }) {
+export function useSitPrompts(page: 'tonight' | 'stands'): { live: ReactNode; asks: ReactNode } {
   const [got, setGot] = useState<Got<Mine> | null>(() => peek<Mine>('/sits/mine'))
   // Answered here: the card stays with what was saved, rather than vanishing under
   // the thumb before the hunter has seen it took.
@@ -116,47 +121,57 @@ export default function SitPrompts({ page }: { page: 'tonight' | 'stands' }) {
     .filter((s) => !isOn(s) && !answered[s.id] && s.outcome === 'unreported' && s.night >= oldest)
     .filter((s) => (page === 'stands' ? s.night < tonight : s.night < tonight || !!s.ended_at || !!s.started_at))
   const cards = [...Object.values(answered).map((a) => ({ sit: a.sit, words: a.words })), ...ask.map((sit) => ({ sit, words: '' }))]
-  if (!live.length && !cards.length) return null
-
-  return (
-    <div className="sp">
-      {live.map((s) => (
-        <section key={s.id} className="card sp-live" aria-label={t('sitAsk.onLabel')}>
-          <p>
-            <strong>{t('sitAsk.on', { stand: s.stand ?? t('sitAsk.yourStandLower') })}</strong>
-            {s.started_at && <> {t('sitAsk.since', { time: clock(s.started_at) })}</>}
-          </p>
-          <Link className="sp-primary" to={`/sit/${s.id}`}>{t('sitAsk.back')}</Link>
-        </section>
-      ))}
-      {cards.map(({ sit, words }) => (
-        <section key={sit.id} className="card sp-ask" aria-labelledby={`sp-ask-${sit.id}`}>
-          <h2 id={`sp-ask-${sit.id}`}>{t('sitAsk.whatHappened', { when: whenWords(sit, tonight) })}</h2>
-          <p className="sp-where">
-            {sit.stand ?? t('sitAsk.yourStand')}.{' '}
-            {words ? '' : sit.ended_at ? t('sitAsk.endedSilent') : sit.started_at ? t('sitAsk.startedSilent') : t('sitAsk.reservedSilent')}
-          </p>
-          {words ? (
-            <p className="sp-done" role="status">{words}</p>
-          ) : (
-            <>
-              <div className="sp-answers" role="group" aria-label={t('sitAsk.whatHappenedAt', { stand: sit.stand ?? t('sitAsk.yourStandLower') })}>
-                {ANSWERS.map(([value, text]) => (
-                  <button key={value} className="sp-answer" disabled={!!busy} onClick={() => answer(sit, value)}>
-                    {t(text)}
+  return {
+    live: live.length > 0 && (
+      <div className="sp">
+        {live.map((s) => (
+          <section key={s.id} className="card sp-live" aria-label={t('sitAsk.onLabel')}>
+            <p className="sp-text">
+              <strong>{t('sitAsk.on', { stand: s.stand ?? t('sitAsk.yourStandLower') })}</strong>
+              {s.started_at && <> {t('sitAsk.since', { time: clock(s.started_at) })}</>}
+            </p>
+            <Link className="btn btn--main sp-primary" to={`/sit/${s.id}`}>{t('sitAsk.back')}</Link>
+          </section>
+        ))}
+      </div>
+    ),
+    asks: cards.length > 0 && (
+      <div className="sp">
+        {cards.map(({ sit, words }) => (
+          <section key={sit.id} className="card sp-ask" aria-labelledby={`sp-ask-${sit.id}`}>
+            <h2 id={`sp-ask-${sit.id}`} className="sp-title">{t('sitAsk.whatHappened', { when: whenWords(sit, tonight) })}</h2>
+            <p className="sp-text sp-where">
+              {sit.stand ?? t('sitAsk.yourStand')}.{' '}
+              {words ? '' : sit.ended_at ? t('sitAsk.endedSilent') : sit.started_at ? t('sitAsk.startedSilent') : t('sitAsk.reservedSilent')}
+            </p>
+            {words ? (
+              <p className="sp-done" role="status"><CheckCircleIcon size={20} aria-hidden="true" /><span>{words}</span></p>
+            ) : (
+              <>
+                <div className="sp-answers" role="group" aria-label={t('sitAsk.whatHappenedAt', { stand: sit.stand ?? t('sitAsk.yourStandLower') })}>
+                  {ANSWERS.map(([value, text]) => (
+                    <button key={value} className="btn btn--secondary sp-answer" disabled={!!busy} onClick={() => answer(sit, value)}>
+                      {t(text)}
+                    </button>
+                  ))}
+                </div>
+                {!sit.started_at && (
+                  <button className="btn btn--quiet sp-didnt" disabled={!!busy} onClick={() => answer(sit, 'cancelled')}>
+                    {t('sitAsk.iDidntGo')}
                   </button>
-                ))}
-              </div>
-              {!sit.started_at && (
-                <button className="sp-didnt" disabled={!!busy} onClick={() => answer(sit, 'cancelled')}>
-                  {t('sitAsk.iDidntGo')}
-                </button>
-              )}
-            </>
-          )}
-          {errs[sit.id] && <p className="sp-err" role="alert">{errs[sit.id]}</p>}
-        </section>
-      ))}
-    </div>
-  )
+                )}
+              </>
+            )}
+            {errs[sit.id] && <p className="field-error sp-err" role="alert">{errs[sit.id]}</p>}
+          </section>
+        ))}
+      </div>
+    ),
+  }
+}
+
+export default function SitPrompts({ page }: { page: 'tonight' | 'stands' }) {
+  const { live, asks } = useSitPrompts(page)
+  if (!live && !asks) return null
+  return <>{live}{asks}</>
 }

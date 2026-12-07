@@ -1,11 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
+import type { Icon } from '@phosphor-icons/react'
+import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
+import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
+import { CloudSlashIcon } from '@phosphor-icons/react/dist/csr/CloudSlash'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
+import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { UserCheckIcon } from '@phosphor-icons/react/dist/csr/UserCheck'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type Failure, type Got, ageLabel, api, getFresh, noAnswerWords, peek, peekMe, plainWords, thumbUrl, whoAmI } from '../api'
 import PhotoLightbox, { type LightboxPhoto, morePhotosFailed } from '../components/PhotoLightbox'
-import SwitchRow from '../components/SwitchRow'
 import { NoteMark } from '../components/WorthALook'
 import { useRefetchOnReturn } from '../hooks'
-import { fmtNumber, t } from '../i18n'
+import { ago, cap, fmtDate, fmtNumber, t } from '../i18n'
 import { whenSeen } from '../night'
 import './cameras.css'
 
@@ -51,6 +64,7 @@ type Camera = {
   photo_count: number | null
   photo_limit: number | null
   plan_name: string | null
+  /** When the plan's month ends and its photo count starts again. */
   cycle_end: string | null
   sd_used_mb: number | null
   sd_total_mb: number | null
@@ -92,86 +106,98 @@ function classLabel(im: Img): string {
   return im.group_size && im.group_size > 1 ? `${im.label} ×${im.group_size}` : im.label
 }
 
-function batteryColor(p: number | null): string {
-  if (p == null) return 'var(--text-dim)'
-  if (p < 25) return 'var(--skip)'
-  if (p < 50) return 'var(--marginal)'
-  return 'var(--go)'
+/** "12 min ago", "11 h ago" within a day; before that the night it was, as Photos and
+ *  Animals say it ("Friday night", "3 Sep"), by the estate's nights (audit C-14). */
+function seenAgo(ts: string): string {
+  return Date.now() - new Date(ts).getTime() < 86_400_000 ? ago(ts) : whenSeen(ts)
 }
-function creditColor(count: number | null, limit: number | null): string {
-  if (count == null || limit == null || limit === 0) return 'var(--text-dim)'
-  const frac = count / limit
-  if (frac >= 1) return 'var(--skip)'
-  if (frac >= 0.8) return 'var(--marginal)'
-  return 'var(--text-dim)'
-}
-function timeAgo(ts: string | null): string {
-  if (!ts) return t('cameras.never')
-  const diff = (Date.now() - new Date(ts).getTime()) / 1000
-  if (diff < 3600) return t('time.minAgo', { n: fmtNumber(Math.max(1, Math.floor(diff / 60))) })
-  if (diff < 86400) return t('cameras.hAgo', { n: fmtNumber(Math.floor(diff / 3600)) })
-  return t('cameras.dAgo', { n: fmtNumber(Math.floor(diff / 86400)) })
-}
-/** "last night", "Tuesday" or "3 Sep": when the camera last spoke to us, by the
- *  estate's nights as Photos and Animals say it (audit C-14). */
-const sinceLabel = (ts: string): string => whenSeen(ts)
+
+/** "60%", as the language writes a percentage ("60 %" in Finnish). */
+const pct = (n: number) => fmtNumber(n / 100, { style: 'percent', maximumFractionDigits: 0 })
+
+/** A badge's colour, and how soon a camera comes in the list: what stopped first,
+ *  then what needs a visit, then what is only set aside, then the ones that work. */
+type Tone = 'danger' | 'warn' | 'plain' | 'ok'
+const RANK: Record<Tone, number> = { danger: 0, warn: 1, plain: 2, ok: 3 }
+
 /** Camera health in words a hunter uses, not a status code. */
-function healthWords(c: Camera): { label: string; color: string; ok: boolean } {
+function healthWords(c: Camera): { label: string; tone: Tone } {
   const status = c.health?.status ?? 'ok'
   switch (status) {
     // The camera may be fine; its photos are not reaching us. Settings, not batteries.
     case 'not_syncing':
-      return { label: t('cameras.h.notSyncing'), color: 'var(--skip)', ok: false }
+      return { label: t('cameras.h.notSyncing'), tone: 'danger' }
     case 'disconnected':
-      return { label: t('cameras.h.disconnected'), color: 'var(--text-dim)', ok: false }
+      return { label: t('cameras.h.disconnected'), tone: 'plain' }
     case 'retired':
-      return { label: t('cameras.h.retired'), color: 'var(--text-dim)', ok: false }
+      return { label: t('cameras.h.retired'), tone: 'plain' }
     // A Suntek sends photos only: a week without one is worth a look, nothing more.
     case 'quiet':
       return {
-        label: c.last_report_at ? t('cameras.h.noPhotosSince', { when: sinceLabel(c.last_report_at) }) : t('cameras.h.noPhotosYet'),
-        color: 'var(--marginal)', ok: false,
+        label: c.last_report_at ? t('cameras.h.noPhotosSince', { when: whenSeen(c.last_report_at) }) : t('cameras.h.noPhotosYet'),
+        tone: 'warn',
       }
     case 'offline':
       return {
-        label: c.last_report_at ? t('cameras.h.quietSince', { when: sinceLabel(c.last_report_at) }) : t('cameras.h.never'),
-        color: 'var(--skip)', ok: false,
+        label: c.last_report_at ? t('cameras.h.quietSince', { when: whenSeen(c.last_report_at) }) : t('cameras.h.never'),
+        tone: 'danger',
       }
     case 'out_of_credits':
-      return { label: t('cameras.h.credits'), color: 'var(--marginal)', ok: false }
+      return { label: t('cameras.h.credits'), tone: 'warn' }
     case 'low_battery':
-      return { label: t('cameras.h.battery'), color: 'var(--marginal)', ok: false }
+      return { label: t('cameras.h.battery'), tone: 'warn' }
     default:
-      return { label: t('cameras.h.ok'), color: 'var(--go)', ok: true }
+      return { label: t('cameras.h.ok'), tone: 'ok' }
   }
 }
 
-/** The line under a camera that is not working for a reason other than the camera. */
+/** What a card has to say besides its badge: what happened and what to do about it. */
+function Note({ tone, icon: Mark, className = '', children }: { tone: Exclude<Tone, 'ok'>; icon: Icon; className?: string; children: ReactNode }) {
+  return (
+    <div className={`notice${tone === 'plain' ? '' : ` notice--${tone}`} cam-note ${className}`.trim()}>
+      <Mark size={20} aria-hidden="true" />
+      <div className="notice-body">{children}</div>
+    </div>
+  )
+}
+
+/** Under a camera that is not working: why, and the way on. */
 function HealthNote({ c }: { c: Camera }) {
   const h = c.health
-  if (h?.status === 'not_syncing') {
-    // With an error, the login is the problem; without one, fetching has stopped.
-    return (
-      <p className="cam-health-note cam-health-note--warn">
-        {h.login?.camera
-          ? t('cameras.lastFetch', { why: h.login.error ?? '' })
-          : h.login?.error
-            ? h.login.label ? t('cameras.loginNamed', { label: h.login.label, why: h.login.error }) : t('cameras.login', { why: h.login.error })
-            : t('cameras.noFetch')}{' '}
-        <Link to="/settings#accounts">{t('fresh.cameraLogins')}</Link>
-      </p>
-    )
+  switch (h?.status) {
+    case 'not_syncing':
+      // With an error, the login is the problem; without one, fetching has stopped.
+      return (
+        <Note tone="danger" icon={WarningCircleIcon} className="cam-health-note">
+          {h.login?.camera
+            ? t('cameras.lastFetch', { why: h.login.error ?? '' })
+            : h.login?.error
+              ? h.login.label ? t('cameras.loginNamed', { label: h.login.label, why: h.login.error }) : t('cameras.login', { why: h.login.error })
+              : t('cameras.noFetch')}
+          <div className="notice-actions">
+            <Link className="btn btn--small btn--inline btn--secondary" to="/settings#accounts">{t('fresh.cameraLogins')}</Link>
+          </div>
+        </Note>
+      )
+    case 'disconnected':
+      return <Note tone="plain" icon={InfoIcon} className="cam-health-note">{t('cameras.disconnectedNote')}</Note>
+    case 'quiet':
+      return <Note tone="warn" icon={WarningIcon} className="cam-health-note">{t('cameras.quietNote')}</Note>
+    case 'offline':
+      return <Note tone="danger" icon={WarningCircleIcon} className="cam-health-note">{t('cameras.offlineNote')}</Note>
+    case 'out_of_credits':
+      return (
+        <Note tone="warn" icon={WarningIcon} className="cam-health-note">
+          {c.photo_limit == null ? t('cameras.creditsNotePlain')
+            : c.cycle_end ? t('cameras.creditsNote', { of: fmtNumber(c.photo_limit), date: fmtDate(c.cycle_end, { day: 'numeric', month: 'short' }) })
+              : t('cameras.creditsNoteNoDate', { of: fmtNumber(c.photo_limit) })}
+        </Note>
+      )
+    case 'low_battery':
+      return <Note tone="warn" icon={WarningIcon} className="cam-health-note">{t('cameras.batteryNote')}</Note>
+    default:
+      return null
   }
-  if (h?.status === 'retired') {
-    return <p className="cam-health-note">{t('cameras.retiredNote')}</p>
-  }
-  if (h?.status === 'disconnected') {
-    return <p className="cam-health-note">{t('cameras.disconnectedNote')}</p>
-  }
-  if (h?.status === 'quiet') {
-    return <p className="cam-health-note">{t('cameras.quietNote')}</p>
-  }
-  return null
 }
 
 /** How long a camera's photos take to reach the app, in words. */
@@ -189,7 +215,23 @@ function delayWords(min: number): string {
 function ClockNote({ c }: { c: Camera }) {
   const d = c.upload_delay_min
   if (d == null || d < 50 || d > 75 || c.health?.status === 'retired') return null
-  return <p className="cam-health-note cam-health-note--warn">{t('cameras.clockNote')}</p>
+  return <Note tone="warn" icon={ClockIcon}>{t('cameras.clockNote')}</Note>
+}
+
+/** One figure a camera reports, with its bar: what it is, how much, and amber when
+ *  it is the reason to visit. */
+function Meter({ label, value, fill, warn }: { label: string; value: string; fill?: number; warn?: boolean }) {
+  return (
+    <div className={`cam-meter${warn ? ' cam-meter--warn' : ''}`}>
+      <dt>{label}</dt>
+      <dd>
+        <span className="cam-meter-value">{value}</span>
+        {fill != null && (
+          <span className="cam-meter-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, fill))}%` }} /></span>
+        )}
+      </dd>
+    </div>
+  )
 }
 
 /** What a finished fetch came to, count first, then what needs a look. */
@@ -241,20 +283,39 @@ function notSaved(e: unknown): string {
 }
 type CameraName = Pick<Camera, 'id' | 'name' | 'provider_name' | 'name_is_custom' | 'can_rename'>
 
-function CameraNameEditor({ camera, onSaved, onRemove }: { camera: Camera; onSaved: (value: CameraName) => void; onRemove?: () => void }) {
-  const [editing, setEditing] = useState(false)
+/** The "…" on a card: the few things done to a camera once a season. Shut by a
+ *  choice, a tap elsewhere or Escape. */
+function CardMenu({ id, label, children }: { id: string; label: string; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus() } }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  return (
+    <div className="menu-wrap" ref={wrap}>
+      <button ref={button} id={id} type="button" className="icon-btn cam-more" aria-label={label} aria-expanded={open} aria-controls={`${id}-menu`} onClick={() => setOpen((v) => !v)}>
+        <DotsThreeIcon size={24} weight="bold" aria-hidden="true" />
+      </button>
+      {open && <div className="menu" id={`${id}-menu`}>{children(() => setOpen(false))}</div>}
+    </div>
+  )
+}
+
+/** A camera's name, changed in place on its card. The camera's own name can come back. */
+function RenameForm({ camera, onSaved, onClose }: { camera: Camera; onSaved: (value: CameraName, said: string) => void; onClose: () => void }) {
   const [draft, setDraft] = useState(camera.name)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const renameButton = useRef<HTMLButtonElement>(null)
   const fieldId = `camera-name-${camera.id}`
-
-  function close() {
-    setEditing(false)
-    setError('')
-    requestAnimationFrame(() => renameButton.current?.focus())
-  }
 
   async function save(name: string | null) {
     if (saving) return
@@ -268,15 +329,13 @@ function CameraNameEditor({ camera, onSaved, onRemove }: { camera: Camera; onSav
     }
     setSaving(true)
     setError('')
-    setMessage('')
     try {
       const updated = await api<CameraName>(`/cameras/${camera.id}/name`, {
         method: 'PATCH',
         body: JSON.stringify({ name: name === null ? null : name.trim() }),
       })
-      onSaved(updated)
-      setMessage(name === null ? t('cameras.ownName', { name: updated.name }) : t('cameras.renamed', { name: updated.name }))
-      close()
+      onSaved(updated, name === null ? t('cameras.ownName', { name: updated.name }) : t('cameras.renamed', { name: updated.name }))
+      onClose()
     } catch (e) {
       const detail = (e as Error).message
       setError(t('cameras.couldntName', { why: detail && !detail.includes('[object Object]') ? detail : t('cameras.tryAgainDot') }))
@@ -286,112 +345,50 @@ function CameraNameEditor({ camera, onSaved, onRemove }: { camera: Camera; onSav
   }
 
   return (
-    <div className={`camera-name${editing ? ' camera-name--editing' : ''}`}>
-      <div className="camera-name-heading">
-        <span className="camera-name-title">{camera.name}</span>
-        {camera.can_rename && !editing && (
-          <button
-            ref={renameButton}
-            className="camera-name-action"
-            type="button"
-            aria-label={t('cameras.renameNamed', { name: camera.name })}
-            onClick={() => { setDraft(camera.name); setError(''); setMessage(''); setEditing(true) }}
-          >
-            {t('cameras.rename')}
-          </button>
-        )}
-        {onRemove && !editing && (
-          <button
-            className="camera-name-action"
-            type="button"
-            aria-label={t('cameras.removeNamed', { name: camera.name })}
-            onClick={onRemove}
-          >
-            {t('common.remove')}
-          </button>
-        )}
+    <form
+      className="cam-rename"
+      aria-label={t('cameras.renameNamed', { name: camera.name })}
+      aria-busy={saving}
+      onSubmit={(e) => { e.preventDefault(); void save(draft) }}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); e.stopPropagation(); onClose() } }}
+    >
+      <div className="field">
+        <label className="field-label" htmlFor={fieldId}>{t('cameras.nameLabel')}</label>
+        <input
+          id={fieldId}
+          className="input"
+          value={draft}
+          onChange={(e) => { setDraft(e.target.value); setError('') }}
+          onFocus={(e) => e.currentTarget.select()}
+          maxLength={100}
+          required
+          autoFocus
+          autoComplete="off"
+          autoCapitalize="words"
+          enterKeyHint="done"
+          disabled={saving}
+          aria-invalid={!!error}
+          aria-describedby={`${fieldId}-hint${error ? ` ${fieldId}-error` : ''}`}
+        />
+        <p id={`${fieldId}-hint`} className="field-hint">
+          {camera.name_is_custom && camera.provider_name
+            ? t('cameras.callsItself', { name: camera.provider_name })
+            : t('cameras.nameStays')}
+        </p>
+        {error && <p id={`${fieldId}-error`} className="field-error" role="alert">{error}</p>}
       </div>
-      {editing && (
-        <form
-          className="camera-name-form"
-          aria-label={t('cameras.renameNamed', { name: camera.name })}
-          aria-busy={saving}
-          onSubmit={(e) => { e.preventDefault(); void save(draft) }}
-          onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); close() } }}
-        >
-          <label htmlFor={fieldId}>{t('cameras.nameLabel')}</label>
-          <input
-            id={fieldId}
-            className="input"
-            value={draft}
-            onChange={(e) => { setDraft(e.target.value); setError('') }}
-            onFocus={(e) => e.currentTarget.select()}
-            maxLength={100}
-            required
-            autoFocus
-            disabled={saving}
-            aria-invalid={!!error}
-            aria-describedby={`${fieldId}-hint${error ? ` ${fieldId}-error` : ''}`}
-          />
-          <p id={`${fieldId}-hint`} className="camera-name-hint">
-            {camera.name_is_custom && camera.provider_name
-              ? t('cameras.callsItself', { name: camera.provider_name })
-              : t('cameras.nameStays')}
-          </p>
-          <div className="camera-name-buttons">
-            <button className="btn" type="submit" disabled={saving || !draft.trim()}>
-              {saving ? t('common.saving') : t('common.save')}
-            </button>
-            <button className="camera-name-action" type="button" onClick={close} disabled={saving}>{t('common.cancel')}</button>
-            {camera.name_is_custom && camera.provider_name && (
-              <button className="camera-name-action" type="button" onClick={() => void save(null)} disabled={saving}>
-                {t('cameras.useOwnName')}
-              </button>
-            )}
-          </div>
-          {error && <p id={`${fieldId}-error`} className="camera-name-error" role="alert">{error}</p>}
-        </form>
+      <div className="btn-row">
+        <button className="btn btn--small" type="submit" disabled={saving || !draft.trim()}>
+          {saving ? t('common.saving') : t('common.save')}
+        </button>
+        <button className="btn btn--small btn--secondary" type="button" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>
+      </div>
+      {camera.name_is_custom && camera.provider_name && (
+        <button className="btn btn--small btn--quiet" type="button" onClick={() => void save(null)} disabled={saving}>
+          {t('cameras.useOwnName')}
+        </button>
       )}
-      <span className="sr-only" role="status">{message}</span>
-    </div>
-  )
-}
-
-/** Admins: a camera taken down is retired, so the plan stops ranking it on what it
- *  saw before it went in a drawer. Its photos stay; it can come back any time. */
-function RetireCamera({ camera, onSaved }: { camera: Camera; onSaved: (retiredAt: string | null) => void }) {
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const retired = !!camera.retired_at
-
-  async function change(next: boolean) {
-    if (saving) return
-    setSaving(true)
-    setError('')
-    try {
-      const r = await api<{ retired_at: string | null }>(`/cameras/${camera.id}/retired`, {
-        method: 'PATCH', body: JSON.stringify({ retired: next }),
-      })
-      onSaved(r.retired_at)
-    } catch (e) {
-      setError(t('cameras.couldntSave', { why: (e as Error).message }))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="cam-retire">
-      <SwitchRow
-        label={t('cameras.retire')}
-        note={retired ? t('cameras.retireOn') : t('cameras.retireOff')}
-        on={retired}
-        disabled={saving}
-        words={[t('cameras.h.retired'), t('cameras.inUse')]}
-        onChange={(next) => void change(next)}
-      />
-      {error && <p className="cam-health-note cam-health-note--warn" role="alert">{error}</p>}
-    </div>
+    </form>
   )
 }
 
@@ -410,19 +407,21 @@ function toPhoto(cam: string, im: Img): LightboxPhoto {
   }
 }
 
-/** The one line that matters under the name: what the camera last saw, and when. */
+/** The one line that matters over the photos: what the camera last saw, and when. */
 function lastSeenLine(c: Camera, imgs: Img[]): string {
   // A frame the AI hasn't checked (or couldn't) is often grass: not "seen" until checked.
   const latest = imgs.find((im) => im.is_empty_frame !== true && !im.checking)
   if (latest) {
     const what = classLabel(latest) || unnamed(latest)
-    return t('cameras.lastSeen', { what, ago: timeAgo(latest.captured_at) })
+    return t('cameras.lastSeen', { what, ago: seenAgo(latest.captured_at) })
   }
-  if (c.last_capture) return t('cameras.lastPhoto', { ago: timeAgo(c.last_capture) })
+  if (c.last_capture) return t('cameras.lastPhoto', { ago: seenAgo(c.last_capture) })
   return t('cameras.h.noPhotosYet')
 }
 
 const STRIP = 80
+/** Photos a strip puts on the page at first, and adds each time it nears its end. */
+const STRIP_FIRST = 16
 // The most one reload asks for (the server's cap): a strip paged further back than
 // this starts over at this many.
 const STRIP_MAX = 300
@@ -439,7 +438,7 @@ export default function Cameras() {
   const [showHidden, setShowHidden] = useState<Record<string, boolean>>({})
   const [syncing, setSyncing] = useState(false)
   // What the last check came to, so the line under the button reads as a
-  // result and not a running commentary: green when photos came in, amber when
+  // result and not a running commentary: a tick when photos came in, amber when
   // some did and a login needs a look, red when nothing could be fetched, quiet
   // otherwise. Good news clears itself after a moment; a problem stays.
   const [sync, setSync] = useState<SyncLine>({ state: 'idle', msg: '' })
@@ -471,9 +470,14 @@ export default function Cameras() {
   // Only an admin can retire a camera.
   const [admin, setAdmin] = useState(() => peekMe()?.role === 'admin')
   useEffect(() => { whoAmI().then((me) => setAdmin(me.role === 'admin')).catch(() => {}) }, [])
-  // Remove asks first; a removed camera is a retired one, so it can come back.
-  const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+  // Retiring asks first; a retired camera keeps its photos and can come back.
+  const [confirmRetire, setConfirmRetire] = useState<string | null>(null)
   const [retiring, setRetiring] = useState<string | null>(null)
+  // The card whose name is being changed, and what a rename came to, for a screen reader.
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [said, setSaid] = useState('')
+  /** Back to the card's "…", which opened the form or the question that just closed. */
+  const backToMenu = (camId: string) => requestAnimationFrame(() => document.getElementById(`cam-more-${camId}`)?.focus())
 
   async function setRetired(c: Camera, next: boolean) {
     if (retiring) return
@@ -484,7 +488,7 @@ export default function Cameras() {
         method: 'PATCH', body: JSON.stringify({ retired: next }),
       })
       setCameras((cs) => cs.map((x) => (x.id === c.id ? { ...x, retired_at: r.retired_at } : x)))
-      setConfirmRemove(null)
+      setConfirmRetire(null)
       void loadCameras()
     } catch (e) {
       setActionErr(t('cameras.couldntSave', { why: (e as Error).message }))
@@ -515,6 +519,17 @@ export default function Cameras() {
   const [olderErr, setOlderErr] = useState<Record<string, string>>({})
   const imagesRef = useRef(images)
   imagesRef.current = images
+  // How many of each strip's photos are on the page. Four cameras of eighty photos
+  // each were 320 thumbnails built on every visit, a quarter-second stall on a phone
+  // and every one of them fetched; a strip shows a screenful and a bit, and more as
+  // it is swiped towards its end (the photos themselves are all loaded: the viewer
+  // pages through all of them).
+  const [stripShown, setStripShown] = useState<Record<string, number>>({})
+  const stripScrolled = (camId: string, el: HTMLElement, total: number) => {
+    const shown = stripShown[camId] ?? STRIP_FIRST
+    if (shown >= total || el.scrollLeft + el.clientWidth < el.scrollWidth - 600) return
+    setStripShown((prev) => ({ ...prev, [camId]: shown + STRIP_FIRST }))
+  }
 
   /** A camera's strip, again. As far back as it had been paged (a hide, a fix or a
    *  return to the app used to drop the older photos shown), or the first page. */
@@ -545,6 +560,8 @@ export default function Cameras() {
         return { ...prev, [camId]: [...(prev[camId] ?? []), ...more.filter((im) => !have.has(im.id))] }
       })
       setOlder((prev) => ({ ...prev, [camId]: more.length >= STRIP }))
+      // The page asked for comes on screen at once, where the strip was swiped to.
+      setStripShown((prev) => ({ ...prev, [camId]: shown.length + STRIP_FIRST }))
     } catch (e) {
       if ((e as Error).name !== 'AbortError' && stripRequest.current[camId] === id) {
         setOlderErr((prev) => ({ ...prev, [camId]: morePhotosFailed(e) }))
@@ -703,199 +720,292 @@ export default function Cameras() {
     setSyncing(false)
   }
 
+  // Problems first: what stopped, then what needs a visit, then the ones that work,
+  // each group in the order the server lists them. Retired cameras come last, one
+  // line each, and only for an admin, who can bring one back.
+  const live = cameras.filter((c) => !c.retired_at)
+    .map((c, i) => ({ c, i, health: healthWords(c) }))
+    .sort((a, b) => RANK[a.health.tone] - RANK[b.health.tone] || a.i - b.i)
+  const retired = admin ? cameras.filter((c) => c.retired_at) : []
+  const attention = live.filter((x) => x.health.tone !== 'ok').length
+  const problem = sync.state === 'warn' || sync.state === 'error'
+
   return (
-    <div>
-      {/* Title and one quiet button on a row of their own; the result of the
-          check gets its own line underneath, where it can be read and coloured. */}
-      <div className="cam-head">
-        <h1 className="page-title cam-head-title">{t('nav.cameras')}</h1>
-        {/* Members and admins can ask; a viewer is told it happens by itself (E-09). */}
-        {writer ? (
-          <button type="button" className="cam-sync-btn" onClick={syncNow} disabled={syncing} aria-busy={syncing}>
+    <div className="cam-page">
+      <header className="page-head">
+        <div className="page-head-text">
+          <h1 className="page-title">{t('nav.cameras')}</h1>
+          {live.length > 0 && (
+            <p className="page-sub">
+              {t('animals.cameras', { count: live.length })} · {attention > 0 ? t('cameras.needLook', { count: attention }) : t('cameras.allSending', { count: live.length })}
+            </p>
+          )}
+        </div>
+      </header>
+
+      {/* The page's one action, and under it one line: what a check is doing or came
+          to. Members and admins can ask; a viewer is told it happens by itself (E-09),
+          and so is everyone while nothing is being checked, so the line never jumps. */}
+      <div className="cam-sync">
+        {writer && (
+          <button type="button" className="btn btn--secondary cam-sync-btn" onClick={syncNow} disabled={syncing} aria-busy={syncing}>
+            <ArrowsClockwiseIcon size={20} aria-hidden="true" />
             {syncing ? t('common.checking') : t('cameras.check')}
           </button>
-        ) : (
-          <span className="cam-sync-note" data-viewer-sync>{t('cameras.every15')}</span>
         )}
+        {sync.state === 'idle' && <p className="cam-sync-note" data-viewer-sync={writer ? undefined : true}>{t('cameras.every15')}</p>}
+        <div className={`cam-sync-status cam-sync-status--${sync.state}${problem ? ` notice notice--${sync.state === 'error' ? 'danger' : 'warn'}` : ''}`} role="status" aria-live="polite">
+          {sync.state === 'running' && <span className="spinner cam-sync-spinner" aria-hidden="true" />}
+          {sync.state === 'ok' && <CheckCircleIcon size={20} aria-hidden="true" />}
+          {sync.state === 'warn' && <WarningIcon size={20} aria-hidden="true" />}
+          {sync.state === 'error' && <WarningCircleIcon size={20} aria-hidden="true" />}
+          {sync.msg && (
+            <div className="cam-sync-body">
+              <span>{sync.msg}</span>
+              {sync.logins && sync.state !== 'running' && (
+                <div className="notice-actions">
+                  <Link className="btn btn--small btn--inline btn--secondary cam-sync-link" to="/settings#accounts">{t('fresh.cameraLogins')}</Link>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-      <div className={`cam-sync-status cam-sync-status--${sync.state}`} role="status" aria-live="polite">
-        {sync.state === 'running' && <span className="cam-sync-spinner" aria-hidden="true" />}
-        {sync.state === 'ok' && <span className="cam-sync-glyph" aria-hidden="true">✓</span>}
-        {(sync.state === 'error' || sync.state === 'warn') && <span className="cam-sync-glyph" aria-hidden="true">!</span>}
-        <span>
-          {sync.msg}
-          {sync.logins && sync.state !== 'running' && <>{' '}<Link className="cam-sync-link" to="/settings#accounts">{t('fresh.cameraLogins')}</Link></>}
-        </span>
-      </div>
+
       {err && (
-        <div className="card cam-error">
-          {t('cameras.didntLoad', { why: err })}
-          <button className="text-action" onClick={loadCameras}>{t('common.tryAgain')}</button>
+        <div className="notice notice--danger cam-msg cam-error" role="alert">
+          <WarningCircleIcon size={20} aria-hidden="true" />
+          <div className="notice-body">
+            {t('cameras.didntLoad', { why: err })}
+            <div className="notice-actions">
+              <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={loadCameras}>{t('common.tryAgain')}</button>
+            </div>
+          </div>
         </div>
       )}
       {savedCopy && !err && (
-        <div className="status-panel" role="status">
-          {noAnswerWords(savedCopy.why)} {t('photos.savedCopy', { ago: ageLabel(savedCopy.at) })}
-          <button className="text-action" onClick={loadCameras}>{t('common.tryAgain')}</button>
+        <div className="notice cam-msg" role="status">
+          <CloudSlashIcon size={20} aria-hidden="true" />
+          <div className="notice-body">
+            {noAnswerWords(savedCopy.why)} {t('photos.savedCopy', { ago: ageLabel(savedCopy.at) })}
+            <div className="notice-actions">
+              <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={loadCameras}>{t('common.tryAgain')}</button>
+            </div>
+          </div>
         </div>
       )}
-      {actionErr && <div className="status-panel" role="alert">{actionErr}<button className="text-action" onClick={() => { setActionErr(''); loadCameras() }}>{t('common.reload')}</button></div>}
-      {loading && cameras.length === 0 && <div className="status-panel" role="status">{t('cameras.loading')}</div>}
-      {!loading && !err && cameras.length === 0 && <div className="status-panel"><strong>{t('cameras.noneYet')}</strong><p>{writer ? t('cameras.noneWriter') : t('cameras.noneViewer')}</p><a href="/settings">{t('cameras.openSettings')}</a></div>}
+      {actionErr && (
+        <div className="notice notice--danger cam-msg" role="alert">
+          <WarningCircleIcon size={20} aria-hidden="true" />
+          <div className="notice-body">
+            {actionErr}
+            <div className="notice-actions">
+              <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={() => { setActionErr(''); loadCameras() }}>{t('common.reload')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* The shape of the cards that are coming, so nothing moves when they arrive. */}
+      {loading && cameras.length === 0 && (
+        <div className="cam-list" role="status" aria-label={t('cameras.loading')}>
+          <div className="skeleton skeleton--block cam-skeleton" />
+          <div className="skeleton skeleton--block cam-skeleton" />
+          <div className="skeleton skeleton--block cam-skeleton" />
+        </div>
+      )}
+      {!loading && !err && cameras.length === 0 && (
+        <div className="empty">
+          <CameraIcon size={40} aria-hidden="true" />
+          <h2 className="empty-title">{t('cameras.noneYet')}</h2>
+          <p className="empty-text">{writer ? t('cameras.noneWriter') : t('cameras.noneViewer')}</p>
+          {writer && <Link className="btn btn--inline" to="/settings#accounts">{t('cameras.openSettings')}</Link>}
+        </div>
+      )}
 
       <div className="cam-list">
-        {/* Removed cameras last, one line each, and only for an admin, who can bring
-            one back; everyone else no longer sees them. */}
-        {[...cameras].sort((a, b) => Number(!!a.retired_at) - Number(!!b.retired_at)).map((c) => {
-          if (c.retired_at) {
-            if (!admin) return null
-            return (
-              <div key={c.id} className="card cam-card">
-                <div className="cam-card-head">
-                  <span className="camera-name-title">{c.name}</span>
-                  <button className="camera-name-action" type="button" onClick={() => void setRetired(c, false)} disabled={retiring === c.id}>
-                    {t('cameras.bringBack')}
-                  </button>
-                  <span className="cam-health cam-health--warn" style={{ color: 'var(--text-dim)' }}>
-                    <span className="cam-health-dot" style={{ background: 'var(--text-dim)' }} aria-hidden="true" />
-                    {t('cameras.h.retired')}
-                  </span>
-                </div>
-              </div>
-            )
-          }
+        {live.map(({ c, health }) => {
           const hidden = !!showHidden[c.id]
           const imgs = (images[c.id] || []).filter((im) => im.file_url)
-          const health = healthWords(c)
           const animalPhotos = c.animal_count ?? Math.max(0, c.image_count - c.empty_count)
           const unchecked = c.unchecked_count ?? 0
+          const sdFull = c.sd_total_mb ? Math.round(((c.sd_used_mb ?? 0) / c.sd_total_mb) * 100) : null
+          const planFull = c.photo_limit && c.photo_count != null ? (c.photo_count / c.photo_limit) * 100 : null
+          const meters = c.battery_pct != null || c.signal_pct != null || sdFull != null || c.photo_limit != null
+          const menu = c.can_rename || (c.empty_count > 0 && !hidden) || admin
           return (
-            <div key={c.id} className="card cam-card">
+            <article key={c.id} className="card cam-card" aria-labelledby={`cam-name-${c.id}`}>
               <div className="cam-card-head">
-                <CameraNameEditor
-                  camera={c}
-                  onSaved={(updated) => setCameras((current) => current.map((item) => item.id === updated.id ? { ...item, ...updated } : item))}
-                  onRemove={admin ? () => setConfirmRemove(c.id) : undefined}
-                />
-                <span className={`cam-health${health.ok ? '' : ' cam-health--warn'}`} style={{ color: health.color }}>
-                  <span className="cam-health-dot" style={{ background: health.color }} aria-hidden="true" />
-                  {health.label}
-                </span>
+                <div className="cam-card-title">
+                  <h2 className="camera-name-title" id={`cam-name-${c.id}`}>{c.name}</h2>
+                  <span className={`badge${health.tone === 'plain' ? '' : ` badge--${health.tone}`} cam-health`}>{health.label}</span>
+                </div>
+                {menu && (
+                  <CardMenu id={`cam-more-${c.id}`} label={t('cameras.more', { name: c.name })}>{(close) => (
+                    <>
+                      {c.can_rename && (
+                        <button type="button" onClick={() => { close(); setSaid(''); setConfirmRetire(null); setRenaming(c.id) }}>
+                          <PencilSimpleIcon size={20} aria-hidden="true" />{t('cameras.rename')}
+                        </button>
+                      )}
+                      {c.empty_count > 0 && !hidden && (
+                        <button type="button" onClick={() => { close(); toggleHidden(c.id) }}>
+                          <EyeIcon size={20} aria-hidden="true" />{t('cameras.showEmpty', { count: c.empty_count })}
+                        </button>
+                      )}
+                      {admin && (
+                        <button type="button" className="menu-danger" onClick={() => { close(); setRenaming(null); setConfirmRetire(c.id) }}>
+                          <ArchiveIcon size={20} aria-hidden="true" />{t('cameras.retire')}
+                        </button>
+                      )}
+                    </>
+                  )}</CardMenu>
+                )}
               </div>
-              {confirmRemove === c.id && (
-                <div className="cam-remove-ask" role="alertdialog" aria-label={t('cameras.removeNamed', { name: c.name })}>
-                  <span>{t('cameras.removeAsk', { name: c.name })}</span>
-                  <button className="btn" type="button" onClick={() => void setRetired(c, true)} disabled={retiring === c.id}>
-                    {retiring === c.id ? t('common.saving') : t('common.remove')}
-                  </button>
-                  <button className="camera-name-action" type="button" onClick={() => setConfirmRemove(null)} disabled={retiring === c.id}>{t('common.cancel')}</button>
+
+              {renaming === c.id && (
+                <RenameForm
+                  camera={c}
+                  onSaved={(updated, words) => { setCameras((current) => current.map((item) => item.id === updated.id ? { ...item, ...updated } : item)); setSaid(words) }}
+                  onClose={() => { setRenaming(null); backToMenu(c.id) }}
+                />
+              )}
+              {confirmRetire === c.id && (
+                <div className="notice notice--danger cam-note" role="alertdialog" aria-labelledby={`cam-retire-${c.id}`} aria-describedby={`cam-retire-text-${c.id}`}>
+                  <ArchiveIcon size={20} aria-hidden="true" />
+                  <div className="notice-body">
+                    <strong className="notice-title" id={`cam-retire-${c.id}`}>{t('cameras.retireAsk', { name: c.name })}</strong>
+                    <span className="notice-text" id={`cam-retire-text-${c.id}`}>{t('cameras.retireAskText')}</span>
+                    <div className="notice-actions">
+                      <button className="btn btn--small btn--inline btn--danger-solid" type="button" onClick={() => void setRetired(c, true)} disabled={retiring === c.id}>
+                        {retiring === c.id ? t('common.saving') : t('cameras.retire')}
+                      </button>
+                      <button className="btn btn--small btn--inline btn--secondary" type="button" autoFocus onClick={() => { setConfirmRetire(null); backToMenu(c.id) }} disabled={retiring === c.id}>{t('common.cancel')}</button>
+                    </div>
+                  </div>
                 </div>
               )}
-              <div className="cam-last-seen">{lastSeenLine(c, imgs)}</div>
               <HealthNote c={c} />
               <ClockNote c={c} />
+              {/* What the camera reports about itself: a bar each, amber when it is why to go. */}
+              {meters && (
+                <dl className="cam-meters">
+                  {c.battery_pct != null && <Meter label={t('cameras.battery')} value={pct(c.battery_pct)} fill={c.battery_pct} warn={c.battery_pct < 20} />}
+                  {c.signal_pct != null && <Meter label={t('cameras.signal')} value={pct(c.signal_pct)} fill={c.signal_pct} />}
+                  {sdFull != null && <Meter label={t('cameras.sd')} value={t('cameras.sdFull', { pct: sdFull })} fill={sdFull} />}
+                  {c.photo_limit != null && (
+                    <Meter
+                      label={t('cameras.plan')}
+                      value={c.photo_count != null ? t('cameras.planUsed', { n: fmtNumber(c.photo_count), of: fmtNumber(c.photo_limit) }) : t('cameras.planLimit', { of: fmtNumber(c.photo_limit) })}
+                      fill={planFull ?? undefined}
+                      warn={planFull != null && planFull >= 80}
+                    />
+                  )}
+                </dl>
+              )}
 
-              <div
-                className="cam-strip"
-                style={{
-                  overflowX: hidden ? 'visible' : 'auto',
-                  flexWrap: hidden ? 'wrap' : 'nowrap',
-                  opacity: swapping === c.id ? 0 : 1,
-                }}
-              >
-                {imgs.map((im) => {
+
+              <p className="cam-last-seen">{lastSeenLine(c, imgs)}</p>
+              {/* Empty photos on show: the strip is a grid to go through, with the way back on top. */}
+              {hidden && (
+                <div className="cam-review">
+                  <p>{writer ? t('cameras.reviewHintWriter') : t('cameras.reviewHint')}</p>
+                  <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={() => toggleHidden(c.id)} aria-pressed="true">{t('cameras.hideEmpty')}</button>
+                </div>
+              )}
+              <div className={`cam-strip${hidden ? ' cam-strip--all' : ''}`} data-swapping={swapping === c.id || undefined}
+                onScroll={hidden ? undefined : (e) => stripScrolled(c.id, e.currentTarget, imgs.length)}>
+                {(hidden ? imgs : imgs.slice(0, stripShown[c.id] ?? STRIP_FIRST)).map((im) => {
                   const isEmpty = im.is_empty_frame === true
                   const leaving = flagging.has(im.id)
                   return (
-                    <div
-                      key={im.id}
-                      className="cam-thumb-wrap"
-                      style={{
-                        opacity: leaving ? 0 : 1,
-                        transform: leaving ? 'scale(0.92)' : 'scale(1)',
-                      }}
-                    >
-                      <img
-                        className="pressable cam-thumb"
-                        role="button"
-                        tabIndex={0}
+                    <div key={im.id} className="cam-tile" data-leaving={leaving || undefined}>
+                      <button
+                        type="button"
+                        className="cam-thumb"
+                        data-empty={isEmpty || undefined}
                         aria-label={t('cameras.openPhoto', { name: c.name, what: isEmpty ? t('cameras.noAnimal').toLocaleLowerCase() : (classLabel(im) || unnamed(im)).toLocaleLowerCase() })}
-                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
-                        src={thumbUrl(im.id)}
-                        alt={im.label || t('cameras.trailPhoto')}
-                        loading="lazy"
                         onClick={() => setZoom({ camId: c.id, start: imgs.indexOf(im) })}
-                        style={{
-                          opacity: isEmpty ? 0.4 : 1,
-                          border: im.reviewed ? '2px solid var(--teal)' : 'none',
-                        }}
-                      />
-                      <NoteMark count={im.notes_count} />
+                      >
+                        <img src={thumbUrl(im.id)} alt="" loading="lazy" decoding="async" draggable={false} />
+                        <NoteMark count={im.notes_count} />
+                        {/* A person kept, hid or renamed it: their word, not the detector's. */}
+                        {im.reviewed && <span className="cam-reviewed" title={t('cameras.reviewed')}><UserCheckIcon size={14} weight="bold" aria-hidden="true" /></span>}
+                        {hidden && isEmpty && im.animal_conf != null && im.animal_conf >= 0.05 && (
+                          <span className="cam-tag">{t('cameras.maybe')}</span>
+                        )}
+                        {!isEmpty && im.label && <span className="cam-tag">{classLabel(im)}</span>}
+                        {!isEmpty && !im.label && im.checking && (
+                          <span className="cam-tag" data-checking={im.checking}>{unnamed(im)}</span>
+                        )}
+                      </button>
                       {hidden && writer && (
                         <button
-                          className="cam-flag"
+                          type="button"
+                          className="btn btn--small btn--secondary cam-flag"
                           onClick={() => flag(c.id, im, !isEmpty)}
                           disabled={leaving}
                           aria-label={isEmpty ? t('cameras.keepLabel') : t('cameras.hideLabel')}
-                          title={isEmpty ? t('cameras.keepTitle') : t('cameras.hideTitle')}
-                          style={{
-                            background: isEmpty ? 'var(--go)' : 'rgba(0,0,0,0.6)',
-                            color: isEmpty ? '#06210C' : '#fff',
-                          }}
                         >
-                          {isEmpty ? '+' : '×'}
+                          {isEmpty ? t('cameras.keep') : t('cameras.hide')}
                         </button>
-                      )}
-                      {hidden && isEmpty && im.animal_conf != null && im.animal_conf >= 0.05 && (
-                        <div className="cam-thumb-tag">{t('cameras.maybe')}</div>
-                      )}
-                      {!isEmpty && im.label && (
-                        <div className="cam-thumb-tag cam-thumb-tag--label">{classLabel(im)}</div>
-                      )}
-                      {!isEmpty && !im.label && im.checking && (
-                        <div className="cam-thumb-tag" data-checking={im.checking}>{unnamed(im)}</div>
                       )}
                     </div>
                   )
                 })}
-                {imgs.length === 0 && <div className="cam-strip-empty">{images[c.id] == null ? t('photos.loading') : hidden ? t('cameras.noPhotos') : t('photos.none') + (writer ? ` ${t('cameras.tapCheck')}` : '')}</div>}
+                {/* More of the strip, where the strip ends. */}
+                {older[c.id] && imgs.length > 0 && !hidden && (stripShown[c.id] ?? STRIP_FIRST) >= imgs.length && (
+                  <button type="button" className="cam-older" onClick={() => loadOlder(c.id)} disabled={olderBusy === c.id}>
+                    {olderBusy === c.id ? t('common.loading') : t('photos.older')}
+                  </button>
+                )}
+                {imgs.length === 0 && (images[c.id] == null
+                  ? <><span className="skeleton cam-thumb-skeleton" /><span className="skeleton cam-thumb-skeleton" /><span className="skeleton cam-thumb-skeleton" /></>
+                  : <p className="cam-strip-empty">{hidden ? t('cameras.noPhotos') : t('photos.none') + (writer ? ` ${t('cameras.tapCheck')}` : '')}</p>)}
               </div>
-              {olderErr[c.id] && older[c.id] && olderBusy !== c.id && <p className="cam-health-note cam-health-note--warn" role="alert">{olderErr[c.id]}</p>}
-              {/* One row for what used to be three stacked 44 px controls. */}
-              <div className="cam-foot">
-              {older[c.id] && imgs.length > 0 && (
-                <button className="cam-empties-toggle" onClick={() => loadOlder(c.id)} disabled={olderBusy === c.id}>
+              {olderErr[c.id] && older[c.id] && olderBusy !== c.id && <p className="field-error cam-older-err" role="alert">{olderErr[c.id]}</p>}
+              {older[c.id] && imgs.length > 0 && hidden && (
+                <button type="button" className="btn btn--secondary cam-older-all" onClick={() => loadOlder(c.id)} disabled={olderBusy === c.id}>
                   {olderBusy === c.id ? t('common.loading') : t('photos.older')}
                 </button>
               )}
 
-              {c.empty_count > 0 && (
-                <button className="cam-empties-toggle" onClick={() => toggleHidden(c.id)} aria-pressed={hidden}>
-                  {hidden ? t('cameras.hideEmpty') : t('cameras.showEmpty', { count: c.empty_count })}
-                </button>
-              )}
-
-              <details className="cam-details">
+              <details className="fold fold--quiet cam-details">
                 <summary>{t('problems.details')}</summary>
-                <dl className="cam-details-list">
-                  <div><dt>{t('cameras.battery')}</dt><dd style={{ color: batteryColor(c.battery_pct) }}>{c.battery_pct == null ? t('cameras.unknown') : `${c.battery_pct}%`}</dd></div>
-                  <div><dt>{t('cameras.signal')}</dt><dd>{c.signal_pct == null ? t('cameras.unknown') : `${c.signal_pct}%`}</dd></div>
-                  <div><dt>{t('cameras.lastCheckIn')}</dt><dd>{timeAgo(c.last_report_at)}</dd></div>
-                  {c.photo_limit != null && (
-                    <div><dt>{t('cameras.plan')}</dt><dd style={{ color: creditColor(c.photo_count, c.photo_limit) }}>{c.plan_name ? t('cameras.usedPlan', { n: c.photo_count ?? '?', of: c.photo_limit, plan: c.plan_name }) : t('cameras.used', { n: c.photo_count ?? '?', of: c.photo_limit })}</dd></div>
-                  )}
-                  {c.sd_total_mb ? <div><dt>{t('cameras.sd')}</dt><dd>{t('cameras.sdFull', { pct: Math.round(((c.sd_used_mb ?? 0) / c.sd_total_mb) * 100) })}</dd></div> : null}
-                  <div><dt>{t('nav.photos')}</dt><dd>{[t('cameras.withAnimals', { n: animalPhotos }), unchecked > 0 ? t('cameras.uncheckedN', { n: unchecked }) : '', c.empty_count > 0 ? t('cameras.emptyN', { n: c.empty_count }) : ''].filter(Boolean).join(', ')}</dd></div>
+                <dl className="facts">
+                  <div><dt>{t('cameras.lastCheckIn')}</dt><dd>{cap(c.last_report_at ? seenAgo(c.last_report_at) : t('cameras.never'))}</dd></div>
+                  <div><dt>{t('nav.photos')}</dt><dd>{[t('cameras.withAnimals', { n: fmtNumber(animalPhotos) }), unchecked > 0 ? t('cameras.uncheckedN', { n: fmtNumber(unchecked) }) : '', c.empty_count > 0 ? t('cameras.emptyN', { n: fmtNumber(c.empty_count) }) : ''].filter(Boolean).join(', ')}</dd></div>
                   {c.upload_delay_min != null && <div><dt>{t('cameras.arrive')}</dt><dd>{delayWords(c.upload_delay_min)}</dd></div>}
+                  {c.plan_name ? <div><dt>{t('cameras.planName')}</dt><dd>{c.plan_name}</dd></div> : null}
+                  {c.photo_limit != null && c.cycle_end ? <div><dt>{t('cameras.planRenews')}</dt><dd>{fmtDate(c.cycle_end, { day: 'numeric', month: 'short' })}</dd></div> : null}
                   {c.model ? <div><dt>{t('cameras.model')}</dt><dd>{c.model}</dd></div> : null}
                 </dl>
-                {admin && <RetireCamera camera={c} onSaved={(retiredAt) => { setCameras((cs) => cs.map((x) => (x.id === c.id ? { ...x, retired_at: retiredAt } : x))); void loadCameras() }} />}
               </details>
-              </div>
-            </div>
+            </article>
           )
         })}
       </div>
+
+      {retired.length > 0 && (
+        <section className="cam-retired" aria-labelledby="cam-retired-title">
+          <h2 className="group-title" id="cam-retired-title">{t('cameras.retiredTitle')}</h2>
+          <div className="group">
+            {retired.map((c) => (
+              <div key={c.id} className="row">
+                <div className="row-main">
+                  <span className="row-label camera-name-title">{c.name}</span>
+                  <span className="row-sub cam-health">{c.retired_at ? t('cameras.retiredOn', { date: fmtDate(c.retired_at, { day: 'numeric', month: 'short' }) }) : t('cameras.h.retired')}</span>
+                </div>
+                <button className="btn btn--small btn--inline btn--secondary" type="button" onClick={() => void setRetired(c, false)} disabled={retiring === c.id}>
+                  {t('cameras.bringBack')}
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="group-note">{t('cameras.retiredNote')}</p>
+        </section>
+      )}
+      <span className="sr-only" role="status">{said}</span>
 
       {zoom && <PhotoLightbox photos={(images[zoom.camId] || []).filter((im) => im.file_url)
         .map((im) => toPhoto(cameras.find((c) => c.id === zoom.camId)?.name ?? '', im))}

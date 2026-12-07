@@ -1520,7 +1520,8 @@ def test_a_refused_write_is_named_by_the_rule_it_broke(db_session, spypoint, mon
     [(event, fields)] = said.errors()
     assert (event, fields["provider"], fields["reason"]) == (
         "fetch.provider_failed", "spypoint", reason)
-    assert "pk_app_settings" in fields["error"] and fields["exc_info"] is True
+    # A fault, not an outage: logged with the exception, so its traceback is kept.
+    assert "pk_app_settings" in fields["error"] and isinstance(fields["exc_info"], Exception)
     for lang in i18n.LANGUAGES:
         assert f"({reason})" in i18n.localize(results["spypoint"]["reason"], lang)
 

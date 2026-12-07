@@ -1,0 +1,206 @@
+/* Settings (pages/Admin.tsx): a short page of titled groups, each one surface of
+   rows. A row is an icon, a name, its state on the right and a chevron; the ones
+   that hold more open in place (components/SettingsSection). What is inside an open
+   row is built from the same few pieces: a hint, a list of rows, a form, a note.
+   The parts themselves (group, row, switch, badge, notice, field) are in ui.css. */
+
+.settings { max-width: 560px; margin: 0 auto; }
+
+/* ── a group ── clip, not hidden: an open row's heading sticks to the top of the
+   screen, which a scroll container around it would stop. The hairline between rows
+   starts where their names do, past the icon. */
+.settings .group.set-group { overflow: clip; }
+.set-group > * { position: relative; }
+.settings .group.set-group > * + *::before {
+  content: ''; position: absolute; z-index: 6; top: 0; right: 0; left: calc(var(--s-4) + 20px + var(--s-3));
+  border-top: 1px solid var(--border);
+}
+/* A switch that is a row of the group itself (the evening plan). */
+.set-group > .switch-row { padding: 10px var(--s-4); border-top: 0; }
+.set-group > .switch-row > .row-icon { align-self: flex-start; margin-top: 2px; }
+
+/* Who is signed in: the first row of the page. */
+.set-id { min-height: 64px; }
+.set-id .row-label { font-weight: 600; }
+
+/* ── a row that opens (SettingsSection) ── */
+/* Brought to the top (a /settings#<id> link, or opened by a tap) with its group's
+   title still showing above it, clear of the notch. */
+.settings-section { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--s-8)); }
+.settings-section-title { margin: 0; font: inherit; letter-spacing: 0; }
+.settings-section-head {
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: 10px var(--s-4);
+  background: transparent; border: 0; color: var(--text); font: inherit; font-size: var(--fs-body); font-weight: 400; text-align: left; cursor: pointer;
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+.settings-section-head:not(:disabled):active { transform: none; background: var(--surface-2); }
+@media (hover: hover) { .settings-section-head:hover { background: var(--surface-2); } }
+.settings-section-head:focus-visible { outline-offset: -2px; }
+/* The name and the value share a line while the name's longest word and the whole
+   value fit; the name then takes the rest and wraps between words, never inside one.
+   Where they don't fit (a one-word Finnish or Swedish name beside "Inga väntar"), the
+   value moves under the name, right-aligned, rather than either breaking mid-word.
+   The name keeps at least 6em, so it is never a column of single words. */
+.settings-section-text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-3); row-gap: 2px; }
+.settings-section-name { flex: 1 1 min-content; min-width: min(100%, 6em); line-height: 1.35; overflow-wrap: break-word; hyphens: manual; }
+.settings-section-head[aria-expanded='true'] .settings-section-name { font-weight: 600; }
+/* Plain text wraps to two lines at most, then ends in an ellipsis; a badge keeps its
+   size and never truncates. */
+.settings-section-value { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: var(--fs-sub); line-height: 1.35; color: var(--text-dim); text-align: right; overflow-wrap: break-word; }
+.settings-section-value:not(:has(.badge)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.settings-section-value:has(.badge) { flex-shrink: 0; }
+.settings-section-value .badge { text-align: left; }
+.settings-section-caret { flex-shrink: 0; color: var(--text-faint); transition: transform var(--d-base) var(--ease-out); }
+.settings-section-head[aria-expanded='true'] .settings-section-caret { transform: rotate(180deg); }
+/* Open, on a phone: the heading stays at the top of the screen while its contents
+   scroll under it, so a long list always has its name over it and a way to shut it. */
+@media (max-width: 640px) {
+  .settings-section[data-open] > .settings-section-title { position: sticky; z-index: 5; top: env(safe-area-inset-top, 0px); background: var(--surface); }
+}
+.settings-section[data-open] > .settings-section-title { box-shadow: 0 1px 0 var(--border); }
+/* The body opens by growing, not by appearing: the rows under it slide down. */
+.settings-section-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--d-base) var(--ease-out); }
+.settings-section-fold[data-open='true'] { grid-template-rows: 1fr; }
+.settings-section-fold > div { overflow: hidden; min-height: 0; }
+.settings-section-body { padding: var(--s-4) var(--s-4) var(--s-5); }
+@media (prefers-reduced-motion: reduce) { .settings-section-fold, .settings-section-caret { transition: none; } }
+
+/* ── inside an open row ── */
+/* The one plain line a section is allowed before its rows. */
+.set-hint { margin: 0 0 var(--s-3); font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+/* A quiet line after them. */
+.set-note { margin: var(--s-3) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+/* A quiet heading that parts a long section. */
+.set-sub { margin: var(--s-6) 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.4; font-weight: 600; letter-spacing: 0; color: var(--text-dim); }
+.set-sub:first-child { margin-top: 0; }
+/* Rows inside a section: a hairline between them, no gutter of their own. */
+.set-list { margin: 0; padding: 0; list-style: none; }
+.set-list > * { border-top: 1px solid var(--border); }
+.set-list > :first-child { border-top: 0; }
+.set-list > :first-child > .set-item:first-child, .set-list > .set-item:first-child, .set-list > .switch-row:first-child { margin-top: calc(-1 * var(--s-2)); }
+.set-item { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; padding: var(--s-2) 0; }
+.set-item > .badge, .set-item > .icon-btn { flex-shrink: 0; }
+.set-item > .row-value { flex-shrink: 0; max-width: 50%; }
+/* A row of the list that is itself the button (a line of the harvest book). */
+button.set-item { width: 100%; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button.set-item:not(:disabled):active { transform: none; opacity: 0.7; }
+button.set-item:disabled { cursor: default; }
+button.set-item:focus-visible { outline-offset: -2px; }
+/* What can be done with the thing above: a few buttons, the destructive one last. */
+.set-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+/* A form: labelled fields, one button, and what it answered right under it. */
+.set-form { margin-top: var(--s-4); }
+.set-form:first-child { margin-top: 0; }
+.set-form fieldset { margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
+.set-form legend { padding: 0; margin: 0 0 var(--s-2); font-size: var(--fs-sub); font-weight: 600; }
+.set-form fieldset > .field-hint { margin: calc(-1 * var(--s-2)) 0 0; }
+.set-pair { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); }
+.set-pair > .field { flex: 1 1 150px; }
+.set-msg { margin-top: var(--s-3); }
+.settings-section-body > .notice + *, .settings-section-body > * + .notice { margin-top: var(--s-3); }
+.settings .field > .field-hint, .settings .field > .field-error { margin: 0; }
+/* The shape of rows on their way. */
+.set-wait { display: grid; gap: var(--s-3); }
+.set-wait > .skeleton { height: 40px; }
+
+/* ── Language ── each language named in itself, so whoever can't read the one on
+   screen still finds their own. One glove-sized row each; the chosen one ticked. */
+.lang-rows { display: flex; flex-direction: column; margin-top: calc(-1 * var(--s-2)); }
+.lang-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  min-height: 52px; padding: var(--s-2) 0; width: 100%;
+  background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0;
+  color: var(--text); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer;
+}
+.lang-row:first-child { border-top: 0; }
+.lang-row:not(:disabled):active { transform: none; opacity: 0.7; }
+.lang-row:focus-visible { outline-offset: -2px; }
+.lang-row--on { font-weight: 600; }
+.lang-row--on svg { color: var(--accent); }
+
+/* ── Animals in the advice ── a name that opens to rename or hide it (admins), and
+   the switch beside it. */
+.species-name {
+  flex: 1; min-width: 0; min-height: var(--tap); display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.species-name:not(:disabled):active { transform: none; opacity: 0.7; }
+.species-name .row-label { display: inline-flex; align-items: center; gap: 6px; }
+.species-name .row-label svg { flex-shrink: 0; color: var(--text-faint); }
+.species-edit { padding: var(--s-1) 0 var(--s-4); }
+.species-edit .field { margin-bottom: var(--s-3); }
+.set-item[data-off] .row-label { color: var(--text-dim); }
+
+/* ── Alerts: quiet hours ── two clock pickers side by side, glove-sized. On a
+   narrow phone with a 12-hour clock two side by side cut off AM/PM: they stack. */
+.quiet-hours { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); margin-top: var(--s-3); }
+.quiet-hours > .field { flex: 1 1 150px; margin-bottom: var(--s-3); }
+.quiet-hours .input { color-scheme: dark; }
+/* ── Alerts: recent ── what was sent, when, and what became of it. */
+.alert-line { align-items: flex-start; padding: var(--s-3) 0; }
+/* An alert with a photo is a row that opens it: the whole row, ending in a chevron. */
+.alert-link { color: var(--text); text-decoration: none; }
+.alert-link:active { opacity: 0.7; }
+.alert-link .row-chevron { align-self: center; }
+.alert-line .row-label { display: block; line-height: 1.35; }
+.alert-when { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); white-space: nowrap; }
+
+/* ── Camera logins ── one block per login: its name and state, what it is, what
+   is wrong in words, and what can be done about it. */
+.login { padding: var(--s-4) 0; }
+.set-list > .login:first-child { padding-top: 0; }
+.login-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+.login-head .badge { flex-shrink: 0; }
+.login-name { min-width: 0; font-size: var(--fs-body); line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+.login-meta { margin-top: 2px; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); overflow-wrap: anywhere; }
+.login-status { margin-top: var(--s-2); font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); overflow-wrap: anywhere; }
+.login-status[role='alert'] { color: var(--text); }
+.login-fact { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+.login .notice { margin-top: var(--s-3); }
+
+/* ── Photo checking, server status ── a sentence that leads, then the detail. */
+.set-lead { margin: 0; font-size: var(--fs-body); line-height: 1.5; }
+.set-lead + .set-lead, .set-lead + .set-hint { margin-top: var(--s-2); }
+.set-detail { margin-top: var(--s-2); font-size: var(--fs-caption); line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+.set-version { margin: 0 0 var(--s-2); font-size: var(--fs-headline); font-weight: 600; letter-spacing: -0.01em; }
+.settings .facts dd { font-variant-numeric: tabular-nums; }
+
+/* What a change just did: the line over the tab bar is in ui.css (.said), shared
+   with the map's camera sheet. */
+
+
+/* A line under a switch that belongs to it (Alerts: get them here, send a test, and
+   what that did): part of the row above, so no hairline of its own. */
+.set-list > .set-inline { border-top: 0; }
+.set-inline .set-actions { margin: 0 0 var(--s-3); }
+.set-inline .set-actions:empty { display: none; }
+.set-inline .set-note { margin: 0 0 var(--s-3); }
+.set-note--err { color: var(--danger); }
+/* A block that leads with a sentence and has its button under it. */
+.set-block + *, * + .set-block { margin-top: var(--s-3); }
+.set-block .set-hint, .set-block .set-lead { margin: 0; }
+/* A path on the server, which can be long and has no spaces to wrap at. */
+.set-path { overflow-wrap: anywhere; }
+/* Who is signed in, before it is known: the shape of an email. */
+.set-name-wait { display: inline-block; width: 12em; max-width: 100%; }
+.settings-section-body > .notice.set-nudge { margin-bottom: var(--s-3); }
+.settings-section-body > .fold { margin-top: var(--s-2); }
+/* An access request: the email, then approve or decline under it. */
+.set-request { padding: var(--s-3) 0; }
+.set-request .set-actions { margin-top: var(--s-2); }
+/* A form under a login (re-enter its password, its photo limits). */
+.login-form { margin-top: var(--s-3); }
+.login-form .set-actions { margin-top: 0; }
+.login-meta > span { color: var(--text); }
+/* The add-a-login form starts its own part of the section. */
+.set-add { margin-top: var(--s-6); }
+.set-add > .set-sub { margin-top: 0; }
+/* Server: the figures, then the disk and the backups (components/ServerStatus). */
+.facts > div[data-tone='bad'] dd { color: var(--danger); }
+.set-server { margin-top: var(--s-2); border-top: 1px solid var(--border); padding-top: var(--s-2); }
+/* A line of the harvest book is a row of the list (its look in harvest.css is the
+   old one: this wins inside Settings). */
+.set-list .hv-line { flex-direction: row; align-items: center; min-height: 56px; padding: var(--s-2) 0; border-top: 0; }
+.set-list .hv-line .row-sub { font-size: var(--fs-caption); }
+/* A person: their email, then their role and whether it is you. */
+.set-person-sub { display: flex; align-items: center; gap: var(--s-2); margin-top: 2px; }

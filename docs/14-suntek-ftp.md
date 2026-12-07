@@ -71,8 +71,9 @@ Invoke-Command -ComputerName Db01 {
 
 It creates the spool `C:\GameSense\data\ftp-spool` and a receiver-only venv, registers the
 camera in the app (filling `FTP_CAMERA_ID` back into `ftp.env`), installs the auto-start NSSM
-services `GameSenseFTP` (receiver, logs to `C:\GameSense\logs\ftp-receiver.log`) and
-`GameSenseFTPImport` (importer, `ftp-importer.log`), proves a loopback upload lands as a
+services `GameSenseFTP` (receiver; it logs to stderr, so its log is
+`C:\GameSense\logs\ftp-receiver.err.log`) and `GameSenseFTPImport` (importer, `ftp-importer.log`,
+a crash in `ftp-importer.err.log`), proves a loopback upload lands as a
 `ready` package before the importer starts, and opens Windows Firewall for the control port
 and TCP 50000-50009 when `FTP_BIND` is not loopback. Re-run it after editing `ftp.env`.
 `deploy/update.ps1` restarts both services on every later deploy.

@@ -1,24 +1,19 @@
-/* "Back to sit" and "What happened last night?" at the top of Tonight and Stands. */
-.sp { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; }
-.sp .card { padding: 14px 16px 16px; }
-.sp p { margin: 0; font-size: 15px; line-height: 1.5; }
-.sp-live { display: flex; flex-direction: column; gap: 12px; }
-.sp-primary {
-  display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 20px;
-  border-radius: var(--r-ctl); background: var(--go); color: var(--on-go); font-size: 16px; font-weight: 600;
-  text-decoration: none;
-}
-.sp-ask h2 { margin: 0 0 4px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-.sp-where { color: var(--text-dim); }
-.sp-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.sp-answer {
-  min-height: 56px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-ctl);
-  background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
-}
-.sp-answer:disabled, .sp-didnt:disabled { opacity: .55; cursor: default; }
-.sp-didnt {
-  display: block; min-height: 44px; margin-top: 6px; padding: 8px 4px; border: 0; background: none;
-  color: var(--sand); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer;
-}
-.sp .sp-done { margin-top: 10px; color: var(--text); font-weight: 500; }
-.sp .sp-err { margin-top: 10px; color: var(--skip); font-size: 14px; }
+/* "Back to sit" and "What happened last night?" at the top of Tonight and Stands:
+   one card each, one question each, answered in one tap with a glove on. */
+.sp { display: flex; flex-direction: column; gap: var(--s-3); margin: 0 0 var(--s-4); }
+.sp .card { padding: var(--s-4); }
+.sp-text { margin: 0; font-size: var(--fs-body); line-height: 1.45; }
+.sp-live { display: flex; flex-direction: column; gap: var(--s-3); }
+.sp-title { margin: 0 0 var(--s-1); font-size: var(--fs-headline); line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+.sp-where { font-size: var(--fs-sub); color: var(--text-dim); }
+/* Four answers, two a row, each a glove's 56 px. */
+.sp-answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-top: var(--s-3); }
+.sp-answer { min-height: var(--tap-main); padding: 8px 10px; }
+/* On the narrowest phones two answers a row break "Had a chance, no shot" over three
+   lines; one a row keeps every answer to a line. */
+@media (max-width: 359px) { .sp-answers { grid-template-columns: 1fr; } }
+.sp-didnt { margin-top: var(--s-1); }
+/* What was saved, said in place of the answers. */
+.sp-done { display: flex; align-items: flex-start; gap: var(--s-2); margin: var(--s-3) 0 0; font-size: var(--fs-body); line-height: 1.45; font-weight: 500; }
+.sp-done svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
+.sp-err { margin: var(--s-3) 0 0; font-size: var(--fs-sub); }

@@ -85,6 +85,13 @@ if __name__ == "__main__":
     for note in prepare():
         print(f"GameSense: {note}", file=sys.stderr)
 
+    # The requests the API answers, one line each, go to logs\api-access.log, rolled
+    # over by size (app.core.logging), and not to api.log with the service's news.
+    if "GAMESENSE_ACCESS_LOG" not in os.environ:
+        from app.jobs import log_dir
+
+        os.environ["GAMESENSE_ACCESS_LOG"] = str(log_dir() / "api-access.log")
+
     import uvicorn
 
     uvicorn.run("app.main:app", **uvicorn_options())

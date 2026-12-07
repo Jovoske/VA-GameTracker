@@ -23,8 +23,7 @@ from sqlalchemy.orm import Session
 
 from app import geo, jobs, media
 from app.core.config import settings
-from app.core.db import error_name
-from app.core.logging import get_logger
+from app.core.logging import failure, get_logger
 from app.enrichment.enrich import enrich_image
 from app.ingestion import logins
 from app.ingestion.nordic import (
@@ -304,12 +303,12 @@ def _run(db: Session, *, account_id=None, days=None) -> dict:
                             Camera.estate_id == account.estate_id,
                         ).values(fetch_error=words).execution_options(synchronize_session=False))
                         db.commit()
-                        log.warning("nordic.camera_failed", error=error_name(exc))
+                        failure(log, "nordic.camera_failed", exc)
                 session = client.token
         except Exception as exc:
             db.rollback()
             summary.update(status="error", error=logins.login_error(exc, "nordic"))
-            log.warning("nordic.account_failed", error=error_name(exc))
+            failure(log, "nordic.account_failed", exc)
         with logins.bookkeeping(
             db, summary, event="nordic.login_not_saved", account=str(account.id),
         ):

@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import error_name
-from app.core.logging import get_logger
+from app.core.logging import failure, get_logger
 from app.i18n import stored
 from app.models import SyncLog
 
@@ -132,8 +132,8 @@ def fetch_photos(db: Session) -> tuple[SyncLog, dict]:
             # pk_app_settings"), and the log where it was raised: "IntegrityError"
             # alone left a failing fetch unexplained without the server's log.
             reason = error_name(exc)
-            log.error("fetch.provider_failed", provider=provider, reason=reason,
-                      error=str(exc), exc_info=True)
+            # A provider that is down is one line; a fault in its code, a traceback.
+            failure(log, "fetch.provider_failed", exc, provider=provider, reason=reason)
             results[provider] = {
                 "status": "error", "total": 0,
                 "reason": stored("fetch.provider_failed", provider=PROVIDERS[provider],
@@ -182,7 +182,7 @@ def check_and_recount(db: Session) -> tuple[dict, str | None]:
             error = results["ai"].get("reason")
     except Exception as exc:
         db.rollback()
-        log.error("fetch.ai_failed", error=str(exc))
+        failure(log, "fetch.ai_failed", exc)
         error = stored("fetch.ai_failed", error=type(exc).__name__)
     if jobs.lock_lost():
         return results, error  # the run that took the lock over recounts
@@ -193,7 +193,7 @@ def check_and_recount(db: Session) -> tuple[dict, str | None]:
         results["exposure"] = recompute_camera_nights(db)
     except Exception as exc:
         db.rollback()
-        log.error("fetch.exposure_failed", error=str(exc))
+        failure(log, "fetch.exposure_failed", exc)
     try:
         results["weather_refilled"] = refill_unavailable(db)
     except Exception as exc:  # never a reason to fail the run

@@ -91,12 +91,12 @@ const assert=require('node:assert/strict');
  await page.getByRole('button',{name:/^Saw animals/}).click();
  await page.getByText('Saved on phone, no signal').waitFor();
  await page.reload();await page.getByText('Saved on phone, no signal').waitFor();
- signal=true;await page.getByRole('button',{name:'SHOT',exact:true}).click();
+ signal=true;await page.getByRole('button',{name:'Shot',exact:true}).click();
  await page.getByText('Saved: shot').waitFor();
  await until(async()=>find('a').outcome==='shot'&&!(await queue()),'shot sent, queue empty');
  await page.getByRole('button',{name:/^Saw animals/}).click();await page.getByText('Still saved: shot').waitFor();
  assert.equal(find('a').outcome,'shot','a lower tap never lowers the report');
- const end=page.getByRole('button',{name:'END SIT'});await end.click();await end.click({force:true,timeout:500}).catch(()=>{});
+ const end=page.getByRole('button',{name:'End sit'});await end.click();await end.click({force:true,timeout:500}).catch(()=>{});
  await page.waitForURL(/\/stands\?stand=s1/);
  assert.equal(writes.filter(w=>w.p==='/sits/a/end').length,1,'END SIT is sent once');
  await page.getByText('Reported: shot').waitFor();
@@ -108,7 +108,7 @@ const assert=require('node:assert/strict');
  sits=[sit('b')];writes.length=0;slowNext=true;
  await page.goto(base+'/sit/b');await page.getByText('Barranco high seat',{exact:true}).waitFor();
  await page.getByRole('button',{name:/^Saw animals/}).click();await page.waitForTimeout(300);
- await page.getByRole('button',{name:'SHOT',exact:true}).click();
+ await page.getByRole('button',{name:'Shot',exact:true}).click();
  await until(async()=>find('b').outcome==='shot'&&!(await queue()),'shot after the slow send');
  assert.deepEqual(writes.filter(w=>w.m==='PATCH').map(w=>w.body.outcome),['seen','shot'],'one sender: nothing wiped, nothing twice');
 
@@ -120,7 +120,7 @@ const assert=require('node:assert/strict');
  // ── END SIT with no signal and nothing said: the stand asks, and the answer is a correction ──
  sits=[sit('c')];writes.length=0;signal=false;
  await page.goto(base+'/sit/c');await page.getByText('Barranco high seat',{exact:true}).waitFor();
- await page.getByRole('button',{name:'END SIT'}).click();await page.waitForURL(/\/stands/);
+ await page.getByRole('button',{name:'End sit'}).click();await page.waitForURL(/\/stands/);
  await until(async()=>(await page.evaluate(()=>window.__wake.releases===window.__wake.requests)),'every wake lock let go');
  const entry=page.locator('#stand-s1');await entry.getByText('Sit over. Nothing reported yet.').waitFor();
  await entry.getByText('Saved on this phone. It goes when there’s signal.').waitFor();
@@ -154,7 +154,7 @@ const assert=require('node:assert/strict');
  await page.getByRole('link',{name:'Back to sit'}).click();await page.waitForURL(/\/sit\/live$/);
 
  // ── sign-out warns about an unsent report and takes it off the phone ──
- signal=false;await page.getByRole('button',{name:'SHOT',exact:true}).click();await page.getByText('Saved on phone, no signal').waitFor();
+ signal=false;await page.getByRole('button',{name:'Shot',exact:true}).click();await page.getByText('Saved on phone, no signal').waitFor();
  await page.goto(base+'/settings');const said=[];page.once('dialog',d=>{said.push(d.message());d.accept()});
  await page.locator('#account').getByRole('button',{name:'Sign out'}).click();await page.waitForURL(/\/login/);
  assert.match(said[0]||'',/A sit report hasn’t reached the server yet/);

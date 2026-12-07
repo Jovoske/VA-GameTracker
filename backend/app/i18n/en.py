@@ -747,9 +747,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "ago.unknown": "unknown",
     "ago.just_now": "just now",
     "ago.ago": "{span} ago",
-    "ago.m": "{n}m",
-    "ago.h": "{n}h",
-    "ago.d": "{n}d",
+    "ago.m": "{n} min",
+    "ago.h": "{n} h",
+    "ago.d": "{n} d",
     "feed.seen": {
         "one": "Seen {n} time in the last 2 days, last one {ago}.",
         "other": "Seen {n} times in the last 2 days, last one {ago}.",
@@ -829,6 +829,33 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "The check couldn't run ({error}).",
     "ops.unreadable": "Its status file can't be read.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "The database did not answer.",
+    "jobs.unreachable": (
+        "It stopped: a service it needs could not be reached. It tries again on its next run."
+    ),
+    "jobs.fault": "It stopped on a fault: the details are in its log.",
+    "jobs.stopped": "It was stopped before it finished.",
+    "jobs.lock_lost": "It was stopped: it stalled and another run took over.",
+    "jobs.lock_timeout": "Another job was still running, so this one could not start.",
+    "jobs.disk_full": "The server's disk is full.",
+    "jobs.photo_check": "The photo check could not run.",
+    "jobs.error": "It ran into a fault: the details are in its log.",
+    "jobs.needs.key": "The photo check was refused: check the API key.",
+    "jobs.needs.permission": (
+        "The photo check was refused: check what the API key is allowed to use."
+    ),
+    "jobs.needs.credit": (
+        "The photo check was refused: the Anthropic account is out of credit. Top it up."
+    ),
+    "jobs.needs.model": (
+        "The photo check was refused: its AI model is no longer offered. Ask whoever runs the "
+        "server to update the app."
+    ),
+    "jobs.needs.format": (
+        "A camera service has changed how it answers. Ask whoever runs the server to update the "
+        "app."
+    ),
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "The outline must be a GeoJSON Polygon.",

@@ -1,61 +1,91 @@
 :root {
-  --bg: #0E1311;
-  --surface: #161D1A;
-  --surface-2: #1E2723;
-  --go: #3FB950;
-  /* Text on a --go button: dark enough to read on green in daylight and at dusk. */
-  --on-go: #06210C;
-  /* Verdict states. Word + shape carry the meaning; these are a redundant channel.
-     Measured contrast between --go and --marginal was 1.12:1 — the states were
-     effectively isoluminant — and under a red headlamp green reads near-black
-     while red reads white, so a colour-only cue inverts in exactly the conditions
-     this app is used in. --skip red is retired from verdicts and reserved for
-     safety refusals, so that when red does appear it still means "stop". */
-  --v-best: #6FCB7F;
-  --v-look: #F0C674;
-  --v-quiet: #8A9A92;
-  --alert: #E5A0FF;
-  --marginal: #E3A008;
-  /* People and vehicles on camera, and nothing else: a true orange, apart from the
-     amber of every warning (wehunt-features.md: orange is for people only). */
-  --people: #FF7A1A;
-  --skip: #E5534B;
-  --teal: #3FB9B0;
-  --sand: #D9B370;
-  /* Cameras on the map. One colour per kind of thing there: stands are --sand
-     squares, cameras are these blue-grey circles, and shape carries the meaning. */
+  color-scheme: dark;
+
+  /* ── surfaces ── darkest first. A page is --bg; what sits on it is --surface;
+     what sits on that (an input, a pressed row) is --surface-2, then --surface-3. */
+  --bg: #0F110F;
+  --surface: #181B18;
+  --surface-2: #212521;
+  --surface-3: #2B302B;
+  --border: #2A2F2A;         /* hairlines: between rows, the edge of a card */
+  --border-strong: #5F685E;  /* the outline of a control: 3:1 on --surface */
+  --scrim: rgb(0 0 0 / 0.55);
+
+  /* ── text ── 16:1, 8:1 and 5:1 on --bg. */
+  --text: #ECEEE8;
+  --text-dim: #A7AEA3;
+  --text-faint: #868E82;
+
+  /* ── one accent ── a sage green that still reads under a red headlamp (the old
+     #3FB950 went near-black there). Dark text on it: 9:1. */
+  --accent: #A5C882;
+  --on-accent: #14200C;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+
+  /* ── status ── a word or a shape always says it too; colour is the second channel. */
+  --warn: #E2B45C;
+  --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
+  --danger: #EC6F66;
+  --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
+  /* People and vehicles on camera, and nothing else. */
+  --people: #F08A3C;
+  --people-soft: color-mix(in srgb, var(--people) 14%, transparent);
+
+  /* ── the map's own colours ── stands are sand squares, cameras blue-grey circles. */
+  --sand: #D8B878;
   --camera: #A9C2C8;
-  --text: #E6EDEA;
-  --text-dim: #8A9A92;
-  --border: #26322D;
-  /* ── shape ──
-     Four steps, and every rounded corner in the app is one of them. There were
-     sixteen distinct radii before this, which is what "no system" looks like
-     from the inside. Cards are the only thing that gets the big radius; pills
-     are for small controls and nothing else. */
-  --r-chip: 4px;     /* badges, tags, tiny inline counts */
-  --r-ctl: 8px;      /* inputs, buttons, list rows, thumbnails */
-  --r-card: 14px;    /* cards and panels only */
-  --r-pill: 999px;   /* filter chips, toggles */
+
+  /* Earlier names, kept so every rule that uses them follows the palette above. */
+  --go: var(--accent);
+  --on-go: var(--on-accent);
+  --teal: var(--accent);
+  --v-best: var(--accent);
+  --v-look: var(--warn);
+  --v-quiet: var(--text-dim);
+  --alert: var(--warn);
+  --marginal: var(--warn);
+  --skip: var(--danger);
+
+  /* ── shape ── four steps; every rounded corner is one of them. */
+  --r-chip: 6px;     /* badges, tags, thumbnails' labels */
+  --r-ctl: 10px;     /* inputs, buttons, thumbnails */
+  --r-card: 16px;    /* cards, grouped lists, sheets */
+  --r-pill: 999px;   /* filter chips, switches, status badges */
   --radius: var(--r-card);
 
-  /* ── type ──
-     IBM Plex Sans: drawn as a working face for technical material, and it has
-     true tabular figures, which matters in an app that is mostly numbers read
-     at 12px in the dark. */
+  /* ── type ── IBM Plex Sans, with true tabular figures. Seven sizes and no others:
+     nothing a hunter needs to read is smaller than --fs-caption. */
   --font: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-display: 28px;   /* a page's title */
+  --fs-title: 20px;     /* a card's or sheet's title; the one big number */
+  --fs-headline: 17px;  /* a section's heading */
+  --fs-body: 16px;      /* what is read: rows, sentences, inputs */
+  --fs-sub: 14px;       /* secondary lines */
+  --fs-caption: 13px;   /* notes, timestamps */
+  --fs-micro: 12px;     /* badges, tab labels, chart axes */
 
-  /* ── motion ──
-     One curve per job. Everything that moves in this app pulls from here, so a
-     second hand-typed cubic-bezier is a bug rather than a preference. Nothing
-     interactive runs longer than 300ms: past that a phone stops feeling like an
-     instrument and starts feeling like it is thinking. */
+  /* ── space ── a 4 px grid. */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
+  --gutter: 16px;       /* a page's side padding */
+
+  /* ── size ── a glove's target, and a page's one main action. */
+  --tap: 44px;
+  --tap-main: 56px;
+
+  /* ── elevation ── flat; only what floats over the page casts a shadow. */
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.5);
+
+  /* A chevron, as a picture (a select's arrow) and as a mask (a fold's, in any colour). */
+  --icon-caret-dim: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%23A7AEA3' d='M213.7 101.7l-80 80a8 8 0 0 1-11.4 0l-80-80a8 8 0 0 1 11.4-11.4L128 164.7l74.3-74.4a8 8 0 0 1 11.4 11.4Z'/%3E%3C/svg%3E");
+  --icon-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M213.7 101.7l-80 80a8 8 0 0 1-11.4 0l-80-80a8 8 0 0 1 11.4-11.4L128 164.7l74.3-74.4a8 8 0 0 1 11.4 11.4Z'/%3E%3C/svg%3E");
+
+  /* ── motion ── one curve per job; nothing interactive runs past 300 ms. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);      /* arriving, leaving, filling */
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);  /* moving across the screen */
   --d-press: 160ms;
   --d-fast: 150ms;
   --d-base: 200ms;
-  --d-slow: 400ms;   /* data reveals only — never a control */
+  --d-slow: 400ms;   /* data reveals only, never a control */
 }
 
 * { box-sizing: border-box; }
@@ -66,39 +96,47 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* The page never rubber-bands sideways, and a tap is never a 300 ms wait. */
+  overscroll-behavior-x: none;
+  touch-action: manipulation;
 }
 
-a { color: inherit; text-decoration: none; }
-button { font-family: inherit; }
+a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font-family: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
 
 /* ── the surfaces nobody draws ──
    Selection, caret, scrollbars and focus rings ship with browser defaults that
    belong to no design system. Left alone they are the clearest sign a screen was
    assembled rather than built: a blue Windows selection highlight inside a
    dark-green app is the tell. */
-::selection { background: color-mix(in srgb, var(--teal) 32%, transparent); color: var(--text); }
-:root { caret-color: var(--teal); accent-color: var(--go); }
+::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); color: var(--text); }
+:root { caret-color: var(--accent); accent-color: var(--accent); }
 
 /* Keyboard focus only. A mouse press already has the scale to acknowledge it, so
    a ring there would just be noise; a keyboard user has nothing else. */
 :focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--r-ctl);
 }
 :focus:not(:focus-visible) { outline: none; }
 
-* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--surface-3);
   border: 3px solid var(--bg);   /* inset, so the thumb reads as a bar not a slab */
   border-radius: var(--r-pill);
 }
-::-webkit-scrollbar-thumb:hover { background: var(--surface-2); }
+::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
 
 /* ── headings ──
    Real elements, not styled divs. Every heading in this app used to be a <div>,
@@ -110,30 +148,34 @@ button { font-family: inherit; }
    fifteen sections. A label whose only job is to announce the heading beneath it
    is furniture; the heading can carry itself. */
 .page-title {
-  font-size: 18px;
+  font-size: var(--fs-display);
+  line-height: 1.2;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: var(--text);
-  margin: 0 0 12px;
+  margin: 0 0 var(--s-4);
 }
 .sect {
-  font-size: 13px;
+  font-size: var(--fs-headline);
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text);
-  margin: 0 0 10px;
+  margin: 0 0 var(--s-3);
 }
-.sect-note {           /* the quiet qualifier that often follows a heading */
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--text-dim);
-  letter-spacing: 0;
-}
+
+/* A page's head: its title, an optional line under it, an optional action beside it.
+   Every page opens the same way. */
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); margin: 0 0 var(--s-4); }
+.page-head .page-title { margin: 0; }
+.page-head-text { min-width: 0; flex: 1; }
+.page-sub { margin: var(--s-1) 0 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+.page-head-actions { display: flex; align-items: center; gap: var(--s-2); flex-shrink: 0; }
 
 /* A block that is a group of content, not an object worth elevating. Most of the
    32 boxes on these pages were this: identical bordered rectangles stacked down
    the page, which flattens every page into one texture. */
-.block { padding: 0 0 18px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+.block { padding: 0 0 var(--s-6); border-bottom: 1px solid var(--border); margin-bottom: var(--s-6); }
 .block:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
 
 /* ── press feedback ──
@@ -152,85 +194,166 @@ button:not(:disabled):active,
    phone flinching. Sit Mode acknowledges its taps with the hold fill instead. */
 .no-press:active { transform: none; }
 
+/* A card: a filled surface, no outline. The fill is what separates it from the
+   page; a border round every block made every page one texture. */
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-.input {
+/* ── fields ──
+   A label above its control, a hint or an error under it. Never a placeholder
+   standing in for the label: it is gone the moment somebody types. */
+.field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 var(--s-4); min-width: 0; }
+.field-label { font-size: var(--fs-sub); font-weight: 500; color: var(--text); }
+.field-hint { font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+.field-error { font-size: var(--fs-caption); line-height: 1.45; color: var(--danger); }
+
+.input, .select {
   width: 100%;
-  min-height: 44px;
-  padding: 11px 12px;
+  min-height: 48px;
+  padding: 11px 14px;
   background: var(--surface-2);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-ctl);
-  font-size: 15px;
-  transition: border-color var(--d-fast) var(--ease-out);
+  font-size: var(--fs-body);   /* 16 px: iOS zooms the page into anything smaller */
+  line-height: 1.4;
+  transition: border-color var(--d-fast) var(--ease-out), box-shadow var(--d-fast) var(--ease-out);
 }
-.input:focus { outline: none; border-color: var(--teal); }
+.input::placeholder { color: var(--text-faint); opacity: 1; }
+.input:hover, .select:hover { border-color: var(--text-faint); }
+.input:focus, .select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input[aria-invalid='true'] { border-color: var(--danger); }
+.input:disabled, .select:disabled { opacity: 0.55; cursor: default; }
+textarea.input { resize: vertical; min-height: 96px; }
+/* A select drawn like every other field: the browser's own arrow and bevel are gone,
+   a chevron is drawn in their place. */
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 40px;
+  cursor: pointer;
+  background-image: var(--icon-caret-dim);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+}
+.select option { background: var(--surface-2); color: var(--text); }
 
+/* ── buttons ──
+   Four looks and no others. `.btn` alone is the primary: one per view. Secondary
+   for everything else worth a box, quiet for an action in a row of text, danger
+   for what can't be undone. Full width unless it says `--inline`. */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
   width: 100%;
-  min-height: 44px;
-  padding: 12px;
-  background: var(--go);
-  color: var(--on-go);
-  border: none;
+  min-height: 48px;
+  padding: 10px 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid transparent;
   border-radius: var(--r-ctl);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--fs-body);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
   position: relative;
-  overflow: hidden;   /* clips .btn-progress to the button's own corners */
+  overflow: hidden;   /* keeps what is inside to the button's own corners */
   /* Restates the transform transition because this rule outranks the `button`
      one above and a bare `transition` here would drop it. */
-  transition: opacity var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
+  transition: opacity var(--d-fast) var(--ease-out), background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
 }
-.btn:disabled { opacity: 0.6; cursor: default; }
-/* A page's one main action (Sign in): a glove's 56px. */
-.btn--main { min-height: 56px; font-size: 16px; }
+.btn:disabled, .btn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); }
+  .btn--secondary:hover:not(:disabled), .btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-3) 86%, white); }
+  .btn--quiet:hover:not(:disabled) { background: var(--accent-soft); }
+}
+/* A page's one main action (Sign in, Reserve): a glove's 56px. */
+.btn--main { min-height: var(--tap-main); font-size: var(--fs-headline); }
+.btn--secondary { background: var(--surface-3); color: var(--text); }
+.btn--quiet { background: transparent; color: var(--accent); padding-left: 12px; padding-right: 12px; }
+.btn--danger { background: var(--surface-3); color: var(--danger); }
+/* The confirming step of something destructive: the one filled red button. */
+.btn--danger-solid { background: var(--danger); color: #2A0A07; }
+.btn--inline { width: auto; }
+.btn--small { min-height: var(--tap); padding: 8px 14px; font-size: var(--fs-sub); }
+.btn svg { flex-shrink: 0; }
+/* Buttons side by side; they share the row, and stack when it is too narrow. */
+.btn-row { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.btn-row > .btn { flex: 1 1 140px; }
 
-/* A job with no known end time — a SPYPOINT sync can take a minute. An
-   indeterminate sweep says "still working" without inventing a percentage. */
-.btn-progress {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.22), transparent);
-  transform: translateX(-100%);
-  animation: btn-sweep 1.15s var(--ease-in-out) infinite;
+/* A round or square button that is only an icon: 44 px to hit, always labelled
+   (aria-label) for a screen reader. */
+.icon-btn {
+  width: var(--tap); height: var(--tap); flex-shrink: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-dim);
+  border: 0; border-radius: var(--r-ctl); cursor: pointer;
+  transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
 }
-@keyframes btn-sweep {
-  to { transform: translateX(100%); }
-}
+.icon-btn:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) { .icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); } }
 
-/* ── navigation: top links on desktop, bottom tab bar on phones ──
+/* A link in running text. */
+.link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px; }
+button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+
+
+/* ── the shell ──
+   Three shapes of one app. A phone: a slim brand row that scrolls away, the page,
+   and five tabs under the thumb. A tablet: a bar across the top that stays. A
+   desktop: a sidebar, with the page beside it at a width a line of text can bear.
+
    On an iOS home-screen app the page renders UNDER the status bar and the home
-   indicator (viewport-fit=cover + black-translucent), so the chrome has to pad
-   itself out of their way or it becomes invisible and untappable. */
+   indicator (viewport-fit=cover), so the chrome pads itself out of their way. */
+.layout { min-height: 100%; max-width: 720px; margin: 0 auto; }
+.layout--wide { max-width: 1120px; }
+
 .appbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  border-bottom: 1px solid var(--border);
+  gap: var(--s-2);
   background: var(--bg);
   position: sticky;              /* stays reachable instead of scrolling away */
   top: 0;
   z-index: 30;
-  padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
-  padding-top: max(12px, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--border);
+  padding: 10px max(var(--gutter), env(safe-area-inset-right)) 10px max(var(--gutter), env(safe-area-inset-left));
+  padding-top: max(10px, env(safe-area-inset-top));
 }
-.topnav { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+/* The name, with its mark: one colour, set like a name and not like a headline. */
+.brand { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--tap); margin-right: var(--s-2); font-size: var(--fs-body); font-weight: 600; letter-spacing: -0.015em; white-space: nowrap; color: var(--text); }
+.brand-mark { width: 22px; height: 22px; flex-shrink: 0; color: var(--accent); }
+
+.topnav { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.topnav::-webkit-scrollbar { display: none; }
+.topnav a {
+  display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--tap); padding: 0 12px;
+  border-radius: var(--r-ctl); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; color: var(--text-dim);
+  transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.topnav a svg { flex-shrink: 0; }
+.topnav a.active { color: var(--text); background: var(--surface-2); font-weight: 600; }
+@media (hover: hover) { .topnav a:hover:not(.active) { color: var(--text); background: var(--surface); } }
+/* A tablet's bar has the room for the names but not the icons too. */
+.topnav a svg, .topnav-gap { display: none; }
+.signout { margin-left: auto; flex-shrink: 0; }
+
 .tabbar { display: none; }
-main.page { padding: 16px; }
+main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
 
 @media (max-width: 640px) {
-  /* Bottom tabs provide navigation on phones. Let the brand header leave the
-     viewport so scrolling reveals camera/forecast data all the way to the top. */
-  .appbar { position: static; }
-  .topnav { display: none; }
+  /* Bottom tabs are the navigation on a phone, and each page opens on its own
+     title, as a phone app does: no brand row taking the top of every screen. */
+  .appbar { display: none; }
+  main.page { padding-top: max(var(--s-4), env(safe-area-inset-top)); }
   .tabbar {
     display: flex;
     position: fixed;
@@ -240,188 +363,92 @@ main.page { padding: 16px; }
     border-top: 1px solid var(--border);
     /* Sit low: only keep enough of the home-indicator inset to stay tappable.
        The full inset left a dead band under the labels that read as a black bar. */
-    padding: 6px max(8px, env(safe-area-inset-right))
-             max(8px, calc(env(safe-area-inset-bottom) - 14px))
-             max(8px, env(safe-area-inset-left));
+    padding: 4px max(4px, env(safe-area-inset-right))
+             max(6px, calc(env(safe-area-inset-bottom) - 14px))
+             max(4px, env(safe-area-inset-left));
   }
-  .tabbar a, .tab-more-btn {
+  .tabbar > a, .tab-more-btn {
     flex: 1;
     min-width: 0;
-    min-height: 48px;
+    min-height: 52px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    padding: 5px 0 3px;
+    gap: 3px;
+    padding: 6px 0 4px;
     border-radius: var(--r-ctl);
-    font-size: 10px;
-    color: var(--text-dim);
-    -webkit-tap-highlight-color: transparent;
+    font-size: var(--fs-micro);
+    font-weight: 500;
+    color: var(--text-faint);
   }
-  .tabbar a.active, .tab-more-btn.active { color: var(--go); }
+  .tabbar > a.active, .tab-more-btn.active { color: var(--accent); }
   /* Tabs get dimmed, not scaled. This is the most-tapped control in the app and
-     the switch itself is instant — animating it would only add latency to the
+     the switch itself is instant: animating it would only add latency to the
      one thing that should never have any. */
-  .tabbar a:active, .tab-more-btn:active { opacity: 0.55; transform: none; }
+  .tabbar > a:active, .tab-more-btn:active { opacity: 0.55; transform: none; }
   /* A fixed box so the label baseline never moves between regular and fill. */
-  .tabbar .ico { display: flex; align-items: center; justify-content: center; height: 22px; }
-  /* clear the bar itself plus whatever the home indicator reserves, with slack —
-     the last card must scroll fully above the bar, not vanish under it */
-  main.page { padding-bottom: calc(78px + max(8px, calc(env(safe-area-inset-bottom) - 14px))); }
-  /* the sign-out button lives in Settings on a phone — the header is too tight */
-  .appbar .signout { display: none; }
+  .tabbar .ico { display: flex; align-items: center; justify-content: center; height: 24px; }
+  /* Clear the bar itself plus whatever the home indicator reserves, with slack:
+     the last row must scroll fully above the bar, not vanish under it. */
+  main.page { padding-bottom: calc(var(--tabbar-h, 64px) + var(--s-6)); }
 }
 
-/* photo lightbox */
-.lb-nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 46px; height: 64px;
-  display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  border: none;
-  border-radius: var(--r-ctl);
-  font-size: 26px;
-  cursor: pointer;
+/* "More": the rest of the app, one tap from the bar. Its list opens above the bar,
+   one glove-sized row each. */
+.tab-more-wrap { display: flex; flex: 1; min-width: 0; }
+.tab-more-btn { width: 100%; background: none; border: 0; font-family: inherit; cursor: pointer; }
+.more-menu {
+  position: fixed; right: max(8px, env(safe-area-inset-right)); bottom: calc(var(--tabbar-h, 64px) + 8px);
+  z-index: 41; min-width: 220px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-card);
+  box-shadow: var(--shadow-float);
+  transform-origin: bottom right;
+  animation: menu-in var(--d-fast) var(--ease-out);
 }
-.lb-nav--prev { left: 8px; }
-.lb-nav--next { right: 8px; }
-.lb-nav:disabled { opacity: 0.25; cursor: default; }
-/* Keeps its own vertical centring while it presses — the global button rule
-   would replace the translate and drop the arrow half its height down the page. */
-.lb-nav:not(:disabled):active { transform: translateY(-50%) scale(0.94); }
-/* The stage the photo sits on: fixed size, clipped, so a zoomed-in photo grows
-   under the toolbar and caption rather than over them. Sized against the
-   dynamic viewport where the browser knows it: the 76px toolbar band, the
-   caption (two lines at most on a phone), and the notes band (.lb-notes, 150px)
-   come off the height. A phone held upright is width-bound, so the band costs
-   the photo nothing there; on its side the band moves beside it (below). */
-.lb-stage {
-  position: relative;
-  width: 94vw;
-  min-height: 160px;
-  height: min(65vh, calc(100vh - 330px));
-  height: min(65dvh, calc(100dvh - 330px));
-  display: flex; align-items: center; justify-content: center;
-  overflow: hidden;
-  touch-action: none;           /* pinch and drag belong to the photo, not the page */
-  user-select: none;
-  -webkit-user-select: none;
+/* It slides, it does not scale: a row measured mid-way must already be full size. */
+@keyframes menu-in { from { opacity: 0; transform: translateY(6px); } }
+.more-menu a {
+  display: flex; align-items: center; gap: var(--s-3); min-height: 58px;
+  padding: 0 14px; border-radius: var(--r-ctl); font-size: var(--fs-body); color: var(--text);
 }
-/* Wide enough that the caption is one line: those 20px go to the photo. */
-@media (min-width: 600px) {
-  .lb-stage { height: min(65vh, calc(100vh - 310px)); height: min(65dvh, calc(100dvh - 310px)); }
-}
-/* "Loading photo…" and the failure notice sit over the stage rather than beside
-   the (invisible) photo, which pushed it off-centre while it decoded. */
-.lb-status { position: absolute; color: #fff; font-size: 13px; text-align: center; padding: 0 16px; }
+.more-menu a svg { color: var(--text-dim); flex-shrink: 0; }
+.more-menu a.active { background: var(--surface-3); font-weight: 600; }
+.more-menu a.active svg { color: var(--accent); }
+.more-menu a:active { background: var(--surface-3); }
 
-/* What sits under the photo: where it was and when, and the notes. The wrappers
-   take no room of their own, so upright the stage, caption and notes stack in the
-   viewer's own column. */
-.lb-body, .lb-side { display: contents; }
-.lb-caption { margin-top: 10px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; max-width: 94vw; padding: 8px 14px; background: rgba(0, 0, 0, 0.55); border-radius: var(--r-ctl); font-size: 13px; color: #fff; }
-
-/* The team's notes under the photo, and "Worth a look". A fixed band, so the stage
-   above keeps its size whether or not the photo has notes. The notes scroll inside. */
-.lb-notes { width: min(94vw, 560px); height: 150px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-.lb-notes-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 0 12px; background: rgba(0, 0, 0, 0.55); border-radius: var(--r-ctl); }
-.lb-notes-quiet { margin: 0; padding: 12px 0; font-size: 13px; line-height: 1.45; color: #b8c4be; }
-.lb-notes-link { background: none; border: 0; padding: 0 4px; min-height: 44px; color: #fff; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.lb-note { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; color: #fff; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-.lb-note:last-child { border-bottom: 0; }
-.lb-note-text { flex: 1; min-width: 0; padding: 6px 0; line-height: 1.35; overflow-wrap: anywhere; }
-.lb-note-x { width: 44px; height: 44px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: none; border: 0; border-radius: var(--r-ctl); color: #c9d3ce; cursor: pointer; }
-.lb-note-btn { min-height: 44px; padding: 0 12px; flex-shrink: 0; border: 1px solid #69766e; border-radius: var(--r-ctl); background: #27312b; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
-.lb-note-btn--danger { font-weight: 700; border-color: #c9d3ce; }
-.lb-note-btn:disabled { opacity: 0.6; cursor: default; }
-.lb-notes-said { margin: 0; font-size: 13px; line-height: 1.35; color: #fff; text-align: center; }
-.lb-notes-said--err { color: var(--skip); }
-.lb-worth { flex-shrink: 0; min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid #69766e; border-radius: var(--r-ctl); background: #27312b; color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
-.lb-worth svg { color: var(--v-look); }
-
-/* A phone on its side, or a wide screen: height is what the photo lacks, so the
-   caption and notes go beside it and the stage takes the full height. The next
-   arrow moves in to the stage's edge, off the notes. */
-@media (orientation: landscape) and (max-height: 500px), (min-width: 1280px) and (min-aspect-ratio: 3/2) {
-  .lb-body { display: flex; gap: 12px; align-self: stretch; flex: 1 1 auto; min-height: 0; width: 100%; }
-  .lb-stage { width: auto; height: auto; flex: 1 1 auto; min-width: 0; min-height: 0; }
-  .lb-side { display: flex; flex-direction: column; flex: 0 0 clamp(220px, 32vw, 320px); min-width: 0; min-height: 0; }
-  .lb-caption { margin-top: 0; max-width: none; justify-content: flex-start; }
-  .lb-notes { width: auto; height: auto; flex: 1 1 auto; min-height: 0; }
-  .lb-nav--next { right: calc(12px + clamp(220px, 32vw, 320px) + 20px); }
+/* A phone on its side is wider than a tablet but only ~390 px tall: the bar scrolls
+   away instead of holding a seventh of the screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .appbar { position: static; }
 }
 
-/* "Worth a look": the small sheet with the note, over the bottom of the viewer (and
-   above the keyboard; PhotoNotes lifts it). The app's dark surface, never white.
-   The dim layer behind it takes every tap on the viewer while it is open, toolbar
-   and arrows included, so a note being written can't be paged or closed away. */
-.lb-scrim { position: fixed; inset: 0; z-index: 2; background: rgb(0 0 0 / 0.45); }
-.lb-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; max-width: 560px; margin: 0 auto; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-bottom: 0; border-radius: var(--r-card) var(--r-card) 0 0; box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55); outline: none; }
-.lb-sheet-keep { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
-.lb-sheet-ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.lb-sheet-ask p { flex: 1 0 100%; margin: 0; font-size: 14px; }
-.lb-sheet-ask .lb-note-btn { flex: 1; min-height: 56px; font-size: 15px; }
-.lb-sheet-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
-.lb-sheet-title { flex: 1; min-width: 0; }
-.lb-sheet-title h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
-.lb-sheet-title p { margin: 2px 0 0; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-sheet-x { width: 44px; height: 44px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); cursor: pointer; }
-.lb-sheet-label { display: block; margin: 2px 0 6px; font-size: 13px; }
-.lb-sheet-label span { color: var(--text-dim); }
-.lb-sheet-text { display: block; resize: none; font: inherit; font-size: 16px; line-height: 1.4; }
-.lb-sheet-count { margin: 4px 0 2px; font-size: 12px; text-align: right; color: var(--text-dim); }
-.lb-sheet-count--low { color: var(--marginal); }
-.lb-sheet-err { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--skip); }
-.lb-sheet-save { min-height: 56px; margin-top: 10px; font-size: 16px; }
-
-/* "Wrong?": what the animal really is. The likely ones as big buttons, two a row,
-   the rest behind "More animals", and "Nothing here" on its own at the bottom. */
-.lb-fix { max-height: min(86dvh, 640px); }
-.lb-fix-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.lb-fix-choice { min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px; line-height: 1.2; text-align: center; cursor: pointer; }
-.lb-fix-choice small { color: var(--text-dim); font-size: 11px; }
-.lb-fix-choice[aria-pressed='true'] { border-color: var(--go); color: var(--go); }
-.lb-fix-choice:disabled { opacity: 0.6; cursor: default; }
-.lb-fix-more { display: block; width: 100%; min-height: 44px; margin: 8px 0; background: none; border: 0; color: var(--go); font: inherit; font-size: 14px; cursor: pointer; }
-.lb-fix-nothing { width: 100%; margin-top: 4px; }
-.lb-fix-link { color: var(--text); }
-/* The line after a fix, with its Undo, over the bottom of the photo. */
-.lb-toast { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: rgba(21, 26, 24, 0.94); border: 1px solid #69766e; border-radius: var(--r-ctl); color: #fff; font-size: 13px; line-height: 1.35; }
-.lb-toast > span { flex: 1; min-width: 0; }
-.lb-fixed-by { opacity: 0.75; font-style: italic; }
-/* A frame of people or vehicles: an admin's photo, said under it in place of the notes. */
-.lb-people-note { max-width: 94vw; margin: 8px auto 0; padding: 8px 12px; border-left: 3px solid var(--people); background: rgba(0, 0, 0, 0.55); border-radius: var(--r-ctl); color: #fff; font-size: 13px; line-height: 1.45; }
-.lb-status--more { bottom: 12px; }
-/* The next page failed: said at the top of the stage, clear of an Undo at the bottom. */
-.lb-more-err { top: 8px; bottom: auto; }
-
-/* ── overlays ──
-   One implementation behind every full-screen panel: the photo lightbox, the
-   herd-makeup gallery, the species gallery, the bare image zooms. They used to
-   be five near-identical copies — only one handled Escape, none stopped the page
-   behind from scrolling, and all of them cut in with no transition, which reads
-   as a screen change rather than as something opening on top of what you were
-   already looking at. */
-.ov {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  padding: 16px;
-  opacity: 0;
-  transition: opacity var(--d-fast) var(--ease-out);
+/* ── a desktop ── the bar becomes a sidebar: every page by name, icons and all, the
+   account at the foot. The page sits beside it, centred, at a reading width. */
+@media (min-width: 1024px) {
+  .layout, .layout--wide { max-width: none; margin: 0; padding-left: 232px; }
+  .appbar {
+    position: fixed; top: 0; bottom: 0; left: 0; width: 232px;
+    flex-direction: column; align-items: stretch; gap: var(--s-1);
+    padding: var(--s-4) var(--s-3);
+    border-bottom: 0; border-right: 1px solid var(--border);
+    background: var(--surface);
+    overflow-y: auto;
+  }
+  .brand { margin: 0 0 var(--s-3); padding: 0 12px; font-size: var(--fs-headline); }
+  .brand-mark { width: 24px; height: 24px; }
+  .topnav { flex-direction: column; align-items: stretch; gap: 2px; overflow: visible; }
+  .topnav a { padding: 0 12px; font-size: var(--fs-body); }
+  .topnav a svg { display: block; color: var(--text-faint); }
+  .topnav a.active svg { color: var(--accent); }
+  .topnav a.active { background: var(--surface-3); }
+  .topnav-gap { display: block; flex: 1; min-height: var(--s-4); }
+  .signout { margin: var(--s-2) 0 0; }
+  main.page { max-width: 820px; margin: 0 auto; padding: var(--s-8) var(--s-8) 64px; }
+  .layout--wide > main.page { max-width: 1200px; }
 }
-.ov[data-open='true'] { opacity: 1; }
-/* From 0.96, never from 0: nothing in the world appears out of nothing. These
-   are centred modals, so scaling from the centre is the correct origin. */
-.ov-panel {
-  transform: scale(0.96);
-  transition: transform var(--d-base) var(--ease-out);
-}
-.ov[data-open='true'] .ov-panel { transform: scale(1); }
+
+
 
 /* ── data reveals ──
    Bars grow from their own baseline on scaleX/scaleY rather than width/height,
@@ -461,105 +488,19 @@ main.page { padding: 16px; }
 @media (prefers-reduced-motion: reduce) {
   button:not(:disabled):active,
   .pressable:active { transform: none; }
-  .lb-nav:not(:disabled):active { transform: translateY(-50%); }
-  .ov-panel, .ov[data-open='true'] .ov-panel { transform: none; }
   .bar-x, .bar-y { transition: none; }
   .hero-enter { transform: none; transition: opacity var(--d-base) var(--ease-out); }
-  .btn-progress { animation: none; opacity: 0.5; transform: none; }
 }
 
-/* Clear return paths and readable controls at phone and tablet sizes. */
-.ov { padding-top: max(76px, calc(env(safe-area-inset-top) + 64px)) !important; padding-bottom: max(16px, env(safe-area-inset-bottom)) !important; }
-.ov-toolbar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: max(12px, env(safe-area-inset-top)) 16px 12px; background: #151a18; color: #fff; z-index: 1; }
-@media (max-width: 360px) { .ov-toolbar { gap: 10px; } }
-.ov-toolbar > span { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A long Back label gives way (with an ellipsis) before the tools do: Save photo
-   must stay on a 320px screen. On a narrow phone the row closes up a little first. */
-.ov-back { flex: 0 1 auto; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid #69766e; border-radius: 8px; background: #27312b; color: #fff; cursor: pointer; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ov-back-short, .ov-back-arrow { display: none; }
-/* Most phones: "← Back" whole rather than "← Back to pho…"; the smallest: the arrow. */
-@media (max-width: 440px) {
-  .ov-back { flex-shrink: 0; }
-  .ov-back-long { display: none; }
-  .ov-back-short { display: inline; }
-}
-@media (max-width: 360px) {
-  .ov-back { min-width: 44px; padding: 10px 12px; }
-  .ov-back-short { display: none; }
-  .ov-back-arrow { display: inline; }
-}
-/* What a panel can do besides leave — the lightbox's zoom and download. Same
-   button as Back, squared off, so the toolbar reads as one row of controls. */
-.ov-tools { flex-shrink: 0; display: flex; gap: 8px; }
-.ov-tool { width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #69766e; border-radius: 8px; background: #27312b; color: #fff; cursor: pointer; }
-.ov-tool:disabled { opacity: 0.5; cursor: default; }
-.ov-tool--text { width: auto; padding: 0 12px; font: inherit; font-size: 14px; }
-.ov .card.ov-panel { max-height: calc(100dvh - 112px) !important; }
-.page-intro { font-size: 14px; line-height: 1.6; color: var(--text-dim); margin: 0 0 20px; max-width: 65ch; }
-.status-panel { padding: 18px; margin-bottom: 16px; background: var(--surface-2); border-radius: 10px; font-size: 14px; line-height: 1.6; }
-.text-action { display: block; background: transparent; color: var(--go); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 10px; min-height: 44px; font: inherit; cursor: pointer; }
+/* What a page says in place of its content: still loading, couldn't load, nothing yet. */
+.status-panel { padding: var(--s-4); margin-bottom: var(--s-4); background: var(--surface); border-radius: var(--r-card); font-size: var(--fs-sub); line-height: 1.55; color: var(--text-dim); }
+.status-panel[role='alert'] { color: var(--text); }
+/* The way on from a message: a quiet button under it. */
+.text-action { display: inline-flex; align-items: center; justify-content: center; background: var(--surface-3); color: var(--text); border: 0; border-radius: var(--r-ctl); padding: 8px 16px; margin-top: var(--s-3); min-height: var(--tap); font: inherit; font-size: var(--fs-sub); font-weight: 600; cursor: pointer; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip-link { position: fixed; top: -100px; left: 16px; z-index: 100; padding: 12px; background: var(--surface); }
+.skip-link { position: fixed; top: -100px; left: 16px; z-index: 100; padding: 12px 16px; background: var(--surface-3); border-radius: var(--r-ctl); font-weight: 600; }
 .skip-link:focus { top: 8px; }
-[role='button']:focus-visible, a:focus-visible, button:focus-visible { outline: 2px solid var(--go); outline-offset: 4px; }
-@media (min-width: 641px) { .appbar { flex-wrap: wrap; } .topnav { order: 3; flex-basis: 100%; overflow-x: auto; } .topnav a { white-space: nowrap; } }
-/* A phone on its side (the app turns now, for the photos: audit K-13) is wider than a
-   tablet but only ~390 px tall: the two-row header scrolls away instead of holding a
-   third of the screen. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .appbar { position: static; }
-}
-/* The tablet's links: a glove's height, not the 32 px of their text. */
-.topnav a { display: inline-flex; align-items: center; min-height: 44px; }
-
-/* "More" (Layout): under 380 px, Cameras, Insights and Settings go under one tab, so
-   five tabs fill the bar and none sits off the edge (audit K-11). Its list opens
-   above the bar, on the app's dark surface, one glove-sized row each. */
-.tab-more-wrap { display: none; }
-.tab-more-btn { background: none; border: 0; font: inherit; font-size: 10px; cursor: pointer; }
-.more-menu {
-  position: fixed; right: max(8px, env(safe-area-inset-right)); bottom: calc(var(--tabbar-h, 64px) + 8px);
-  z-index: 41; min-width: 200px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card);
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
-}
-.tabbar .more-menu a {
-  flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 56px;
-  padding: 0 14px; font-size: 15px; color: var(--text);
-}
-.tabbar .more-menu a.active { color: var(--go); background: var(--surface-2); }
-@media (max-width: 379.98px) {
-  .tabbar a.tab-more { display: none; }
-  .tab-more-wrap { display: flex; flex: 1; min-width: 0; }
-  .tab-more-btn { width: 100%; }
-}
-/* Tab names run longer in Finnish, Swedish, Norwegian and Spanish ("Inställningar",
-   "Innstillinger"): on a phone those keep five tabs, with Cameras, Insights and
-   Settings under More, so no name is broken mid-word to fit a seventh of the bar. */
-@media (max-width: 519.98px) {
-  html:not([lang="en"]) .tabbar a.tab-more { display: none; }
-  html:not([lang="en"]) .tab-more-wrap { display: flex; flex: 1; min-width: 0; }
-  html:not([lang="en"]) .tab-more-btn { width: 100%; }
-}
-.pattern-comparison { padding: 18px 0; border-top: 1px solid var(--border); }
-.pattern-comparison h3 { margin: 0 0 8px; font-size: 17px; font-weight: 500; }
-.pattern-comparison p { color: var(--text-dim); font-size: 13px; line-height: 1.6; }
-.pattern-comparison table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.pattern-comparison caption { text-align: left; padding: 10px 0; font-weight: 500; }
-.pattern-comparison th, .pattern-comparison td { padding: 10px 6px; border-bottom: 1px solid var(--border); text-align: right; font-weight: 400; }
-.pattern-comparison th:first-child { text-align: left; }
-.pattern-comparison thead { color: var(--text-dim); font-size: 11px; }
-.pattern-comparison small { display: block; color: var(--text-dim); margin-top: 4px; }
-
-/* Settings: every card folds behind its heading (SettingsSection). */
-.settings-section { margin-bottom: 14px; }
-.settings-section-title { margin: 0; }
-.settings-section-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 14px 18px; background: transparent; border: 0; color: var(--text); font: inherit; font-weight: 600; letter-spacing: -0.01em; text-align: left; cursor: pointer; }
-.settings-section-head .settings-section-name { flex: 1; min-width: 0; }
-.settings-section-head .sect-note { white-space: nowrap; }
-.settings-section-body { padding: 0 18px 18px; }
-/* The one plain line a settings section is allowed before its switches. */
-.settings-hint { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+[role='button']:focus-visible, a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* The map route fills the screen: the map is the page, down to the tab bar. The
    bar is fixed, so its measured height (Layout sets --tabbar-h) is held clear. */
@@ -568,119 +509,55 @@ main.page { padding: 16px; }
 @media (max-width: 640px) {
   .layout--map > main.page { padding: 0 0 var(--tabbar-h, 64px); }
 }
+@media (min-width: 1024px) {
+  .layout--map > main.page { max-width: none; margin: 0; padding: 0; }
+}
 
-/* A row that is a switch (SwitchRow): the whole row is the target, 52px tall, and
-   it says On or Off in words beside the knob. */
-.switch-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0; background: none; border: 0; border-top: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.switch-row:not(:disabled):active { transform: none; background: var(--surface-2); }
-.switch-row:disabled { opacity: 0.6; cursor: default; }
-.switch-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.35; }
-.switch-row-text > span { overflow: hidden; text-overflow: ellipsis; }
-.switch-row-text small { font-size: 12px; color: var(--text-dim); }
-.switch-row-word { font-size: 12px; color: var(--text-dim); min-width: 24px; text-align: right; }
-.switch-row-knob { position: relative; width: 46px; height: 26px; flex-shrink: 0; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); transition: background var(--d-base) var(--ease-out), border-color var(--d-base) var(--ease-out); }
-.switch-row-knob span { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-dim); transition: transform var(--d-base) var(--ease-out); }
-.switch-row[aria-checked='true'] .switch-row-knob { background: var(--go); border-color: var(--go); }
-.switch-row[aria-checked='true'] .switch-row-knob span { transform: translateX(20px); background: #fff; }
-.switch-row[aria-checked='true'] .switch-row-word { color: var(--text); }
-/* What a switch just did, said once under it: "Saved. No alerts from Charca." */
-.switch-said { margin: 4px 0 6px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
-.switch-said--err { color: var(--skip); }
-/* Settings → Alerts: quiet hours, two clock pickers side by side, glove-sized. On a
-   narrow phone with a 12-hour clock two side by side cut off AM/PM: they stack. */
-.quiet-hours { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 0 8px; }
-.quiet-hours label { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-dim); }
-.quiet-hours .input { min-height: 48px; font-size: 16px; color-scheme: dark; }
 
-/* "Worth a look" (components/WorthALook): the team's marked photos as one strip,
-   newest mark first, each with the newest thing said about it. */
-.wal { margin: 0 0 16px; }
-.wal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.wal-head svg { color: var(--v-look); flex-shrink: 0; }
-.wal-head .sect-note { margin-left: 2px; }
-.wal-row { display: flex; gap: 8px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
-.wal-row::-webkit-scrollbar { display: none; }
-.wal-row li { flex: 0 0 auto; scroll-snap-align: start; }
-.wal-tile { display: flex; flex-direction: column; width: 144px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--surface-2); color: var(--text); font: inherit; text-align: left; overflow: hidden; cursor: pointer; }
-.wal-img { position: relative; display: block; }
-.wal-img img { display: block; width: 100%; height: 92px; object-fit: cover; }
-/* What is in it, on the photo, so the words below have the width. */
-.wal-tag { position: absolute; left: 5px; bottom: 5px; max-width: calc(100% - 10px); padding: 2px 6px; border-radius: var(--r-pill); background: rgb(0 0 0 / 0.68); color: var(--text); font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wal-note { padding: 6px 8px 0; font-size: 12px; line-height: 1.35; min-height: calc(2 * 1.35em + 6px); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.wal-note--bare { color: var(--text-dim); }
-/* Who said it and when: the note's time, not the photo's. */
-.wal-who { padding: 3px 8px 0; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wal-who:last-child { padding-bottom: 7px; }
-.wal-meta { padding: 2px 8px 7px; font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wal--held .wal-tile { cursor: default; }
-.wal--held .wal-held-img { display: block; height: 92px; background: color-mix(in srgb, var(--surface-2) 60%, var(--bg)); }
-.wal-msg { margin: 0 0 14px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
-.wal-retry { background: none; border: 0; padding: 0 4px; min-height: 44px; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-
-/* The small binoculars on a tile the team has notes on. */
-.note-mark { position: absolute; top: 5px; right: 5px; z-index: 1; display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: var(--r-pill); background: rgb(0 0 0 / 0.68); color: var(--v-look); font-size: 11px; line-height: 1; pointer-events: none; }
-.note-mark b { font-weight: 700; color: var(--text); }
-
-/* A page that broke (ErrorBoundary): the message and a way on, never a black screen. */
-.crashed { padding: 22px 18px; margin: 8px 0 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); }
-.crashed-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }
-.crashed-text { font-size: 14px; line-height: 1.6; color: var(--text-dim); margin: 0 0 16px; max-width: 60ch; }
-.crashed-reload { min-height: 56px; font-size: 16px; }
-.crashed-home { text-align: center; text-decoration: none; }
 /* "A new version is ready": one line and a Reload, above the page. */
-.update-ready { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; margin-bottom: 14px; background: var(--surface-2); border-radius: 10px; font-size: 14px; line-height: 1.4; }
+.update-ready { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); margin-bottom: var(--s-4); background: var(--accent-soft); border-radius: var(--r-ctl); font-size: var(--fs-sub); line-height: 1.4; }
 .update-ready span { flex: 1; min-width: 0; }
-.update-ready button { flex-shrink: 0; min-height: 44px; padding: 0 16px; background: transparent; color: var(--go); border: 1px solid var(--border); border-radius: var(--r-ctl); font: inherit; font-weight: 600; cursor: pointer; }
-/* Settings → Problems on phones (admins). */
-.phone-problem { padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
-.phone-problem-head { display: flex; gap: 10px; font-weight: 600; font-size: 14px; }
-.phone-problem-head span:first-child { flex: 1; min-width: 0; }
-.phone-problem-when { font-weight: 400; color: var(--text-dim); white-space: nowrap; }
-.phone-problem-who { color: var(--text-dim); overflow-wrap: anywhere; }
-.phone-problem-msg { margin-top: 2px; overflow-wrap: anywhere; }
-.phone-problem-more summary { min-height: 44px; display: flex; align-items: center; color: var(--sand); cursor: pointer; }
-.phone-problem-more pre { margin: 4px 0 0; padding: 8px; max-height: 220px; overflow: auto; background: var(--surface-2); border-radius: var(--r-ctl); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-ready button { flex-shrink: 0; min-height: var(--tap); padding: 0 16px; background: var(--accent); color: var(--on-accent); border: 0; border-radius: var(--r-ctl); font: inherit; font-weight: 600; cursor: pointer; }
 /* On the map the page runs edge to edge on a phone; these two keep the gutter. */
 @media (max-width: 640px) {
   .layout--map > main.page > .crashed, .layout--map > main.page > .update-ready { margin: 12px 16px; }
 }
 
-/* An animal's name in Settings, which an admin taps to change. */
-.species-name { display: block; min-height: 44px; min-width: 44px; margin: -10px 0 -6px; padding: 10px 0 4px; background: none; border: 0; font: inherit; text-align: left; text-decoration: underline dotted var(--text-dim); text-underline-offset: 3px; cursor: pointer; }
-.species-name-form { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
-.species-name-form .input { font-size: 16px; min-height: 44px; }
-
-/* ── Language (Settings, and the sign-in page's small switch) ──
-   Each language is named in itself, so whoever can't read the one on screen still
-   finds their own. One glove-sized row each; the chosen one ticked. */
-.lang-rows { display: flex; flex-direction: column; gap: 2px; }
-.lang-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 52px; padding: 8px 12px; width: 100%;
-  background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0;
-  color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
-}
-.lang-row:first-child { border-top: 0; }
-.lang-row--on { color: var(--go); font-weight: 600; background: var(--surface-2); border-radius: var(--r-ctl); }
-.lang-row:disabled { cursor: default; }
-.lang-row-busy { font-size: 13px; color: var(--text-dim); font-weight: 400; }
-.lang-said { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
-.lang-said--err { color: var(--skip); }
+/* ── Language: the sign-in page's small switch ── a native list the phone opens
+   large, each language named in itself. (Settings' rows: pages/settings.css.) */
+.lang-said { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+.lang-said--err { color: var(--danger); }
 .lang-switch { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .lang-switch label { display: inline-flex; align-items: center; gap: 8px; color: var(--text-dim); }
 .lang-switch select {
-  min-height: 44px; padding: 0 12px; border-radius: var(--r-ctl);
-  background: var(--surface); color: var(--text); border: 1px solid var(--border); font: inherit; font-size: 14px;
+  appearance: none; -webkit-appearance: none;
+  min-height: 44px; padding: 0 36px 0 12px; border-radius: var(--r-ctl);
+  background: transparent var(--icon-caret-dim) right 10px center / 16px no-repeat; color: var(--text-dim); border: 1px solid transparent; font: inherit; font-size: var(--fs-sub); cursor: pointer;
 }
+.lang-switch select:hover { color: var(--text); border-color: var(--border); }
+.lang-switch select option { background: var(--surface-2); color: var(--text); }
 
 /* Words run longer in Finnish and Swedish ("Asetukset", "Inställningar"): a label
-   wraps or breaks inside its own box rather than pushing out of it. `hyphens` works
+   wraps or breaks inside its own box rather than pushing out of it. Tight sides,
+   so "Esta noche" still fits one line at 12px on a 320 phone. `hyphens` works
    where the phone has the language's hyphenation (the page says its language). */
 .tabbar .tab-label, .tab-more-btn .tab-label {
-  display: block; max-width: 100%; padding: 0 2px; text-align: center; line-height: 1.15;
+  display: block; max-width: 100%; padding: 0 1px; text-align: center; line-height: 1.15;
   overflow-wrap: anywhere; hyphens: auto;
 }
-button, .btn, .map-button, .photos-chip, .tn-chip, .an-chip, .hv-choice, .sp-answer, .lb-fix-choice {
+button, .btn, .tn-chip, .hv-choice, .sp-answer {
   overflow-wrap: break-word; hyphens: auto;
 }
-h1, h2, h3, .page-title, .bsheet-name, .settings-section-name { overflow-wrap: break-word; hyphens: auto; }
+h1, h2, h3, .page-title, .bsheet-name { overflow-wrap: break-word; hyphens: auto; }
+
+/* ── sign-in ── the one page outside the shell: the mark, two fields, one button. */
+.login-page { min-height: 100%; display: grid; grid-template-columns: minmax(0, 360px); justify-content: center; align-content: center; justify-items: center; gap: var(--s-6); padding: var(--s-6) var(--gutter); }
+.login-card { width: 100%; display: flex; flex-direction: column; }
+.login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: var(--s-8); font-size: var(--fs-title); font-weight: 600; letter-spacing: -0.01em; }
+.login-mark { width: 32px; height: 32px; color: var(--accent); }
+.login-title { margin: 0 0 var(--s-5); font-size: var(--fs-display); line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; }
+.login-hint { margin: 0 0 var(--s-4); font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+.login-card > .notice { margin-bottom: var(--s-4); }
+.login-error { margin: calc(-1 * var(--s-2)) 0 var(--s-3); font-size: var(--fs-sub); }
+.login-card > .btn + .btn { margin-top: var(--s-2); }
+.login-card > .btn .spinner { margin-right: var(--s-2); border-color: color-mix(in srgb, var(--on-accent) 25%, transparent); border-top-color: var(--on-accent); }

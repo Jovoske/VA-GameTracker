@@ -719,6 +719,9 @@ def test_the_notify_run_never_waits_behind_the_photo_check(monkeypatch):
         def rollback(self):
             pass
 
+        def execute(self, *_a, **_k):
+            return None
+
     monkeypatch.setattr(pipeline, "configure_logging", lambda **kw: None)
     monkeypatch.setattr(pipeline, "SessionLocal", lambda: _Null())
     monkeypatch.setattr("app.notifications.hold.deliver_held", lambda db: ran.append("held"))
@@ -743,8 +746,28 @@ def test_a_future_photo_time_never_reads_minus_minutes():
     now = datetime(2026, 10, 26, 22, 0, tzinfo=UTC)
     # A camera still on summer time after the clocks went back: 40 minutes ahead.
     assert _ago(now + timedelta(minutes=40), now) == "just now"
-    assert _dur(now + timedelta(minutes=40), now) == "0m"
-    assert _ago(now - timedelta(minutes=5), now) == "5m ago"
+    assert _dur(now + timedelta(minutes=40), now) == "0 min"
+    assert _ago(now - timedelta(minutes=5), now) == "5 min ago"
+
+
+@pytest.mark.parametrize(("lang", "said"), [
+    # As the app writes an age (frontend/src/i18n/*.ts time.minAgo, hAgo, dAgo).
+    ("en", ["just now", "5 min ago", "3 h ago", "1 d ago", "2 d ago"]),
+    ("fi", ["juuri nyt", "5 min sitten", "3 t sitten", "1 pv sitten", "2 pv sitten"]),
+    ("sv", ["nyss", "5 min sedan", "3 tim sedan", "1 d sedan", "2 d sedan"]),
+    ("nb", ["akkurat nå", "5 min siden", "3 t siden", "1 d siden", "2 d siden"]),
+    ("es", ["ahora mismo", "hace 5 min", "hace 3 h", "hace 1 d", "hace 2 d"]),
+])
+def test_an_age_reads_as_the_app_writes_one_in_every_language(lang, said):
+    from app.forecasting.alerts import _ago
+    from app.i18n import use
+
+    now = datetime(2026, 10, 26, 22, 0, tzinfo=UTC)
+    # The app rounds half up: 89 seconds is just now, 2 h 30 min is 3 h, 36 h is 2 d.
+    spans = [timedelta(seconds=89), timedelta(minutes=5), timedelta(hours=2, minutes=30),
+             timedelta(hours=26), timedelta(hours=36)]
+    with use(lang):
+        assert [_ago(now - span, now) for span in spans] == said
 
 
 def test_where_title_names_one_camera_or_counts_them():

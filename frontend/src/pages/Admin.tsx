@@ -1,18 +1,34 @@
+import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
+import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
+import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { KeyIcon } from '@phosphor-icons/react/dist/csr/Key'
+import { NotebookIcon } from '@phosphor-icons/react/dist/csr/Notebook'
+import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { ScanIcon } from '@phosphor-icons/react/dist/csr/Scan'
+import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
+import { TranslateIcon } from '@phosphor-icons/react/dist/csr/Translate'
+import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
+import { UserPlusIcon } from '@phosphor-icons/react/dist/csr/UserPlus'
+import { UsersIcon } from '@phosphor-icons/react/dist/csr/Users'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ageLabel, api, changePassword, noAnswer, peekMe, plainWords, signOut, whoAmI } from '../api'
+import { ageLabel, api, changePassword, noAnswer, peekMe, plainWords, signOut, whenLabel, whoAmI } from '../api'
 import { confirmSignOut } from '../sits'
 import { useOnServerLanguage } from '../hooks'
 import LanguagePicker from '../components/LanguagePicker'
-import { type Key, LANGS, fmtDate, fmtList, lasted, t, tOr, tn, useLang } from '../i18n'
+import { type Key, LANGS, fmtList, fmtNumber, lasted, t, tOr, tn, useLang } from '../i18n'
 import HarvestBook from '../components/HarvestBook'
 import AccessRequests from '../components/AccessRequests'
 import NotificationSettings from '../components/NotificationSettings'
 import { resetChoices } from '../components/PhotoFix'
 import PhoneProblems from '../components/PhoneProblems'
-import { BackupRows, type BackupStatus, DiskRow, type Disk, type RestoreCheck, UpdateStatus, type VersionInfo } from '../components/ServerStatus'
-import SettingsSection from '../components/SettingsSection'
+import { BackupRows, type BackupStatus, DiskRow, type Disk, JobRows, type RestoreCheck, type ScheduledJob, ServerHealth, UpdateStatus, type VersionInfo, serverProblems } from '../components/ServerStatus'
+import SettingsSection, { Said, say } from '../components/SettingsSection'
 import Toggle from '../components/Toggle'
+import './settings.css'
 
 type Status = {
   cameras: number
@@ -30,6 +46,8 @@ type Status = {
   // The nightly backup and the weekly restore test; null when never run here.
   backup?: BackupStatus | null
   restore_check?: RestoreCheck | null
+  // The scheduled jobs (fetching photos, alerts, the plan), each with how its last run went.
+  jobs?: ScheduledJob[] | null
 }
 /** The AI pass (app.ai.checking): its backlog, what it gave up on, why it stopped. */
 type AiStatus = {
@@ -183,55 +201,53 @@ function UboxImportFields({
   disabled: boolean
 }) {
   return (
-    <fieldset style={{ border: 0, margin: 0, padding: 0 }} disabled={disabled}>
-      <legend style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{t('admin.limits')}</legend>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-        <label htmlFor={`${prefix}-interval`} style={{ flex: '1 1 170px', fontSize: 13 }}>
-          {t('admin.minGap')}
+    <fieldset disabled={disabled}>
+      <legend>{t('admin.limits')}</legend>
+      <div className="set-pair">
+        <div className="field">
+          <label className="field-label" htmlFor={`${prefix}-interval`}>{t('admin.minGap')}</label>
           <input id={`${prefix}-interval`} className="input" type="number" inputMode="numeric"
-            min={10} max={3600} step={1} required value={limits.interval} style={{ marginTop: 5 }}
+            min={10} max={3600} step={1} required value={limits.interval}
             aria-describedby={`${prefix}-help`}
             onChange={(e) => onChange({ ...limits, interval: e.target.value })} />
-        </label>
-        <label htmlFor={`${prefix}-daily`} style={{ flex: '1 1 170px', fontSize: 13 }}>
-          {t('admin.maxDay')}
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor={`${prefix}-daily`}>{t('admin.maxDay')}</label>
           <input id={`${prefix}-daily`} className="input" type="number" inputMode="numeric"
-            min={1} max={5000} step={1} required value={limits.daily} style={{ marginTop: 5 }}
+            min={1} max={5000} step={1} required value={limits.daily}
             aria-describedby={`${prefix}-help`}
             onChange={(e) => onChange({ ...limits, daily: e.target.value })} />
-        </label>
+        </div>
       </div>
-      <div id={`${prefix}-help`} style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>
-        {t('admin.limitsHelp')}
-      </div>
+      <p id={`${prefix}-help`} className="field-hint">{t('admin.limitsHelp')}</p>
     </fieldset>
   )
 }
-// Every button here is a glove's height (44 px): Hide, Remove and Edit limits were
-// 27 px, with Hide 10 px from the advice switch (audit D-15, I-16).
-const smallBtn = {
-  background: 'var(--surface-2)',
-  border: '1px solid var(--border)',
-  color: 'var(--text-dim)',
-  borderRadius: 'var(--r-ctl)',
-  minHeight: 44,
-  padding: '8px 12px',
-  fontSize: 13,
-  cursor: 'pointer',
-  flexShrink: 0,
-} as const
-// The buttons a hunter needs when a login breaks: the same size, in full colour.
-const loginBtn = { ...smallBtn, padding: '8px 14px', color: 'var(--text)' } as const
-// The green buttons that aren't full width.
-const goBtn = { width: 'auto', padding: '9px 14px', minHeight: 44 } as const
+
+/** A short answer under a form: what it did, or why it didn't. */
+function Answer({ text, err = false }: { text: string; err?: boolean }) {
+  return (
+    <div className={`notice set-msg${err ? ' notice--danger' : ''}`} role={err ? 'alert' : 'status'}>
+      {err && <WarningIcon size={20} aria-hidden="true" />}
+      <div className="notice-body"><span className="notice-text">{text}</span></div>
+    </div>
+  )
+}
 
 /**
  * An animal's name in the app, which an admin can change: "Hare" for the hares and
  * rabbits the model can't tell apart, on an estate that has no rabbits. Every list,
  * chip, alert and gallery uses it. Tap the name to change it; "Use the app's name"
- * goes back to the one it started with.
+ * goes back to the one it started with. The row's switch and Hide sit beside it.
  */
-function SpeciesName({ sp, canEdit, onSaved }: { sp: Species; canEdit: boolean; onSaved: (s: Species) => void }) {
+function SpeciesRow({ sp, admin, busy, onSaved, onToggle, onHide }: {
+  sp: Species
+  admin: boolean
+  busy: boolean
+  onSaved: (s: Species) => void
+  onToggle: () => void
+  onHide: () => void
+}) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(sp.common_name)
   const [saving, setSaving] = useState(false)
@@ -259,42 +275,72 @@ function SpeciesName({ sp, canEdit, onSaved }: { sp: Species; canEdit: boolean; 
     }
   }
 
-  const style = { fontSize: 14, color: sp.huntable ? 'var(--text)' : 'var(--text-dim)' }
-  if (!canEdit) return <div style={style}>{sp.common_name}</div>
-  if (!editing) {
-    return (
-      <button type="button" className="species-name" style={style} aria-label={t('cameras.renameNamed', { name: sp.common_name })}
-        onClick={() => { setDraft(sp.common_name); setErr(''); setEditing(true) }}>
-        {sp.common_name}
-      </button>
-    )
-  }
+  const seen = <span className="row-sub">{t('alertsSet.sightings', { count: sp.detections })}</span>
   return (
-    <form className="species-name-form" aria-busy={saving} onSubmit={(e) => { e.preventDefault(); void save(draft) }}
-      onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); setEditing(false) } }}>
-      <label htmlFor={field} className="sr-only">{t('admin.nameFor', { name: sp.common_name })}</label>
-      <input id={field} className="input" value={draft} maxLength={40} autoFocus disabled={saving}
-        aria-invalid={!!err} onChange={(e) => { setDraft(e.target.value); setErr('') }} />
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        <button type="submit" style={loginBtn} disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
-        <button type="button" style={loginBtn} disabled={saving} onClick={() => setEditing(false)}>{t('common.cancel')}</button>
-        {sp.default_name && sp.default_name !== sp.common_name && (
-          <button type="button" style={loginBtn} disabled={saving} onClick={() => void save(null)}>
-            {t('admin.appName', { name: sp.default_name })}
+    <div>
+      <div className="set-item" data-off={!sp.huntable || undefined}>
+        {admin ? (
+          <button type="button" className="species-name" aria-expanded={editing}
+            aria-label={t('cameras.renameNamed', { name: sp.common_name })}
+            onClick={() => { setDraft(sp.common_name); setErr(''); setEditing(!editing) }}>
+            <span className="row-label">{sp.common_name}<PencilSimpleIcon size={14} aria-hidden="true" /></span>
+            {seen}
           </button>
+        ) : (
+          <div className="row-main"><span className="row-label">{sp.common_name}</span>{seen}</div>
+        )}
+        {admin ? (
+          <>
+            <button type="button" className="icon-btn" disabled={busy}
+              aria-label={t('admin.hideLabel', { name: sp.common_name })} title={t('admin.hideLabel', { name: sp.common_name })}
+              onClick={onHide}>
+              <EyeSlashIcon size={20} aria-hidden="true" />
+            </button>
+            <Toggle on={sp.huntable} disabled={busy} onChange={onToggle} label={t('admin.inAdviceOf', { name: sp.common_name })} />
+          </>
+        ) : (
+          <span className="row-value">{sp.huntable ? t('admin.inAdvice') : t('common.off')}</span>
         )}
       </div>
-      {err && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--skip)' }}>{err}</p>}
-    </form>
+      {editing && (
+        <form className="species-edit" aria-busy={saving} onSubmit={(e) => { e.preventDefault(); void save(draft) }}
+          onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); setEditing(false) } }}>
+          <div className="field">
+            <label htmlFor={field} className="field-label">{t('admin.nameFor', { name: sp.common_name })}</label>
+            <input id={field} className="input" value={draft} maxLength={40} autoFocus disabled={saving} enterKeyHint="done"
+              aria-invalid={!!err} onChange={(e) => { setDraft(e.target.value); setErr('') }} />
+            {err && <p className="field-error" role="alert">{err}</p>}
+          </div>
+          <div className="set-actions">
+            <button type="submit" className="btn btn--small btn--inline" disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
+            <button type="button" className="btn btn--secondary btn--small btn--inline" disabled={saving} onClick={() => setEditing(false)}>{t('common.cancel')}</button>
+            {sp.default_name && sp.default_name !== sp.common_name && (
+              <button type="button" className="btn btn--quiet btn--small btn--inline" disabled={saving} onClick={() => void save(null)}>
+                {t('admin.appName', { name: sp.default_name })}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+    </div>
   )
 }
 
 /** Anything in System the owner should act on: shown beside its heading when folded. */
 function systemNeedsLook(s: Status): boolean {
-  if (s.disk?.low) return true
-  if ('backup' in s && (!s.backup || !s.backup.ok || s.backup.late)) return true
-  return !!s.restore_check && !s.restore_check.ok
+  return serverProblems(s) > 0
 }
+
+/** A login's state as a badge on its name: working, or needs a look. */
+function loginBadge(a: CamAccount): JSX.Element | null {
+  if (!a.active) return <span className="badge">{t('common.off')}</span>
+  if (a.importing) return null
+  if (needsLook(a)) return <span className="badge badge--warn">{t('admin.needsLook')}</span>
+  if (a.status.state === 'ok' || a.status.state === 'busy') return <span className="badge badge--ok">{t('set.working')}</span>
+  return null
+}
+
+const warnBadge = (text: string) => <span className="badge badge--warn">{text}</span>
 
 export default function Admin() {
   const nav = useNavigate()
@@ -333,8 +379,9 @@ export default function Admin() {
   const [reenterBusy, setReenterBusy] = useState(false)
   const [reenterMsg, setReenterMsg] = useState<{ id: string; text: string } | null>(null)
   const importPoll = useRef<number | null>(null)
-  const [pw, setPw] = useState({ current: '', next: '' })
-  const [pwMsg, setPwMsg] = useState('')
+  const [pw, setPw] = useState({ current: '', next: '', again: '' })
+  const [pwMsg, setPwMsg] = useState<{ text: string; err: boolean } | null>(null)
+  const [pwTried, setPwTried] = useState(false)
   const [pwBusy, setPwBusy] = useState(false)
   // Only an admin changes the animals, the people and the server's own settings; the
   // server refuses anyone else, so nobody else is offered them (audit D-12, I-15).
@@ -379,7 +426,7 @@ export default function Admin() {
       }
       dismissNudge()
     } catch (e) {
-      setSpeciesErr((e as Error).message)
+      say((e as Error).message, 'err')
     }
     setSavingId(null)
   }
@@ -564,16 +611,20 @@ export default function Admin() {
   // password" after the first had changed it (audit D-24).
   async function changePw() {
     if (pwBusy) return
+    // The new one typed twice, so a slip of the thumb doesn't lock anyone out.
+    setPwTried(true)
+    if (pw.next !== pw.again) return
     setPwBusy(true)
-    setPwMsg('')
+    setPwMsg(null)
     try {
       const note = await changePassword(pw.current, pw.next)
-      setPw({ current: '', next: '' })
-      setPwMsg(note)
+      setPw({ current: '', next: '', again: '' })
+      setPwTried(false)
+      setPwMsg({ text: note, err: false })
     } catch (e) {
       setPwMsg(noAnswer(e) === 'timeout'
-        ? t('admin.pwMaybe')
-        : t('admin.pwNot', { why: (e as Error).message }))
+        ? { text: t('admin.pwMaybe'), err: false }
+        : { text: t('admin.pwNot', { why: (e as Error).message }), err: true })
     } finally {
       setPwBusy(false)
     }
@@ -583,13 +634,13 @@ export default function Admin() {
     const next = !s.huntable
     setSavingId(s.id)
     setSpecies((list) => list.map((x) => (x.id === s.id ? { ...x, huntable: next } : x)))
-    setSpeciesErr('')
     try {
       await api(`/species/${s.id}`, { method: 'PATCH', body: JSON.stringify({ huntable: next }) })
+      say(t('common.saved'))
     } catch (e) {
       // Back as it was, and why: a switch that just flips back reads as a bug.
       setSpecies((list) => list.map((x) => (x.id === s.id ? { ...x, huntable: !next } : x)))
-      setSpeciesErr(t('admin.spNotChanged', { name: s.common_name, why: (e as Error).message }))
+      say(t('admin.spNotChanged', { name: s.common_name, why: (e as Error).message }), 'err')
     }
     setSavingId(null)
   }
@@ -602,13 +653,13 @@ export default function Admin() {
     setSavingId(s.id)
     const before = s
     setSpecies((list) => list.map((x) => (x.id === s.id ? { ...x, hidden, huntable: hidden ? false : x.huntable } : x)))
-    setSpeciesErr('')
     try {
       await api(`/species/${s.id}`, { method: 'PATCH', body: JSON.stringify({ hidden }) })
       resetChoices()
+      say(t('common.saved'))
     } catch (e) {
       setSpecies((list) => list.map((x) => (x.id === s.id ? before : x)))
-      setSpeciesErr(t('admin.spNotChanged', { name: s.common_name, why: (e as Error).message }))
+      say(t('admin.spNotChanged', { name: s.common_name, why: (e as Error).message }), 'err')
     }
     setSavingId(null)
   }
@@ -626,476 +677,528 @@ export default function Admin() {
   const notGame = shown.filter((s) => s.huntable && s.big_game === false)
   const hiddenOnes = species.filter((s) => s.hidden)
   const onCount = shown.filter((s) => s.huntable).length
+  const loginsToLook = accounts.filter(needsLook).length
+  const versionLook = !!version && (version.deploy?.late || (!!version.deploy?.failed && version.deploy.failed.commit !== version.deploy.running))
+  const pwMismatch = pwTried && pw.again !== '' && pw.next !== pw.again
+
+  function leave() {
+    if (!confirmSignOut()) return
+    signOut()
+    nav('/login')
+  }
 
   return (
-    <div style={{ maxWidth: 560, margin: '0 auto' }}>
-      <h1 className="page-title">{t('nav.settings')}</h1>
+    <div className="settings">
+      <header className="page-head"><div className="page-head-text"><h1 className="page-title">{t('nav.settings')}</h1></div></header>
 
-      <SettingsSection id="language" title={t('lang.title')} summary={LANGS.find((l) => l.code === lang)?.name}>
-        <p className="settings-hint">{t('lang.hint')}</p>
-        <LanguagePicker />
-      </SettingsSection>
-
-      <SettingsSection id="advice" title={t('admin.advice')}
-        summary={species.length > 0 ? t('admin.adviceOn', { n: onCount, count: shown.length }) : undefined}>
-        {admin || !me ? (
-          <p className="settings-hint">{t('admin.adviceHint')}{admin ? ` ${t('admin.adviceRename')}` : ''}</p>
-        ) : (
-          <p className="settings-hint" data-readonly="advice">{t('admin.adviceReadonly')}</p>
-        )}
-        {speciesErr && species.length > 0 && <p role="alert" style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--skip)' }}>{speciesErr}</p>}
-        {!nudgeGone && admin && notGame.length > 0 && (
-          <div className="status-panel" data-nudge style={{ marginBottom: 10 }}>
-            {t('admin.nudge', { count: notGame.length, names: fmtList(notGame.map((sp) => sp.common_name)) })}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-              <button type="button" style={loginBtn} disabled={savingId === 'nudge'} onClick={() => adviceGameOnly(notGame)}>
-                {savingId === 'nudge' ? t('admin.turningOff') : t('admin.turnOff')}
-              </button>
-              <button type="button" style={loginBtn} onClick={dismissNudge}>{t('admin.keepThem')}</button>
-            </div>
+      {/* ── Account ── who this is first, sign out last. */}
+      <h2 className="group-title">{t('set.account')}</h2>
+      <div className="group set-group" id="account">
+        <div className="row set-id">
+          <span className="row-icon" aria-hidden="true"><UserCircleIcon size={20} /></span>
+          <div className="row-main">
+            <span className="row-sub">{t('admin.signedInAs')}</span>
+            {/* Too long for the row, an address breaks after its @, not mid-word. */}
+            <span className="row-label">{me ? <>{me.email.split('@')[0]}@<wbr />{me.email.split('@').slice(1).join('@')}</> : <span className="skeleton skeleton--text set-name-wait" />}</span>
           </div>
-        )}
-        {species.length === 0 ? (
-          speciesErr ? (
-            <div role="alert" style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 0' }}>
-              {t('admin.couldntAnimals', { why: speciesErr })}
-              <button className="text-action" onClick={loadSpecies}>{t('common.tryAgain')}</button>
+          {me && <span className="badge badge--plain">{tOr(`role.${me.role}Cap`, me.role)}</span>}
+        </div>
+
+        <SettingsSection id="language" icon={<TranslateIcon size={20} />} title={t('lang.title')} summary={LANGS.find((l) => l.code === lang)?.name}>
+          <LanguagePicker onSaid={say} />
+        </SettingsSection>
+
+        <SettingsSection id="password" icon={<KeyIcon size={20} />} title={t('login.password')}>
+          <form className="set-form" onSubmit={(e) => { e.preventDefault(); void changePw() }} aria-busy={pwBusy} noValidate>
+            <div className="field">
+              <label className="field-label" htmlFor="pw-current">{t('admin.currentPw')}</label>
+              <input id="pw-current" className="input" type="password" value={pw.current} disabled={pwBusy}
+                onChange={(e) => setPw({ ...pw, current: e.target.value })} autoComplete="current-password" enterKeyHint="next" />
             </div>
-          ) : speciesLoaded ? (
-            <div data-species="none" style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 0' }}>
-              {t('admin.noAnimals')}
+            <div className="field">
+              <label className="field-label" htmlFor="pw-new">{t('admin.newPw')}</label>
+              <input id="pw-new" className="input" type="password" value={pw.next} disabled={pwBusy} aria-describedby="pw-new-hint"
+                onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" enterKeyHint="next" />
+              <p id="pw-new-hint" className="field-hint">{t('set.pwHint')}</p>
             </div>
+            <div className="field">
+              <label className="field-label" htmlFor="pw-again">{t('set.pwAgain')}</label>
+              <input id="pw-again" className="input" type="password" value={pw.again} disabled={pwBusy} aria-invalid={pwMismatch}
+                onChange={(e) => setPw({ ...pw, again: e.target.value })} autoComplete="new-password" enterKeyHint="done" />
+              {pwMismatch && <p className="field-error" role="alert">{t('set.pwMismatch')}</p>}
+            </div>
+            <button className="btn" type="submit" disabled={pwBusy || !pw.current || pw.next.length < 8 || !pw.again}>
+              {pwBusy ? t('admin.changing') : t('admin.changePw')}
+            </button>
+          </form>
+          {pwMsg && <Answer text={pwMsg.text} err={pwMsg.err} />}
+        </SettingsSection>
+
+        <button type="button" className="row row--danger" onClick={leave}>
+          <span className="row-icon" aria-hidden="true"><SignOutIcon size={20} /></span>
+          <span className="row-main"><span className="row-label">{t('nav.signOut')}</span></span>
+        </button>
+      </div>
+
+      {/* ── Alerts ── what this phone is told, and when. */}
+      <h2 className="group-title">{t('set.alerts')}</h2>
+      <div className="group set-group">
+        <NotificationSettings />
+      </div>
+
+      {/* ── Hunting ── the animals the evening advice is about, and the harvest. */}
+      <h2 className="group-title">{t('set.hunting')}</h2>
+      <div className="group set-group">
+        <SettingsSection id="advice" icon={<PawPrintIcon size={20} />} title={t('admin.advice')}
+          summary={species.length > 0 ? t('admin.adviceOn', { n: onCount, count: shown.length }) : undefined}>
+          {admin || !me ? (
+            <p className="set-hint">{t('admin.adviceHint')}{admin ? ` ${t('admin.adviceRename')}` : ''}</p>
           ) : (
-            <div style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 0' }}>{t('common.loading')}</div>
-          )
-        ) : (
-          shown.map((s) => (
-            <div
-              key={s.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '8px 0',
-                borderTop: '1px solid var(--border)',
-              }}
-            >
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <SpeciesName sp={s} canEdit={admin}
-                  onSaved={(next) => setSpecies((list) => list.map((x) => (x.id === next.id ? next : x)))} />
-                <div style={{ fontSize: 11, color: 'var(--text-dim)', fontVariantNumeric: 'tabular-nums' }}>
-                  {t('alertsSet.sightings', { count: s.detections })}
-                </div>
-              </div>
-              {admin ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                  <button type="button" style={smallBtn} disabled={savingId === s.id}
-                    aria-label={t('admin.hideLabel', { name: s.common_name })} onClick={() => hideSpecies(s, true)}>
-                    {t('admin.hide')}
-                  </button>
-                  <Toggle
-                    on={s.huntable}
-                    disabled={savingId === s.id}
-                    onChange={() => toggleSpecies(s)}
-                    label={t('admin.inAdviceOf', { name: s.common_name })}
-                  />
-                </div>
-              ) : (
-                <span style={{ fontSize: 13, color: s.huntable ? 'var(--text)' : 'var(--text-dim)' }}>
-                  {s.huntable ? t('admin.inAdvice') : t('common.off')}
-                </span>
-              )}
-            </div>
-          ))
-        )}
-        {hiddenOnes.length > 0 && (
-          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>{t('admin.hiddenEverywhere')}</div>
-            {hiddenOnes.map((s) => (
-              <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 0' }}>
-                <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>{s.common_name}</div>
-                {admin && <button type="button" style={smallBtn} disabled={savingId === s.id}
-                  aria-label={t('admin.showAgainLabel', { name: s.common_name })} onClick={() => hideSpecies(s, false)}>
-                  {t('admin.showAgain')}
-                </button>}
-              </div>
-            ))}
-          </div>
-        )}
-      </SettingsSection>
-
-      <NotificationSettings />
-
-      <SettingsSection id="accounts" title={t('fresh.cameraLogins')}
-        summary={accounts.some(needsLook)
-          ? <span style={{ color: 'var(--skip)' }}>{t('admin.needAttention', { count: accounts.filter(needsLook).length })}</span>
-          : accounts.length > 0 ? t('admin.logins', { count: accounts.length }) : undefined}>
-        <p className="settings-hint">{t('admin.loginsHint')}</p>
-        {accounts.map((a) => {
-          const line = loginLine(a)
-          return (
-          <div key={a.id} data-login={a.id} style={{ padding: '12px 0', borderTop: '1px solid var(--border)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <div style={{ minWidth: 0, flex: '1 1 200px' }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 7 }}>
-                  <span style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{a.label}</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-dim)', border: '1px solid var(--border)', borderRadius: 'var(--r-chip)', padding: '1px 6px' }}>
-                    {providerName(a.provider)}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', overflowWrap: 'anywhere' }}>
-                  {t('animals.cameras', { count: a.cameras })}{a.primary ? ` · ${t('admin.estatesOwn')}` : a.added_by_removed ? '' : a.owner ? ` · ${t('admin.addedBy', { name: a.owner })}` : ''}
-                </div>
-                {a.added_by_removed && (
-                  <div data-removed-owner style={{ fontSize: 12, color: 'var(--sand)', overflowWrap: 'anywhere', marginTop: 2 }}>
-                    {a.owner ? t('admin.removedOwnerNow', { name: a.added_by_removed, owner: a.owner }) : t('admin.removedOwner', { name: a.added_by_removed })}
-                  </div>
-                )}
-                <div className="login-status" data-state={a.importing ? 'importing' : a.status.state} role={line.warn ? 'alert' : undefined}
-                  style={{ fontSize: 13, lineHeight: 1.45, marginTop: 4, color: line.warn ? 'var(--skip)' : 'var(--text-dim)' }}>
-                  {line.text}
-                </div>
-              </div>
-              {a.can_remove && (
-                <button type="button" onClick={() => delAccount(a)} style={loginBtn}
-                  disabled={limitsBusy} aria-label={t('admin.removeNamed', { name: a.label })}>{t('common.remove')}</button>
-              )}
-            </div>
-            {a.can_edit && !a.primary && a.active && reentering?.id !== a.id && a.status.password_problem && (
-              <button type="button" style={{ ...loginBtn, marginTop: 8 }} onClick={() => { setReenterMsg(null); setReentering({ id: a.id, password: '' }) }}
-                aria-label={t('admin.reenterLabel', { name: a.label })}>{t('admin.reenter')}</button>
-            )}
-            {reentering?.id === a.id && (
-              <form onSubmit={(e) => { e.preventDefault(); void reenterPassword() }} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-                <label htmlFor={`reenter-${a.id}`} style={{ fontSize: 13 }}>
-                  {t('admin.passwordFor', { provider: providerName(a.provider), user: a.username ?? '' })}
-                  <input id={`reenter-${a.id}`} className="input" type="password" required autoFocus value={reentering.password}
-                    disabled={reenterBusy} style={{ marginTop: 5 }} autoComplete="new-password"
-                    onChange={(e) => setReentering({ id: a.id, password: e.target.value })} />
-                </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn" type="submit" disabled={reenterBusy || !reentering.password} style={goBtn}>
-                    {reenterBusy ? t('admin.checkingWith', { provider: providerName(a.provider) }) : t('admin.savePassword')}
-                  </button>
-                  <button type="button" style={loginBtn} disabled={reenterBusy} onClick={() => setReentering(null)}>{t('common.cancel')}</button>
-                </div>
-              </form>
-            )}
-            {reenterMsg?.id === a.id && <div role="status" style={{ marginTop: 8, fontSize: 13, color: 'var(--text-dim)' }}>{reenterMsg.text}</div>}
-            {a.provider === 'ubox' && editingLimits?.id !== a.id && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 }}>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', flex: '1 1 200px' }}>
-                  {t('admin.perCamera', { s: a.ubox_min_interval_seconds, n: a.ubox_max_images_per_day })}
-                </div>
-                {a.can_edit && <button type="button" style={smallBtn} disabled={limitsBusy}
-                  aria-label={t('admin.editLimitsFor', { name: a.label })}
-                  onClick={() => setEditingLimits({
-                    id: a.id, interval: String(a.ubox_min_interval_seconds), daily: String(a.ubox_max_images_per_day),
-                  })}>{t('admin.editLimits')}</button>}
-              </div>
-            )}
-            {a.provider === 'ubox' && a.last_import && (
-              <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5, marginTop: 8 }}>
-                {t('admin.lastImport', {
-                  when: a.last_import.at ? ` (${fmtDate(a.last_import.at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })})` : '',
-                  added: a.last_import.downloaded, close: a.last_import.interval_skipped, daily: a.last_import.daily_limit_skipped,
-                })}
-                {a.last_import.no_image > 0 && ` ${t('admin.noPhotoN', { n: a.last_import.no_image })}`}
-                {a.last_import.failed > 0 && ` ${t('admin.failedN', { n: a.last_import.failed })}`}
-                {a.last_import.error && a.last_import.error !== a.status.error && <div style={{ marginTop: 4 }}>{t('admin.problem', { why: a.last_import.error })}</div>}
-              </div>
-            )}
-            {a.provider === 'ubox' && editingLimits?.id === a.id && (
-              <form onSubmit={(e) => { e.preventDefault(); void saveImportLimits() }} style={{ marginTop: 14 }}>
-                <UboxImportFields prefix={`account-${a.id}`} limits={editingLimits} disabled={limitsBusy}
-                  onChange={(limits) => setEditingLimits({ id: a.id, ...limits })} />
-                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                  <button className="btn" type="submit" disabled={limitsBusy} style={goBtn}>
-                    {limitsBusy ? t('common.saving') : t('admin.saveLimits')}
-                  </button>
-                  <button type="button" style={smallBtn} disabled={limitsBusy}
-                    onClick={() => setEditingLimits(null)}>{t('common.cancel')}</button>
-                </div>
-              </form>
-            )}
-          </div>
-          )
-        })}
-        {viewer ? (
-          <p className="settings-hint" style={{ marginTop: 10 }}>{t('admin.membersAdd')}</p>
-        ) : (
-        <form aria-label={t('cameraSetup.add')} onSubmit={(e) => { e.preventDefault(); void addAccount() }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-          <h3 style={{ margin: '8px 0 0', fontSize: 16 }}>{t('cameraSetup.add')}</h3>
-          <p className="settings-hint" style={{ margin: 0 }}>{t('cameraSetup.chooseHint')}</p>
-          <label htmlFor="camera-provider" style={{ fontSize: 13 }}>
-            {t('cameraSetup.brand')}
-            <select id="camera-provider" className="input" value={newAcct.provider} disabled={acctBusy}
-              style={{ marginTop: 5 }}
-              onChange={(e) => { setNewAcct(emptyCamera(e.target.value as CameraProvider | '')); setAcctMsg('') }}>
-              <option value="">{t('cameraSetup.choose')}</option>
-              <option value="spypoint">SPYPOINT</option>
-              <option value="ubox">UBox Pro</option>
-              <option value="nordic">{t('cameraSetup.nordicLabel')}</option>
-              {admin && <option value="suntek_email">{t('cameraSetup.emailOption')}</option>}
-              {admin && <option value="suntek_ftp">{t('cameraSetup.ftpOption')}</option>}
-            </select>
-          </label>
-          {!admin && <p className="settings-hint" style={{ margin: 0 }}>{t('cameraSetup.adminInbox')}</p>}
-          {newAcct.provider && <>
-          {inbox && <>
-            <p className="settings-hint" style={{ margin: 0 }}>{t(newAcct.provider === 'suntek_email' ? 'cameraSetup.emailHint' : 'cameraSetup.ftpHint')}</p>
-            {newAcct.provider === 'suntek_ftp' && <label htmlFor="camera-transport" style={{ fontSize: 13 }}>
-              {t('cameraSetup.transport')}
-              <select id="camera-transport" className="input" disabled={acctBusy} value={newAcct.transport}
-                style={{ marginTop: 5 }} onChange={e => setNewAcct({ ...newAcct, transport: e.target.value })}>
-                <option value="ftps">{t('cameraSetup.ftpsLabel')}</option>
-                <option value="ftp">{t('cameraSetup.ftpLabel')}</option>
-              </select>
-            </label>}
-            {newAcct.transport === 'ftp' && <p className="settings-hint" style={{ margin: 0 }}>{t('cameraSetup.plainFtp')}</p>}
-            <label htmlFor="camera-host" style={{ fontSize: 13 }}>{t('cameraSetup.host')}
-              <input id="camera-host" className="input" required disabled={acctBusy} value={newAcct.host}
-                placeholder={t(newAcct.provider === 'suntek_email' ? 'cameraSetup.mailHost' : 'cameraSetup.ftpHost')}
-                autoCapitalize="none" spellCheck={false} style={{ marginTop: 5 }} onChange={e => setNewAcct({ ...newAcct, host: e.target.value })} />
-            </label>
-            <label htmlFor="camera-port" style={{ fontSize: 13 }}>{t('cameraSetup.port')}
-              <input id="camera-port" className="input" type="number" min="1" max="65535" required disabled={acctBusy}
-                value={newAcct.port} style={{ marginTop: 5 }} onChange={e => setNewAcct({ ...newAcct, port: e.target.value })} />
-            </label>
-            <label htmlFor="camera-folder" style={{ fontSize: 13 }}>{t('cameraSetup.folder')}
-              <input id="camera-folder" className="input" required disabled={acctBusy} value={newAcct.folder}
-                style={{ marginTop: 5 }} onChange={e => setNewAcct({ ...newAcct, folder: e.target.value })} />
-            </label>
-            {newAcct.provider === 'suntek_email' && <label htmlFor="camera-sender" style={{ fontSize: 13 }}>{t('cameraSetup.sender')}
-              <input id="camera-sender" className="input" type="email" disabled={acctBusy} value={newAcct.sender}
-                style={{ marginTop: 5 }} onChange={e => setNewAcct({ ...newAcct, sender: e.target.value })} />
-            </label>}
-            <label htmlFor="camera-timezone" style={{ fontSize: 13 }}>{t('cameraSetup.timezone')}
-              <input id="camera-timezone" className="input" required disabled={acctBusy} value={newAcct.timezone}
-                placeholder={t('cameraSetup.timezoneExample')} style={{ marginTop: 5 }} onChange={e => setNewAcct({ ...newAcct, timezone: e.target.value })} />
-            </label>
-          </>}
-          <label htmlFor="camera-email" style={{ fontSize: 13 }}>
-            {inbox ? t('cameraSetup.username') : t('admin.providerEmail', { provider: providerName(newAcct.provider) })}
-            <input id="camera-email" className="input" type={inbox ? 'text' : 'email'} required value={newAcct.username}
-              disabled={acctBusy} style={{ marginTop: 5 }}
-              onChange={(e) => setNewAcct({ ...newAcct, username: e.target.value })} autoComplete="off" />
-          </label>
-          <label htmlFor="camera-password" style={{ fontSize: 13 }}>
-            {inbox ? t('cameraSetup.password') : t('admin.providerPassword', { provider: providerName(newAcct.provider) })}
-            <input id="camera-password" className="input" type="password" required value={newAcct.password}
-              disabled={acctBusy} style={{ marginTop: 5 }}
-              onChange={(e) => setNewAcct({ ...newAcct, password: e.target.value })} autoComplete="new-password" />
-          </label>
-          <label htmlFor="camera-label" style={{ fontSize: 13 }}>
-            {inbox ? t('cameraSetup.cameraName') : t('admin.nameOptional')}
-            <input required={inbox} id="camera-label" className="input" placeholder={t('admin.namePlaceholder')} value={newAcct.label}
-              disabled={acctBusy} style={{ marginTop: 5 }}
-              onChange={(e) => setNewAcct({ ...newAcct, label: e.target.value })} />
-          </label>
-          {newAcct.provider === 'ubox' && (
-            <UboxImportFields prefix="new-account" limits={newAcct} disabled={acctBusy}
-              onChange={(limits) => setNewAcct({ ...newAcct, ...limits })} />
+            <p className="set-hint" data-readonly="advice">{t('admin.adviceReadonly')}</p>
           )}
-          <button className="btn" type="submit" style={goBtn}
-            disabled={acctBusy || !newAcct.username.trim() || !newAcct.password}>
-            {acctBusy ? t('admin.checkingWith', { provider: providerName(newAcct.provider) }) : t('cameraSetup.connect')}
-          </button>
-          </>}
-        </form>
-        )}
-        {acctMsg && <div role="status" style={{ marginTop: 10, fontSize: 13, color: 'var(--text-dim)' }}>{acctMsg}</div>}
-      </SettingsSection>
-
-      {me && !viewer && <HarvestBook admin={admin} />}
-
-      {admin && <AccessRequests onApproved={() => {
-        api<UserRow[]>('/users').then(setUsers).catch(() => {})
-      }} />}
-
-      {admin && (
-        <SettingsSection id="people" title={t('admin.people')}
-          summary={users.length > 0 ? t('admin.peopleN', { count: users.length }) : undefined}>
-          <p className="settings-hint">{t('admin.peopleHint')}</p>
-          {users.map((u) => (
-            <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid var(--border)' }}>
-              <div style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {u.email}{u.is_you ? ` ${t('admin.you')}` : ''}
+          {!nudgeGone && admin && notGame.length > 0 && (
+            <div className="notice notice--warn set-nudge" data-nudge role="status">
+              <WarningIcon size={20} aria-hidden="true" />
+              <div className="notice-body">
+                <span className="notice-text">{t('admin.nudge', { count: notGame.length, names: fmtList(notGame.map((sp) => sp.common_name)) })}</span>
+                <div className="notice-actions">
+                  <button type="button" className="btn btn--secondary btn--small btn--inline" disabled={savingId === 'nudge'} onClick={() => adviceGameOnly(notGame)}>
+                    {savingId === 'nudge' ? t('admin.turningOff') : t('admin.turnOff')}
+                  </button>
+                  <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={dismissNudge}>{t('admin.keepThem')}</button>
+                </div>
               </div>
-              <span style={{ fontSize: 11, color: u.role === 'admin' ? 'var(--sand)' : 'var(--text-dim)', border: '1px solid var(--border)', borderRadius: 'var(--r-ctl)', padding: '1px 7px' }}>
-                {tOr(`role.${u.role}`, u.role)}
-              </span>
-              {!u.is_you && <button onClick={() => delUser(u)} style={smallBtn} disabled={userBusy} aria-label={t('admin.removeNamed', { name: u.email })}>{t('common.remove')}</button>}
             </div>
-          ))}
-          <form onSubmit={(e) => { e.preventDefault(); void addUser() }} aria-busy={userBusy}
-            style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-            <input className="input" placeholder={t('login.email')} aria-label={t('admin.newEmail')} value={newUser.email}
-              disabled={userBusy} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} autoComplete="off" />
-            <input className="input" placeholder={t('admin.pwPlaceholder')} aria-label={t('admin.newPassword')} value={newUser.password}
-              disabled={userBusy} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} autoComplete="new-password" />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <select className="input" style={{ width: 130, minHeight: 44 }} value={newUser.role} aria-label={t('admin.role')}
-                disabled={userBusy} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
-                <option value="member">{t('role.memberCap')}</option>
-                <option value="admin">{t('role.adminCap')}</option>
-              </select>
-              <button className="btn" type="submit" style={goBtn}
-                disabled={userBusy || !newUser.email.trim() || newUser.password.length < 8}>
+          )}
+          {species.length === 0 ? (
+            speciesErr ? (
+              <div className="notice notice--danger" role="alert">
+                <WarningIcon size={20} aria-hidden="true" />
+                <div className="notice-body">
+                  <span className="notice-text">{t('admin.couldntAnimals', { why: speciesErr })}</span>
+                  <div className="notice-actions">
+                    <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={loadSpecies}>{t('common.tryAgain')}</button>
+                  </div>
+                </div>
+              </div>
+            ) : speciesLoaded ? (
+              <p className="set-hint" data-species="none">{t('admin.noAnimals')}</p>
+            ) : (
+              <div className="set-wait" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></div>
+            )
+          ) : (
+            <div className="set-list">
+              {shown.map((s) => (
+                <SpeciesRow key={s.id} sp={s} admin={admin} busy={savingId === s.id}
+                  onSaved={(next) => setSpecies((list) => list.map((x) => (x.id === next.id ? next : x)))}
+                  onToggle={() => toggleSpecies(s)} onHide={() => hideSpecies(s, true)} />
+              ))}
+            </div>
+          )}
+          {hiddenOnes.length > 0 && (
+            <>
+              <h4 className="set-sub">{t('admin.hiddenEverywhere')}</h4>
+              <div className="set-list">
+                {hiddenOnes.map((s) => (
+                  <div key={s.id} className="set-item" data-off>
+                    <div className="row-main"><span className="row-label">{s.common_name}</span></div>
+                    {admin && <button type="button" className="btn btn--secondary btn--small btn--inline" disabled={savingId === s.id}
+                      aria-label={t('admin.showAgainLabel', { name: s.common_name })} onClick={() => hideSpecies(s, false)}>
+                      {t('admin.showAgain')}
+                    </button>}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </SettingsSection>
+
+        {me && !viewer && <HarvestBook admin={admin} icon={<NotebookIcon size={20} />} />}
+      </div>
+
+      {/* ── Cameras ── the logins their photos come through. */}
+      <h2 className="group-title">{t('set.cameras')}</h2>
+      <div className="group set-group">
+        <SettingsSection id="accounts" icon={<CameraIcon size={20} />} title={t('fresh.cameraLogins')}
+          summary={loginsToLook > 0 ? warnBadge(t('admin.needAttention', { count: loginsToLook }))
+            : accounts.length > 0 ? t('admin.logins', { count: accounts.length }) : undefined}>
+          <p className="set-hint">{t('admin.loginsHint')}</p>
+          {accounts.length > 0 && (
+            <div className="set-list">
+              {accounts.map((a) => {
+                const line = loginLine(a)
+                const owner = a.primary ? t('admin.estatesOwn') : a.added_by_removed ? '' : a.owner ? t('admin.addedBy', { name: a.owner }) : ''
+                return (
+                  <div key={a.id} className="login" data-login={a.id}>
+                    <div className="login-head">
+                      <div className="row-main">
+                        <span className="login-name">{a.label}</span>
+                        <span className="login-meta">
+                          <span>{providerName(a.provider)}</span>
+                          {` · ${t('animals.cameras', { count: a.cameras })}`}{owner ? ` · ${owner}` : ''}
+                        </span>
+                      </div>
+                      {loginBadge(a)}
+                    </div>
+                    {a.added_by_removed && (
+                      <p className="login-fact" data-removed-owner>
+                        {a.owner ? t('admin.removedOwnerNow', { name: a.added_by_removed, owner: a.owner }) : t('admin.removedOwner', { name: a.added_by_removed })}
+                      </p>
+                    )}
+                    <div className="login-status" data-state={a.importing ? 'importing' : a.status.state} role={line.warn ? 'alert' : undefined}>
+                      {line.text}
+                    </div>
+                    {a.provider === 'ubox' && editingLimits?.id !== a.id && (
+                      <p className="login-fact">{t('admin.perCamera', { s: a.ubox_min_interval_seconds, n: a.ubox_max_images_per_day })}</p>
+                    )}
+                    {a.provider === 'ubox' && a.last_import && (
+                      <p className="login-fact">
+                        {t('admin.lastImport', {
+                          when: a.last_import.at ? ` (${whenLabel(a.last_import.at, true)})` : '',
+                          added: a.last_import.downloaded, close: a.last_import.interval_skipped, daily: a.last_import.daily_limit_skipped,
+                        })}
+                        {a.last_import.no_image > 0 && ` ${t('admin.noPhotoN', { n: a.last_import.no_image })}`}
+                        {a.last_import.failed > 0 && ` ${t('admin.failedN', { n: a.last_import.failed })}`}
+                        {a.last_import.error && a.last_import.error !== a.status.error && <><br />{t('admin.problem', { why: a.last_import.error })}</>}
+                      </p>
+                    )}
+                    {reentering?.id === a.id && (
+                      <form className="set-form login-form" onSubmit={(e) => { e.preventDefault(); void reenterPassword() }}>
+                        <div className="field">
+                          <label className="field-label" htmlFor={`reenter-${a.id}`}>
+                            {t('admin.passwordFor', { provider: providerName(a.provider), user: a.username ?? '' })}
+                          </label>
+                          <input id={`reenter-${a.id}`} className="input" type="password" required autoFocus value={reentering.password}
+                            disabled={reenterBusy} autoComplete="new-password" enterKeyHint="done"
+                            onChange={(e) => setReentering({ id: a.id, password: e.target.value })} />
+                        </div>
+                        <div className="set-actions">
+                          <button className="btn btn--small btn--inline" type="submit" disabled={reenterBusy || !reentering.password}>
+                            {reenterBusy ? t('admin.checkingWith', { provider: providerName(a.provider) }) : t('admin.savePassword')}
+                          </button>
+                          <button type="button" className="btn btn--secondary btn--small btn--inline" disabled={reenterBusy} onClick={() => setReentering(null)}>{t('common.cancel')}</button>
+                        </div>
+                      </form>
+                    )}
+                    {a.provider === 'ubox' && editingLimits?.id === a.id && (
+                      <form className="set-form login-form" onSubmit={(e) => { e.preventDefault(); void saveImportLimits() }}>
+                        <UboxImportFields prefix={`account-${a.id}`} limits={editingLimits} disabled={limitsBusy}
+                          onChange={(limits) => setEditingLimits({ id: a.id, ...limits })} />
+                        <div className="set-actions">
+                          <button className="btn btn--small btn--inline" type="submit" disabled={limitsBusy}>
+                            {limitsBusy ? t('common.saving') : t('admin.saveLimits')}
+                          </button>
+                          <button type="button" className="btn btn--secondary btn--small btn--inline" disabled={limitsBusy}
+                            onClick={() => setEditingLimits(null)}>{t('common.cancel')}</button>
+                        </div>
+                      </form>
+                    )}
+                    {reenterMsg?.id === a.id && <p className="login-fact" role="status">{reenterMsg.text}</p>}
+                    {(() => {
+                      const reenter = a.can_edit && !a.primary && a.active && reentering?.id !== a.id && a.status.password_problem
+                      const limits = a.provider === 'ubox' && a.can_edit && editingLimits?.id !== a.id
+                      if (!reenter && !limits && !a.can_remove) return null
+                      return (
+                        <div className="set-actions">
+                          {reenter && (
+                            <button type="button" className="btn btn--small btn--inline" onClick={() => { setReenterMsg(null); setReentering({ id: a.id, password: '' }) }}
+                              aria-label={t('admin.reenterLabel', { name: a.label })}>{t('admin.reenter')}</button>
+                          )}
+                          {limits && (
+                            <button type="button" className="btn btn--secondary btn--small btn--inline" disabled={limitsBusy}
+                              aria-label={t('admin.editLimitsFor', { name: a.label })}
+                              onClick={() => setEditingLimits({
+                                id: a.id, interval: String(a.ubox_min_interval_seconds), daily: String(a.ubox_max_images_per_day),
+                              })}>{t('admin.editLimits')}</button>
+                          )}
+                          {a.can_remove && (
+                            <button type="button" className="btn btn--danger btn--small btn--inline" onClick={() => delAccount(a)}
+                              disabled={limitsBusy} aria-label={t('admin.removeNamed', { name: a.label })}>{t('common.remove')}</button>
+                          )}
+                        </div>
+                      )
+                    })()}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          {viewer ? (
+            <p className="set-note">{t('admin.membersAdd')}</p>
+          ) : (
+            <form className="set-form set-add" aria-label={t('cameraSetup.add')} onSubmit={(e) => { e.preventDefault(); void addAccount() }}>
+              <h4 className="set-sub">{t('cameraSetup.add')}</h4>
+              <div className="field">
+                <label className="field-label" htmlFor="camera-provider">{t('cameraSetup.brand')}</label>
+                <select id="camera-provider" className="select" value={newAcct.provider} disabled={acctBusy} aria-describedby="camera-provider-hint"
+                  onChange={(e) => { setNewAcct(emptyCamera(e.target.value as CameraProvider | '')); setAcctMsg('') }}>
+                  <option value="">{t('cameraSetup.choose')}</option>
+                  <option value="spypoint">SPYPOINT</option>
+                  <option value="ubox">UBox Pro</option>
+                  <option value="nordic">{t('cameraSetup.nordicLabel')}</option>
+                  {admin && <option value="suntek_email">{t('cameraSetup.emailOption')}</option>}
+                  {admin && <option value="suntek_ftp">{t('cameraSetup.ftpOption')}</option>}
+                </select>
+                <p id="camera-provider-hint" className="field-hint">
+                  {newAcct.provider && inbox
+                    ? t(newAcct.provider === 'suntek_email' ? 'cameraSetup.emailHint' : 'cameraSetup.ftpHint')
+                    : !newAcct.provider ? `${t('cameraSetup.chooseHint')}${admin ? '' : ` ${t('cameraSetup.adminInbox')}`}` : ''}
+                </p>
+              </div>
+              {newAcct.provider && <>
+                {inbox && <>
+                  {newAcct.provider === 'suntek_ftp' && (
+                    <div className="field">
+                      <label className="field-label" htmlFor="camera-transport">{t('cameraSetup.transport')}</label>
+                      <select id="camera-transport" className="select" disabled={acctBusy} value={newAcct.transport}
+                        onChange={(e) => setNewAcct({ ...newAcct, transport: e.target.value })}>
+                        <option value="ftps">{t('cameraSetup.ftpsLabel')}</option>
+                        <option value="ftp">{t('cameraSetup.ftpLabel')}</option>
+                      </select>
+                      {newAcct.transport === 'ftp' && <p className="field-hint">{t('cameraSetup.plainFtp')}</p>}
+                    </div>
+                  )}
+                  <div className="field">
+                    <label className="field-label" htmlFor="camera-host">{t('cameraSetup.host')}</label>
+                    <input id="camera-host" className="input" required disabled={acctBusy} value={newAcct.host}
+                      placeholder={t(newAcct.provider === 'suntek_email' ? 'cameraSetup.mailHost' : 'cameraSetup.ftpHost')}
+                      autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" onChange={(e) => setNewAcct({ ...newAcct, host: e.target.value })} />
+                  </div>
+                  <div className="set-pair">
+                    <div className="field">
+                      <label className="field-label" htmlFor="camera-port">{t('cameraSetup.port')}</label>
+                      <input id="camera-port" className="input" type="number" inputMode="numeric" min="1" max="65535" required disabled={acctBusy}
+                        value={newAcct.port} onChange={(e) => setNewAcct({ ...newAcct, port: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="camera-folder">{t('cameraSetup.folder')}</label>
+                      <input id="camera-folder" className="input" required disabled={acctBusy} value={newAcct.folder} autoCapitalize="none" spellCheck={false}
+                        onChange={(e) => setNewAcct({ ...newAcct, folder: e.target.value })} />
+                    </div>
+                  </div>
+                  {newAcct.provider === 'suntek_email' && (
+                    <div className="field">
+                      <label className="field-label" htmlFor="camera-sender">{t('cameraSetup.sender')}</label>
+                      <input id="camera-sender" className="input" type="email" disabled={acctBusy} value={newAcct.sender} autoCapitalize="none"
+                        onChange={(e) => setNewAcct({ ...newAcct, sender: e.target.value })} />
+                    </div>
+                  )}
+                  <div className="field">
+                    <label className="field-label" htmlFor="camera-timezone">{t('cameraSetup.timezone')}</label>
+                    <input id="camera-timezone" className="input" required disabled={acctBusy} value={newAcct.timezone} autoCapitalize="none" spellCheck={false}
+                      placeholder={t('cameraSetup.timezoneExample')} onChange={(e) => setNewAcct({ ...newAcct, timezone: e.target.value })} />
+                  </div>
+                </>}
+                <div className="field">
+                  <label className="field-label" htmlFor="camera-email">
+                    {inbox ? t('cameraSetup.username') : t('admin.providerEmail', { provider: providerName(newAcct.provider) })}
+                  </label>
+                  <input id="camera-email" className="input" type={inbox ? 'text' : 'email'} required value={newAcct.username}
+                    disabled={acctBusy} autoCapitalize="none" spellCheck={false}
+                    onChange={(e) => setNewAcct({ ...newAcct, username: e.target.value })} autoComplete="off" />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="camera-password">
+                    {inbox ? t('cameraSetup.password') : t('admin.providerPassword', { provider: providerName(newAcct.provider) })}
+                  </label>
+                  <input id="camera-password" className="input" type="password" required value={newAcct.password}
+                    disabled={acctBusy} onChange={(e) => setNewAcct({ ...newAcct, password: e.target.value })} autoComplete="new-password" />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="camera-label">{inbox ? t('cameraSetup.cameraName') : t('admin.nameOptional')}</label>
+                  <input required={inbox} id="camera-label" className="input" placeholder={t('admin.namePlaceholder')} value={newAcct.label}
+                    disabled={acctBusy} onChange={(e) => setNewAcct({ ...newAcct, label: e.target.value })} />
+                </div>
+                {newAcct.provider === 'ubox' && (
+                  <UboxImportFields prefix="new-account" limits={newAcct} disabled={acctBusy}
+                    onChange={(limits) => setNewAcct({ ...newAcct, ...limits })} />
+                )}
+                <button className="btn" type="submit" disabled={acctBusy || !newAcct.username.trim() || !newAcct.password}>
+                  {acctBusy ? t('admin.checkingWith', { provider: providerName(newAcct.provider) }) : t('cameraSetup.connect')}
+                </button>
+              </>}
+            </form>
+          )}
+          {acctMsg && <Answer text={acctMsg} />}
+        </SettingsSection>
+      </div>
+
+      {/* ── People ── who can sign in, and who is asking to. Admins only. */}
+      {admin && <>
+        <h2 className="group-title">{t('set.people')}</h2>
+        <div className="group set-group">
+          <SettingsSection id="people" icon={<UsersIcon size={20} />} title={t('admin.people')}
+            summary={users.length > 0 ? t('admin.peopleN', { count: users.length }) : undefined}>
+            <p className="set-hint">{t('admin.peopleHint')}</p>
+            <div className="set-list">
+              {users.map((u) => (
+                <div key={u.id} className="set-item">
+                  <div className="row-main">
+                    <span className="row-label">{u.email}</span>
+                    <span className="row-sub set-person-sub">
+                      <span className={`badge badge--plain${u.role === 'admin' ? ' badge--people' : ''}`}>{tOr(`role.${u.role}Cap`, u.role)}</span>
+                      {u.is_you && <span>{t('set.thisIsYou')}</span>}
+                    </span>
+                  </div>
+                  {!u.is_you && (
+                    <button type="button" className="btn btn--danger btn--small btn--inline" onClick={() => delUser(u)} disabled={userBusy}
+                      aria-label={t('admin.removeNamed', { name: u.email })}>{t('common.remove')}</button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <form className="set-form" onSubmit={(e) => { e.preventDefault(); void addUser() }} aria-busy={userBusy}>
+              <h4 className="set-sub">{t('set.newPerson')}</h4>
+              <div className="field">
+                <label className="field-label" htmlFor="new-email">{t('admin.newEmail')}</label>
+                <input id="new-email" className="input" type="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+                  value={newUser.email} disabled={userBusy} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} autoComplete="off" />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="new-password">{t('admin.newPassword')}</label>
+                <input id="new-password" className="input" value={newUser.password} disabled={userBusy} aria-describedby="new-password-hint"
+                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} autoComplete="new-password" autoCapitalize="none" spellCheck={false} />
+                <p id="new-password-hint" className="field-hint">{t('set.pwHint')}</p>
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="new-role">{t('admin.role')}</label>
+                <select id="new-role" className="select" value={newUser.role} disabled={userBusy}
+                  onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
+                  <option value="member">{t('role.memberCap')}</option>
+                  <option value="admin">{t('role.adminCap')}</option>
+                </select>
+              </div>
+              <button className="btn" type="submit" disabled={userBusy || !newUser.email.trim() || newUser.password.length < 8}>
                 {userBusy ? t('admin.adding') : t('admin.addPerson')}
               </button>
-            </div>
-          </form>
-          {userMsg && <div role="status" style={{ marginTop: 10, fontSize: 13, color: 'var(--text-dim)' }}>{userMsg}</div>}
-        </SettingsSection>
-      )}
-
-      <SettingsSection id="password" title={t('login.password')}>
-        <form onSubmit={(e) => { e.preventDefault(); void changePw() }} aria-busy={pwBusy}
-          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <input className="input" placeholder={t('admin.currentPw')} aria-label={t('admin.currentPw')} type="password" value={pw.current}
-            disabled={pwBusy} onChange={(e) => setPw({ ...pw, current: e.target.value })} autoComplete="current-password" />
-          <input className="input" placeholder={t('admin.newPwPlaceholder')} aria-label={t('admin.newPw')} type="password" value={pw.next}
-            disabled={pwBusy} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" />
-          <button className="btn" type="submit" style={goBtn} disabled={pwBusy || !pw.current || pw.next.length < 8}>
-            {pwBusy ? t('admin.changing') : t('admin.changePw')}
-          </button>
-        </form>
-        {pwMsg && <div role="status" style={{ marginTop: 10, fontSize: 13, color: 'var(--text-dim)' }}>{pwMsg}</div>}
-      </SettingsSection>
-
-      {admin && <SettingsSection id="version" title={t('admin.version')}
-        summary={version ? (version.deploy?.late || (version.deploy?.failed && version.deploy.failed.commit !== version.deploy.running)
-          ? <span style={{ color: 'var(--skip)' }}>{t('admin.needsLook')}</span> : `v${version.version}`) : undefined}>
-        <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>GameSense v{version?.version ?? '…'}</div>
-        <UpdateStatus info={version} />
-      </SettingsSection>}
-
-      {admin && status?.ai && (() => {
-        const ai = status.ai
-        const sex = status.sex_pass
-        const sum = aiSummary(ai)
-        return (
-          <SettingsSection id="ai" title={t('admin.ai.title')}
-            summary={<span style={{ color: sum.warn ? 'var(--skip)' : undefined }}>{sum.text}</span>}>
-            {ai.stopped ? (
-              <div role="alert" data-ai="stopped" style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--skip)' }}>
-                {t('admin.ai.notChecking')} {plainWords(ai.stopped)} {ai.log_file
-                  ? tn('admin.ai.showsLog', { file: <span style={{ overflowWrap: 'anywhere' }}>{ai.log_file}</span> })
-                  : t('admin.ai.shows')}
-              </div>
-            ) : ai.waiting > 0 ? (
-              <div data-ai="waiting" style={{ fontSize: 14, lineHeight: 1.5 }}>
-                {t('admin.ai.waiting', { count: ai.waiting })}{' '}
-                {ai.running_since ? t('admin.ai.checkingNow') : t('admin.ai.fewHundred')}
-              </div>
-            ) : ai.failed === 0 ? (
-              <div data-ai="ok" style={{ fontSize: 14, lineHeight: 1.5 }}>
-                {ai.last_run_at ? t('admin.ai.everyLast', { ago: ageLabel(ai.last_run_at) }) : t('admin.ai.every')}
-              </div>
-            ) : null}
-            {ai.failed > 0 && (
-              // The lead when nothing is waiting: never under "every photo has been checked".
-              <div data-ai="failed" style={{ marginTop: ai.stopped || ai.waiting > 0 ? 10 : 0, fontSize: ai.stopped || ai.waiting > 0 ? 13 : 14, lineHeight: 1.5 }}>
-                <div>
-                  {t('admin.ai.failed', { count: ai.failed })}
-                </div>
-                <button type="button" style={{ ...loginBtn, marginTop: 8 }} onClick={retryFailed} disabled={retryBusy}>
-                  {retryBusy ? t('admin.starting') : t('admin.ai.retry')}
-                </button>
-              </div>
-            )}
-            {retryMsg && <div role="status" style={{ marginTop: 8, fontSize: 13, color: 'var(--text-dim)' }}>{retryMsg}</div>}
-            {(ai.lost ?? 0) > 0 && (
-              <div data-ai="lost" style={{ marginTop: 10, fontSize: 13, lineHeight: 1.5 }}>
-                {t('admin.ai.lost', { count: ai.lost ?? 0 })}
-              </div>
-            )}
-            {(ai.stopped || ai.last_error) && (
-              <details style={{ marginTop: 10, fontSize: 12, color: 'var(--text-dim)' }}>
-                <summary style={{ cursor: 'pointer', minHeight: 44, display: 'flex', alignItems: 'center' }}>
-                  {ai.stopped ? t('common.detail') : t('admin.ai.lastProblem')}{ai.last_error_at ? `, ${ageLabel(ai.last_error_at)}` : ''}
-                </summary>
-                <div style={{ overflowWrap: 'anywhere' }}>{ai.stopped ?? ai.last_error}</div>
-              </details>
-            )}
-
-            <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{t('admin.sex.title')}</div>
-              <p className="settings-hint" style={{ marginTop: 4 }}>{t('admin.sex.hint')}</p>
-              {sex && !sex.enabled ? (
-                <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{t('admin.sex.needsKey')}</div>
-              ) : sex?.stopped ? (
-                <div role="alert" data-sex="stopped" style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--skip)' }}>
-                  {sex.last_run_at ? t('admin.sex.stoppedAgo', { ago: ageLabel(sex.last_run_at), why: sex.stopped }) : t('admin.sex.stopped', { why: sex.stopped })}
-                </div>
-              ) : sex ? (
-                <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                  {sex.running ? t('admin.sex.now') : sex.waiting > 0 ? t('admin.sex.toLabel', { count: sex.waiting }) : t('admin.sex.all')}
-                </div>
-              ) : null}
-              {sex?.enabled && (
-                <button className="btn" style={{ width: 'auto', padding: '8px 14px', marginTop: 10, minHeight: 44 }}
-                  onClick={runSexPass} disabled={sexBusy || sex.running}>
-                  {sexBusy ? t('admin.starting') : sex.running ? t('admin.sex.labelling') : t('admin.sex.run')}
-                </button>
-              )}
-              {sexMsg && <div role="status" style={{ marginTop: 10, fontSize: 13, color: 'var(--text-dim)' }}>{sexMsg}</div>}
-            </div>
+            </form>
+            {userMsg && <Answer text={userMsg} />}
           </SettingsSection>
-        )
-      })()}
 
-      <SettingsSection id="account" title={t('admin.signedInAs')} defaultOpen>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 14, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-            {me?.email ?? '…'}
-          </div>
-          <button
-            onClick={() => {
-              if (!confirmSignOut()) return
-              signOut()
-              nav('/login')
-            }}
-            style={{ ...smallBtn, padding: '9px 16px', fontSize: 14, color: 'var(--text)' }}
-          >
-            {t('nav.signOut')}
-          </button>
+          <AccessRequests icon={<UserPlusIcon size={20} />} onApproved={() => {
+            api<UserRow[]>('/users').then(setUsers).catch(() => {})
+          }} />
         </div>
-      </SettingsSection>
+      </>}
 
-      {admin && <PhoneProblems />}
+      {/* ── System ── the server's own state. Admins only; the version last. */}
+      {admin && <>
+        <h2 className="group-title">{t('admin.system')}</h2>
+        <div className="group set-group">
+          {status?.ai && (() => {
+            const ai = status.ai
+            const sex = status.sex_pass
+            const sum = aiSummary(ai)
+            return (
+              <SettingsSection id="ai" icon={<ScanIcon size={20} />} title={t('admin.ai.title')}
+                summary={sum.warn ? warnBadge(sum.text) : sum.text}>
+                {ai.stopped ? (
+                  <div className="notice notice--danger" role="alert" data-ai="stopped">
+                    <WarningIcon size={20} aria-hidden="true" />
+                    <div className="notice-body">
+                      <strong className="notice-title">{t('admin.ai.notChecking')}</strong>
+                      <span className="notice-text">{plainWords(ai.stopped)} {ai.log_file
+                        ? tn('admin.ai.showsLog', { file: <span className="set-path">{ai.log_file}</span> })
+                        : t('admin.ai.shows')}</span>
+                    </div>
+                  </div>
+                ) : ai.waiting > 0 ? (
+                  <p className="set-lead" data-ai="waiting">
+                    {t('admin.ai.waiting', { count: ai.waiting })}{' '}
+                    {ai.running_since ? t('admin.ai.checkingNow') : t('admin.ai.fewHundred')}
+                  </p>
+                ) : ai.failed === 0 ? (
+                  <p className="set-lead" data-ai="ok">
+                    {ai.last_run_at ? t('admin.ai.everyLast', { ago: ageLabel(ai.last_run_at) }) : t('admin.ai.every')}
+                  </p>
+                ) : null}
+                {ai.failed > 0 && (
+                  // The lead when nothing is waiting: never under "every photo has been checked".
+                  <div data-ai="failed" className="set-block">
+                    <p className={ai.stopped || ai.waiting > 0 ? 'set-hint' : 'set-lead'}>{t('admin.ai.failed', { count: ai.failed })}</p>
+                    <div className="set-actions">
+                      <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={retryFailed} disabled={retryBusy}>
+                        {retryBusy ? t('admin.starting') : t('admin.ai.retry')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {retryMsg && <p className="set-note" role="status">{retryMsg}</p>}
+                {(ai.lost ?? 0) > 0 && <p className="set-detail" data-ai="lost">{t('admin.ai.lost', { count: ai.lost ?? 0 })}</p>}
+                {(ai.stopped || ai.last_error) && (
+                  <details className="fold fold--quiet">
+                    <summary>{ai.stopped ? t('common.detail') : t('admin.ai.lastProblem')}{ai.last_error_at ? `, ${ageLabel(ai.last_error_at)}` : ''}</summary>
+                    <p className="set-detail">{ai.stopped ?? ai.last_error}</p>
+                  </details>
+                )}
 
-      {admin && status && (
-        <SettingsSection id="system" title={t('admin.system')} style={{ marginBottom: 0 }}
-          summary={systemNeedsLook(status) ? <span style={{ color: 'var(--skip)' }}>{t('admin.needsLook')}</span> : undefined}>
-          {rows.map(([k, v]) => (
-            <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '4px 0' }}>
-              <span style={{ color: 'var(--text-dim)' }}>{t(k)}</span>
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>{v}</span>
-            </div>
-          ))}
-          {status.last_sync && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '4px 0' }}>
-              <span style={{ color: 'var(--text-dim)' }}>{t('admin.lastFetch')}</span>
-              <span>{fetchWords(status.last_sync.status)}{status.last_sync.at ? `, ${ageLabel(status.last_sync.at)}` : ''}</span>
-            </div>
+                <h4 className="set-sub">{t('admin.sex.title')}</h4>
+                <p className="set-hint">{t('admin.sex.hint')}</p>
+                {sex && !sex.enabled ? (
+                  <p className="set-detail">{t('admin.sex.needsKey')}</p>
+                ) : sex?.stopped ? (
+                  <div className="notice notice--danger" role="alert" data-sex="stopped">
+                    <WarningIcon size={20} aria-hidden="true" />
+                    <div className="notice-body"><span className="notice-text">
+                      {sex.last_run_at ? t('admin.sex.stoppedAgo', { ago: ageLabel(sex.last_run_at), why: sex.stopped }) : t('admin.sex.stopped', { why: sex.stopped })}
+                    </span></div>
+                  </div>
+                ) : sex ? (
+                  <p className="set-lead">
+                    {sex.running ? t('admin.sex.now') : sex.waiting > 0 ? t('admin.sex.toLabel', { count: sex.waiting }) : t('admin.sex.all')}
+                  </p>
+                ) : null}
+                {sex?.enabled && (
+                  <div className="set-actions">
+                    <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={runSexPass} disabled={sexBusy || sex.running}>
+                      {sexBusy ? t('admin.starting') : sex.running ? t('admin.sex.labelling') : t('admin.sex.run')}
+                    </button>
+                  </div>
+                )}
+                {sexMsg && <p className="set-note" role="status">{sexMsg}</p>}
+              </SettingsSection>
+            )
+          })()}
+
+          {status && (
+            <SettingsSection id="system" icon={<HardDrivesIcon size={20} />} title={t('set.server')}
+              summary={systemNeedsLook(status) ? warnBadge(t('admin.needsLook')) : t('set.allWell')}>
+              <ServerHealth status={status} />
+              <dl className="facts">
+                {rows.map(([k, v]) => (
+                  <div key={k}><dt>{t(k)}</dt><dd>{fmtNumber(v)}</dd></div>
+                ))}
+                {status.last_sync && (
+                  <div><dt>{t('admin.lastFetch')}</dt><dd>{fetchWords(status.last_sync.status)}{status.last_sync.at ? `, ${ageLabel(status.last_sync.at)}` : ''}</dd></div>
+                )}
+                {status.suntek && (
+                  <div data-tone={status.suntek.failed ? 'bad' : undefined}>
+                    <dt>{t('admin.suntek')}</dt>
+                    <dd>{status.suntek.failed
+                      ? t('admin.suntekFailed', { n: status.suntek.ready ?? '?', failed: status.suntek.failed })
+                      : t('admin.suntekWaiting', { n: status.suntek.ready ?? '?' })}</dd>
+                  </div>
+                )}
+              </dl>
+              <div className="set-server">
+                {status.disk && <DiskRow disk={status.disk} />}
+                {'backup' in status && <BackupRows backup={status.backup ?? null} restore={status.restore_check ?? null} />}
+                <JobRows jobs={status.jobs} />
+              </div>
+            </SettingsSection>
           )}
-          {status.disk && <DiskRow disk={status.disk} />}
-          {'backup' in status && <BackupRows backup={status.backup ?? null} restore={status.restore_check ?? null} />}
-          {status.suntek && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13, padding: '4px 0' }}>
-              <span style={{ color: 'var(--text-dim)' }}>{t('admin.suntek')}</span>
-              <span style={{ textAlign: 'right', color: status.suntek.failed ? 'var(--skip)' : undefined }}>
-                {status.suntek.failed
-                  ? t('admin.suntekFailed', { n: status.suntek.ready ?? '?', failed: status.suntek.failed })
-                  : t('admin.suntekWaiting', { n: status.suntek.ready ?? '?' })}
-              </span>
-            </div>
-          )}
-        </SettingsSection>
-      )}
+
+          <PhoneProblems />
+
+          <SettingsSection id="version" icon={<InfoIcon size={20} />} title={t('admin.version')}
+            summary={version ? (versionLook ? warnBadge(t('admin.needsLook')) : `v${version.version}`) : undefined}>
+            <p className="set-version">GameSense v{version?.version ?? '…'}</p>
+            <UpdateStatus info={version} />
+          </SettingsSection>
+        </div>
+      </>}
+
+      <Said />
     </div>
   )
 }

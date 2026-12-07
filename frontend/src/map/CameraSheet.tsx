@@ -1,3 +1,5 @@
+import { ArrowsOutCardinalIcon } from '@phosphor-icons/react/dist/csr/ArrowsOutCardinal'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
@@ -5,11 +7,11 @@ import { ageLabel, getFresh, noAnswerWords, savedCopy, thumbUrl, whenLabel, type
 import CameraAlertRow from '../components/CameraAlerts'
 import PhotoLightbox, { type LightboxPhoto } from '../components/PhotoLightbox'
 import HighlightStrip, { NoteMark } from '../components/WorthALook'
-import { cap, t, tn } from '../i18n'
+import { cap, fmtNumber, t, tn } from '../i18n'
 import { validLngLat, type Camera } from './geometry'
 import { whenSeen } from '../night'
 import { stripPath } from './offline'
-import { OwnGpsControl, RenameControl } from './PlaceSheet'
+import { ActionRow, Heading, OwnGpsControl, RenameControl, SheetActions } from './PlaceSheet'
 
 /**
  * A camera's sheet on the map: what it saw, whether it is working, and its photos.
@@ -76,7 +78,7 @@ function trouble(c: Camera): ReactNode | null {
       : h.login?.error
         ? h.login.label ? t('cameras.loginNamed', { label: h.login.label, why: h.login.error }) : t('cameras.login', { why: h.login.error })
         : t('cameras.noFetch')}{' '}
-    <Link className="map-link" to="/settings#accounts">{t('fresh.cameraLogins')}</Link>
+    <Link className="link" to="/settings#accounts">{t('fresh.cameraLogins')}</Link>
   </>
   if (h.status === 'retired') return t('camSheet.retired')
   if (h.status === 'disconnected') return t('camSheet.disconnected')
@@ -88,12 +90,10 @@ function trouble(c: Camera): ReactNode | null {
 }
 
 export function CameraHeader({ camera }: { camera: Camera }) {
-  const last = camera.latest ? t('camSheet.lastPhoto', { when: whenLabel(camera.latest.captured_at), ago: ageLabel(camera.latest.captured_at) }) : t('camSheet.noAnimalPhotos')
-  return <>
-    <span className="map-eyebrow">{t('map.camera')}</span>
-    <h2 className="bsheet-name">{camera.name}</h2>
+  const last = camera.latest ? t('camSheet.lastPhoto', { when: whenLabel(camera.latest.captured_at, true) }) : t('camSheet.noAnimalPhotos')
+  return <Heading kind="camera" word={t('map.camera')} name={camera.name}>
     <p className="bsheet-meta">{last}</p>
-  </>
+  </Heading>
 }
 
 /** The camera's latest photos, newest first, each opening the photo viewer.
@@ -137,7 +137,7 @@ function PhotoStrip({ camera, notesTick, onNotes, onRetry }: { camera: Camera; n
   useEffect(() => { load(); return () => { request.current++ } }, [load, newest, notesTick])
 
   // A refresh that fails keeps the photos already shown; only an empty strip says so.
-  if (err && !photos) return <p className="map-inline-error cam-strip-msg" role="alert">{err} <button type="button" className="map-link" onClick={() => { load(); onRetry() }}>{t('common.tryAgain')}</button></p>
+  if (err && !photos) return <p className="map-inline-error cam-strip-msg" role="alert">{err} <button type="button" className="btn btn--quiet btn--inline btn--small" onClick={() => { load(); onRetry() }}>{t('common.tryAgain')}</button></p>
   if (!photos) return <p className="cam-strip-msg" role="status">{t('photos.loading')}</p>
   if (!photos.length) return <p className="cam-strip-msg">{t('camSheet.noneFromThis')}</p>
   const viewer: LightboxPhoto[] = photos.map(p => ({
@@ -162,7 +162,7 @@ function PhotoStrip({ camera, notesTick, onNotes, onRetry }: { camera: Camera; n
         return <li key={p.image_id}>
           {/* No "×3" on the tile: everywhere else that means three animals. The viewer
               pages through the burst's photos. */}
-          <button type="button" className="cam-strip-tile" aria-label={frames > 1 ? t('camSheet.tileBurst', { label: p.label, when: whenLabel(p.captured_at), n: frames }) : t('camSheet.tile', { label: p.label, when: whenLabel(p.captured_at) })} onClick={() => setZoom(at)}>
+          <button type="button" className="cam-strip-tile" aria-label={frames > 1 ? t('camSheet.tileBurst', { label: p.label, when: whenLabel(p.captured_at, true), n: frames }) : t('camSheet.tile', { label: p.label, when: whenLabel(p.captured_at, true) })} onClick={() => setZoom(at)}>
             <img src={thumbUrl(p.image_id)} alt="" loading="lazy" decoding="async" draggable={false} />
             <NoteMark count={notes} />
             <span aria-hidden="true">{whenLabel(p.captured_at)}</span>
@@ -193,27 +193,31 @@ export function CameraBody({ camera, admin, onMove, onRename, onUseOwnGps, onAle
   const problem = trouble(camera)
   const night = lastNightLine(camera)
   const low = camera.battery_pct != null && camera.battery_pct < 20
+  const health = `${batteryWords(camera.battery_pct)}${signal ? ` · ${signal}` : ''}`
+  const facts: [string, string][] = [
+    ...(camera.battery_pct != null ? [[t('cameras.battery'), `${fmtNumber(camera.battery_pct)}%`] as [string, string]] : []),
+    ...(camera.signal_pct != null ? [[t('cameras.signal'), `${fmtNumber(camera.signal_pct)}%`] as [string, string]] : []),
+    ...(camera.last_report_at ? [[t('cameras.lastCheckIn'), cap(ageLabel(camera.last_report_at))] as [string, string]] : []),
+  ]
   // A note added from the photo strip shows in the "Worth a look" strip, and back.
   const [notesTick, setNotesTick] = useState(0)
   const [stripTick, setStripTick] = useState(0)
   return <>
     {!placed && <p className="map-detail-copy">{t('standWind.no_position')}{admin ? '' : ` ${t('place.adminCan')}`}</p>}
-    {problem && <p className="cam-sheet-status cam-sheet-status--warn">{problem}</p>}
+    {problem && <div className="notice notice--warn cam-sheet-problem"><WarningIcon size={20} aria-hidden="true" />
+      <div className="notice-body"><span className="cam-sheet-status cam-sheet-status--warn">{problem}</span></div>
+    </div>}
     {/* Words first; the numbers are one tap away. */}
-    <details className="cam-sheet-numbers">
-      <summary className={low ? 'cam-sheet-status--warn' : undefined}>{batteryWords(camera.battery_pct)}{signal ? ` · ${signal}` : ''}</summary>
-      <p>
-        {camera.battery_pct == null ? t('camSheet.batteryUnknown') : t('camSheet.batteryPct', { pct: camera.battery_pct })}
-        {camera.signal_pct != null && ` · ${t('camSheet.signalPct', { pct: camera.signal_pct })}`}
-        {camera.last_report_at && ` · ${t('camSheet.checkedIn', { ago: ageLabel(camera.last_report_at) })}`}
-      </p>
-    </details>
+    {facts.length ? <details className="fold fold--quiet cam-sheet-numbers">
+      <summary className={low ? 'cam-sheet-status--warn' : undefined}>{health}</summary>
+      <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    </details> : <p className="cam-sheet-health">{health}</p>}
     <p className={`cam-sheet-night${night.tone === 'plain' ? '' : ` cam-sheet-night--${night.tone}`}`}>
       {night.text}
       {night.note && <span className="cam-sheet-night-note">{night.note}</span>}
     </p>
     <PhotoStrip camera={camera} notesTick={stripTick} onNotes={() => setNotesTick(t => t + 1)} onRetry={() => setNotesTick(t => t + 1)} />
-    <Link className="map-button map-button--primary map-button--big" to={`/photos?camera=${encodeURIComponent(camera.id)}`}>{t('camSheet.seeAll')}</Link>
+    <Link className="btn btn--main bsheet-main" to={`/photos?camera=${encodeURIComponent(camera.id)}`}>{t('camSheet.seeAll')}</Link>
     <div className="cam-sheet-alerts">
       <CameraAlertRow id={camera.id} name={camera.name} alerts={camera.alerts} label={t('camSheet.alerts')}
         note={camera.alerts ? t('camSheet.alertsOn') : t('camSheet.alertsMuted')}
@@ -222,11 +226,11 @@ export function CameraBody({ camera, admin, onMove, onRename, onUseOwnGps, onAle
         {tn('camSheet.alertsOff', { link: <Link to="/settings#notifications">{t('camSheet.turnOn')}</Link> })}
       </p>}
     </div>
-    {(admin || camera.can_rename) && <div className="map-actions map-actions--admin">
-      {admin && <button type="button" className="map-button" onClick={onMove}>{placed ? t('place.move') : t('place.placeIt')}</button>}
+    {(admin || camera.can_rename) && <SheetActions>
+      {admin && <ActionRow icon={<ArrowsOutCardinalIcon size={20} />} label={placed ? t('place.move') : t('place.placeIt')} onClick={onMove} />}
       {camera.can_rename && <RenameControl name={camera.name} onRename={onRename} maxLength={100} />}
-    </div>}
-    {admin && camera.location_is_custom && camera.provider_location && <OwnGpsControl onUse={onUseOwnGps} />}
+      {admin && camera.location_is_custom && camera.provider_location && <OwnGpsControl onUse={onUseOwnGps} />}
+    </SheetActions>}
     {/* Last on the sheet: it arrives on its own answer, and arriving above the buttons
         would move them under a thumb. Asked again with the photo strip (a note changed
         there, its Try again) and when the camera has a newer photo. Quiet when it fails:

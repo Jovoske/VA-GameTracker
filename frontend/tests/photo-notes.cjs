@@ -72,7 +72,7 @@ const assert=require('node:assert/strict');
  const wal=page.locator('.wal-tile').first();await wal.waitFor();
  assert.equal(await wal.locator('.wal-note').innerText(),'Big boar, third night running');
  // An hour ago is yesterday between midnight and one: the time then carries its day.
- assert.match(await wal.locator('.wal-who').innerText(),/^Pedro · (\w{3} )?\d\d:\d\d$/,'the note’s author and time');
+ assert.match(await wal.locator('.wal-who').innerText(),/^Pedro · (Tonight|Today|Last night|Yesterday) \d\d:\d\d$/,'the note’s author and time, the moment written the one way');
  assert.equal(await wal.locator('.wal-meta').innerText(),'Charca');
  assert.equal(await wal.locator('.wal-tag').innerText(),'Wild boar');
  const who=await wal.locator('.wal-who').evaluate(el=>el.scrollWidth<=el.clientWidth);
@@ -90,7 +90,10 @@ const assert=require('node:assert/strict');
   await sheet(page).getByRole('button',{name:'Keep writing'}).click();assert.equal(await sheet(page).locator('textarea').inputValue(),words,why)};
  // A tap where the › arrow is, a swipe across the photo, a tap on the dark band above it.
  const next=await page.getByRole('button',{name:'Next photo'}).boundingBox();
- await page.mouse.click(next.x+next.width/2,next.y+next.height/2);await asks('a tap on the arrow');
+ // The sheet covers the arrows now: a tap where › is lands on the sheet, and nothing pages.
+ assert.ok(await page.evaluate(([x,y])=>!!document.elementFromPoint(x,y)?.closest('.lb-sheet, .sheet-scrim'),[next.x+next.width/2,next.y+next.height/2]),'the arrow is under the sheet');
+ await page.mouse.click(next.x+next.width/2,next.y+next.height/2);
+ assert.match(await label(page),/Photo 4 of 5$/,'a tap on the arrow');assert.equal(await sheet(page).locator('textarea').inputValue(),words,'a tap on the arrow');
  const st=await page.locator('.lb-stage').boundingBox();
  await page.mouse.move(st.x+st.width-40,st.y+st.height/2);await page.mouse.down();for(let i=1;i<=8;i++)await page.mouse.move(st.x+st.width-40-i*30,st.y+st.height/2);await page.mouse.up();
  await asks('a swipe on the photo');
@@ -112,7 +115,7 @@ const assert=require('node:assert/strict');
  assert.equal(posts.length,2);
  assert.equal(posts[0].id,posts[1].id,'the second try is the same note');
  assert.match(posts[0].id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
- assert.match(await page.locator('.lb-note-text').first().innerText(),/^Me · \d\d:\d\d · Big stag/);
+ assert.match(await page.locator('.lb-note-text').first().innerText(),/^Me · (Tonight|Today) \d\d:\d\d\nBig stag/);
  // Saved, the sheet's step is off the history: Back now closes the photo.
  await page.goBack();await page.waitForTimeout(400);
  assert.equal(await page.locator('.ov[role="dialog"]').count(),0,'Back closes the viewer after a save');
@@ -129,6 +132,8 @@ const assert=require('node:assert/strict');
 
  // ── Nothing in it: a note keeps the photo ──
  await page.goto(base+'/cameras');
+ // Empty photos are a choice in the card's "…" menu.
+ await page.locator('.cam-card',{hasText:'Barranco Norte'}).getByRole('button',{name:'More for Barranco Norte'}).click();
  await page.getByRole('button',{name:/Show 1 empty photo/}).click();
  await page.getByRole('button',{name:'Open photo from Barranco Norte: no animal'}).click();
  await page.locator('.lb-notes-quiet').getByText(/Marked “nothing in it”/).waitFor();
@@ -174,7 +179,7 @@ const assert=require('node:assert/strict');
  page=await newPage({width:390,height:844});
  await page.goto(base+'/photos');await page.locator('.photos-tile').first().click();await page.locator('.lb-worth').waitFor();await page.waitForTimeout(400);
  const up=await page.locator('.lb-stage').boundingBox(),under=await page.locator('.lb-notes').boundingBox(),worth=await page.locator('.lb-worth').boundingBox();
- assert.ok(Math.abs(up.width-390*0.94)<2&&under.y>=up.y+up.height,`upright: full width, notes under (${JSON.stringify([up,under])})`);
+ assert.ok(Math.abs(up.width-390)<2&&under.y>=up.y+up.height,`upright: edge to edge, notes under (${JSON.stringify([up,under])})`);
  assert.ok(worth.y+worth.height<=844,'Worth a look is on screen');
  await page.close();
 

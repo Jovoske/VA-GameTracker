@@ -1,3 +1,4 @@
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
 import { MapPinPlusIcon } from '@phosphor-icons/react/dist/csr/MapPinPlus'
 import { MountainsIcon } from '@phosphor-icons/react/dist/csr/Mountains'
@@ -20,7 +21,7 @@ function ToolRow({ icon, label, note, onClick, disabled }: { icon: ReactNode; la
   return <button type="button" className="msheet-row" onClick={onClick} disabled={disabled}>
     <span className="msheet-lead" aria-hidden="true">{icon}</span>
     <span className="msheet-text"><span>{label}</span>{note && <small>{note}</small>}</span>
-    <span className="msheet-chevron" aria-hidden="true">›</span>
+    <span className="msheet-chevron" aria-hidden="true"><CaretRightIcon size={18} /></span>
   </button>
 }
 

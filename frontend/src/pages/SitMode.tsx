@@ -1,3 +1,4 @@
+import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { type Got, ageLabel, fromEarlierNight, getFresh, nightOf, peek } from '../api'
@@ -5,11 +6,12 @@ import type { WindWeek } from '../components/WindWeek'
 import { fmtTime, t, tOr } from '../i18n'
 import { isCall, type MapData } from '../map/geometry'
 import { flushSits, onSitSync, pendingFor, rank, saveSit } from '../sits'
+import './sitmode.css'
 
 /**
  * Sit Mode: the screen that works in a high seat at midnight.
  *
- *  - True black on OLED, amber only. Green and red are unreadable under a red
+ *  - True black on OLED, one dim amber only (sitmode.css). Green and red are unreadable under a red
  *    headlamp, so colour never carries meaning here.
  *  - Big controls. Cold hands, gloves, one hand already busy.
  *  - No imagery. Nothing to load, nothing to light up the seat.
@@ -67,22 +69,9 @@ const kept = (outcome: string) => tOr(outcome === 'nothing' ? 'sit.nothingSoFar'
 // watching a button.
 const END_WAIT_MS = 4000
 
-const AMBER = '#FFB000'
-
 // Long enough that a knock against the seat rail cannot trigger it, short enough
 // that you are not holding a phone up in the cold wondering if it heard you.
 const HOLD_MS = 1200
-
-const footButton: React.CSSProperties = {
-  flex: 1,
-  minHeight: 64,
-  background: 'transparent',
-  border: 'none',
-  color: AMBER,
-  fontSize: 15,
-  letterSpacing: '.05em',
-  cursor: 'pointer',
-}
 
 const newest = <T,>(a: Got<T> | null, b: Got<T> | null) =>
   !a ? b : !b ? a : Date.parse(b.at) > Date.parse(a.at) ? b : a
@@ -314,122 +303,57 @@ export default function SitMode() {
   const sun = pastMidnight && sunrise ? t('sit.sunrise', { time: sunrise }) : sunset ? t('tonight.sunset', { time: sunset }) : null
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: '#000',
-        color: AMBER,
-        display: 'flex',
-        flexDirection: 'column',
-        zIndex: 100,
-        userSelect: 'none',
-        WebkitUserSelect: 'none',
-      }}
-    >
-      <div style={{ padding: '16px 18px', borderBottom: `1px solid ${AMBER}33` }}>
-        <div style={{ fontSize: 18, fontWeight: 600, letterSpacing: '-0.01em' }}>
-          {sit?.stand ?? t('sit.yourSit')}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-          <span style={{ fontSize: 34, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-            {estateClock(clock)}
-          </span>
-          {sun && (
-            <span style={{ fontSize: 15, opacity: 0.85, fontVariantNumeric: 'tabular-nums' }}>
-              {sun}
-            </span>
-          )}
-        </div>
+    <div className="sit">
+      <header className="sit-head">
+        <p className="sit-stand">{sit?.stand ?? t('sit.yourSit')}</p>
+        <p className="sit-time">
+          <span className="sit-clock">{estateClock(clock)}</span>
+          {sun && <span className="sit-sun">{sun}</span>}
+        </p>
         {(windHead || windText) && (
-          <div style={{ marginTop: 6, fontSize: 14, lineHeight: 1.4 }}>
-            {windHead && (
-              <div style={{ fontWeight: 600 }}>
-                {windHead}
-                {windWhen && <span style={{ fontWeight: 400, opacity: 0.8 }}> · {windWhen}</span>}
-              </div>
-            )}
-            {windText && <div style={{ opacity: 0.8 }}>{windText}</div>}
+          <div className="sit-wind">
+            <WindIcon size={24} aria-hidden="true" />
+            <div className="sit-wind-body">
+              {windHead && <p className="sit-wind-head">{windHead}</p>}
+              {windText && <p className="sit-wind-text">{windText}</p>}
+              {windWhen && <p className="sit-wind-when">{windWhen}</p>}
+            </div>
           </div>
         )}
         {/* Both lines keep their space whether or not they have anything to say.
             They sit directly above the button, and a line appearing would shove
             the target down the screen as a thumb comes off it. */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            gap: 10,
-            minHeight: 21,
-            marginTop: 2,
-            fontSize: 14,
-          }}
-        >
-          <span style={{ opacity: flash ? 1 : 0, transition: 'opacity var(--d-fast) var(--ease-out)' }}>
-            {flash || ' '}
-          </span>
-          <span style={{ marginLeft: 'auto', fontSize: 12, opacity: pending ? 0.85 : 0 }}>
-            {/* Held space, not held text: an invisible line would still be read out. */}
-            {pending ? t('sit.pending') : ''}
-          </span>
+        <div className="sit-status">
+          <span className="sit-flash" data-on={!!flash}>{flash || '\u00a0'}</span>
+          {/* Held space, not held text: an invisible line would still be read out. */}
+          <span className="sit-pending" data-on={pending}>{pending ? t('sit.pending') : ''}</span>
         </div>
-      </div>
+      </header>
 
-      {/* The whole screen below the header is the button. */}
+      {/* Most of the screen is the button. */}
       <button
-        className="no-press"
+        className="no-press sit-big"
         onClick={onTap}
         onPointerDown={startHold}
         onPointerUp={cancelHold}
         onPointerLeave={cancelHold}
         onPointerCancel={cancelHold}
         aria-label={t('sit.bigLabel')}
-        style={{
-          flex: 1,
-          position: 'relative',
-          overflow: 'hidden',
-          background: 'transparent',
-          border: 'none',
-          color: AMBER,
-          fontSize: 30,
-          fontWeight: 700,
-          letterSpacing: '.06em',
-          cursor: 'pointer',
-          touchAction: 'none',   /* a hold must not become a scroll */
-        }}
       >
         {/* The hold's only evidence. It is a progress readout, not decoration, so
             it stays on under reduced motion. Fills at a constant rate. */}
-        <span
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: `${AMBER}1F`,
-            transformOrigin: 'left center',
-            transform: holding ? 'scaleX(1)' : 'scaleX(0)',
-            transition: holding
-              ? `transform ${HOLD_MS}ms linear`
-              : 'transform var(--d-fast) var(--ease-out)',
-            pointerEvents: 'none',
-          }}
-        />
-        <span style={{ position: 'relative' }}>
-          <span className="sit-big">{t('sit.sawAnimals')}</span>
-          <span style={{ display: 'block', fontSize: 15, fontWeight: 400, marginTop: 14, opacity: 0.8, letterSpacing: 0 }}>
-            {t('sit.tapOrHold')}
-          </span>
+        <span className="sit-hold" data-on={holding} aria-hidden="true" />
+        <span className="sit-big-words">
+          <span className="sit-big-label">{t('sit.sawAnimals')}</span>
+          <span className="sit-big-hint">{t('sit.tapOrHold')}</span>
         </span>
       </button>
 
-      <div style={{ display: 'flex', borderTop: `1px solid ${AMBER}33` }}>
-        <button
-          onClick={() => record('shot', t('sit.saved', { what: t('outcome.said.shot') }))}
-          style={{ ...footButton, borderRight: `1px solid ${AMBER}33` }}
-        >
+      <div className="sit-foot">
+        <button className="sit-foot-btn" onClick={() => record('shot', t('sit.saved', { what: t('outcome.said.shot') }))}>
           {t('sit.shot')}
         </button>
-        <button onClick={endSit} disabled={ending} aria-busy={ending} style={footButton}>
+        <button className="sit-foot-btn" onClick={endSit} disabled={ending} aria-busy={ending}>
           {ending ? t('sit.ending') : t('sit.end')}
         </button>
       </div>

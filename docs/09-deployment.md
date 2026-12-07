@@ -187,7 +187,11 @@ Invoke-Command -ComputerName Db01 {
 
 The two services (`GameSensePG`, PostgreSQL on port 5433; `GameSenseAPI`, `serve.py`
 under NSSM) are checked by `deploy/register-services.ps1`, which on a rebuilt server
-also creates a missing one with `-Apply` (it never changes one that exists).
+also creates a missing one with `-Apply`. It leaves one that exists as it is, but for
+GameSenseAPI's log files: what the API did goes to `C:\GameSense\logs\api.log`, its
+warnings and errors to `api.err.log`, both rolled over at 5 MB while it runs. NSSM
+reads those settings only as the service starts, so on an existing service they take
+effect at its next restart (the next deploy restarts it); the script never restarts it.
 
 ### The pipeline lock
 
@@ -361,7 +365,7 @@ why nothing came in. A deploy notes a warning under 10 GB free and doesn't start
   visitor's address (`CF-Connecting-IP`) only from a peer named in `TRUSTED_PROXIES`
   (`127.0.0.1` and `::1` by default). Reached by the LAN address, every visitor counts
   as that one address, so 20 wrong passwords from anyone hold everyone, the owner too,
-  for 15 minutes. The API says so once in `api.log` (`throttle.untrusted_tunnel`,
+  for 15 minutes. The API says so once in `api.err.log` (`throttle.untrusted_tunnel`,
   with the address). Either point the tunnel's service at `http://localhost:8090` in
   the Cloudflare dashboard (Zero Trust → Networks → Tunnels → the tunnel → Public
   hostname), or add that address to `TRUSTED_PROXIES` in `backend\.env`

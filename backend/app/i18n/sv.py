@@ -818,9 +818,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     # ---- the alerts feed on Tonight ------------------------------------------
     "ago.unknown": "okänt",
     "ago.just_now": "nyss",
-    "ago.ago": "för {span} sedan",
+    "ago.ago": "{span} sedan",
     "ago.m": "{n} min",
-    "ago.h": "{n} h",
+    "ago.h": "{n} tim",
     "ago.d": "{n} d",
     "feed.seen": {
         "one": "{n} observation de senaste 2 dygnen, senast {ago}.",
@@ -909,6 +909,34 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "Kontrollen kunde inte köras ({error}).",
     "ops.unreadable": "Dess statusfil kan inte läsas.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "Databasen svarade inte.",
+    "jobs.unreachable": (
+        "Det stannade: en tjänst som behövs gick inte att nå. Det försöker igen vid nästa "
+        "körning."
+    ),
+    "jobs.fault": "Det stannade på grund av ett fel: detaljerna finns i loggen.",
+    "jobs.stopped": "Det stoppades innan det blev klart.",
+    "jobs.lock_lost": "Det stoppades: det fastnade och en annan körning tog över.",
+    "jobs.lock_timeout": "Ett annat jobb pågick fortfarande, så det här kunde inte starta.",
+    "jobs.disk_full": "Serverns disk är full.",
+    "jobs.photo_check": "Bildkontrollen kunde inte köras.",
+    "jobs.error": "Det stötte på ett fel: detaljerna finns i loggen.",
+    "jobs.needs.key": "Bildkontrollen nekades: kontrollera API-nyckeln.",
+    "jobs.needs.permission": (
+        "Bildkontrollen nekades: kontrollera vad API-nyckeln får användas till."
+    ),
+    "jobs.needs.credit": (
+        "Bildkontrollen nekades: Anthropic-kontot har inget saldo kvar. Fyll på det."
+    ),
+    "jobs.needs.model": (
+        "Bildkontrollen nekades: dess AI-modell erbjuds inte längre. Be den som sköter servern "
+        "att uppdatera appen."
+    ),
+    "jobs.needs.format": (
+        "En kameratjänst har ändrat hur den svarar. Be den som sköter servern att uppdatera "
+        "appen."
+    ),
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "Konturen måste vara en GeoJSON-polygon.",

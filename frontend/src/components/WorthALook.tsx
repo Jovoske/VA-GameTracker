@@ -1,9 +1,10 @@
 import { BinocularsIcon } from '@phosphor-icons/react/dist/csr/Binoculars'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getFresh, savedCopy, thumbUrl } from '../api'
 import { useRefetchOnReturn } from '../hooks'
-import { t } from '../i18n'
+import { cap, t } from '../i18n'
 import { noteSnippet, type Highlight } from '../notes'
 import type { PhotoFix } from './PhotoFix'
 import PhotoLightbox from './PhotoLightbox'
@@ -100,15 +101,23 @@ export default function HighlightStrip({ cameraId, refreshKey = 0, backLabel, li
   useRefetchOnReturn(() => { if (zoomRef.current == null) load() }, 120_000)
 
   // A failed refresh keeps the strip already shown; only a first load that fails says so.
-  if (err && !items) return quietErrors ? null : <p className={`wal-msg${className ? ` ${className}` : ''}`} role="alert">{err} <button type="button" className="wal-retry" onClick={load}>{t('common.tryAgain')}</button></p>
+  if (err && !items) {
+    if (quietErrors) return null
+    return (
+      <div className={`notice wal-msg${className ? ` ${className}` : ''}`} role="alert">
+        <WarningCircleIcon size={20} aria-hidden="true" />
+        <div className="notice-body">
+          <span>{err}</span>
+          <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline wal-retry" onClick={load}>{t('common.tryAgain')}</button></div>
+        </div>
+      </div>
+    )
+  }
   if (!items) return hadMarks(key) ? <HeldPlace className={className} withCamera={!cameraId} /> : null
   if (items.length === 0) return null
   return (
     <section className={`wal${className ? ` ${className}` : ''}`} aria-label={t('notes.worthALook')}>
-      <h2 className="sect wal-head">
-        <BinocularsIcon size={16} aria-hidden="true" /> {t('notes.worthALook')}
-        <span className="sect-note">{t('wal.byTeam')}</span>
-      </h2>
+      <WalHead />
       <ul className="wal-row">
         {items.map((h, i) => {
           // What was said leads, then who said it and when (the note's time, not the
@@ -154,21 +163,28 @@ export default function HighlightStrip({ cameraId, refreshKey = 0, backLabel, li
   )
 }
 
+/** The strip's heading: what it is and who made it, as a section of the page. */
+function WalHead() {
+  return (
+    <div className="section-head wal-head">
+      <h2 className="sect">{t('notes.worthALook')}</h2>
+      <span className="wal-by">{cap(t('wal.byTeam'))}</span>
+    </div>
+  )
+}
+
 /** The strip's place while it loads: the same heading and tile boxes, empty. */
 function HeldPlace({ className, withCamera }: { className?: string; withCamera: boolean }) {
   return (
     <section className={`wal wal--held${className ? ` ${className}` : ''}`} aria-hidden="true">
-      <h2 className="sect wal-head">
-        <BinocularsIcon size={16} aria-hidden="true" /> {t('notes.worthALook')}
-        <span className="sect-note">{t('wal.byTeam')}</span>
-      </h2>
+      <WalHead />
       <ul className="wal-row">
         {[0, 1, 2].map((i) => (
           <li key={i}>
             <span className="wal-tile">
-              <span className="wal-img"><span className="wal-held-img" /></span>
-              <span className="wal-note">&nbsp;</span>
-              <span className="wal-who">&nbsp;</span>
+              <span className="wal-img skeleton" />
+              <span className="wal-note"><span className="skeleton skeleton--text" /></span>
+              <span className="wal-who"><span className="skeleton skeleton--text wal-held-short" /></span>
               {withCamera && <span className="wal-meta">&nbsp;</span>}
             </span>
           </li>
