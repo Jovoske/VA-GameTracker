@@ -1,6 +1,4 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { ImagesIcon } from '@phosphor-icons/react/dist/csr/Images'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
@@ -9,7 +7,6 @@ import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { Link, useSearchParams } from 'react-router-dom'
 import { type Got, ageLabel, api, getFresh, noAnswerWords, peek, peekMe, thumbUrl } from '../api'
 import PhotoLightbox, { type LightboxPhoto, morePhotosFailed } from '../components/PhotoLightbox'
-import { Sheet } from '../components/Overlay'
 import HighlightStrip, { NoteMark } from '../components/WorthALook'
 import type { PhotoFix } from '../components/PhotoFix'
 import { useOnServerLanguage, useRefetchOnReturn } from '../hooks'
@@ -66,6 +63,8 @@ const toViewer = (p: Photo): LightboxPhoto => ({
 
 const PICK_KEY = 'gs.photos.pick'
 const PAGE = 60
+
+const TOP_ANIMALS = 5
 
 type Pick = { species: string[]; cameras: string[]; people?: boolean }
 
@@ -414,7 +413,11 @@ export default function Photos() {
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
   const everything = pick.species.length === 0 && pick.cameras.length === 0 && !pick.people
   const peopleChip = filters?.people != null && (filters.people > 0 || !!pick.people)
-  const [camerasOpen, setCamerasOpen] = useState(false)
+  // The animals seen most, in view; the rest behind one tile. A chosen one stays out.
+  const [allSpecies, setAllSpecies] = useState(false)
+  const bySeen = useMemo(() => [...(filters?.species ?? [])].sort((a, b) => b.count - a.count), [filters])
+  const shownSpecies = allSpecies ? bySeen : bySeen.filter((s, i) => i < TOP_ANIMALS || pick.species.includes(s.id))
+  const hiddenSpecies = bySeen.length - bySeen.filter((s, i) => i < TOP_ANIMALS || pick.species.includes(s.id)).length
   // Under the title: how many photos the choice holds, when the counts can say.
   const total = useMemo(() => {
     if (!filters) return null
@@ -424,10 +427,6 @@ export default function Photos() {
     if (!pick.species.length) return sum(filters.cameras.filter((x) => pick.cameras.includes(x.id)))
     return null
   }, [filters, pick])
-  const camerasWord = pick.cameras.length === 1
-    ? filters?.cameras.find((c) => c.id === pick.cameras[0])?.name ?? t('nav.cameras')
-    : pick.cameras.length > 1 ? t('photos.camerasN', { count: pick.cameras.length }) : t('nav.cameras')
-
   // By night, as the server counts them: last night's photos after midnight are
   // under "Last night" with the rest of it, not under "Today" (audit I-27); and the
   // daytime ones under the day, as whenSeen says them ("Today", "Yesterday").
@@ -467,35 +466,53 @@ export default function Photos() {
       <HighlightStrip refreshKey={notesTick} backLabel={t('photos.back')} onChange={notesChanged}
         onFixed={photoFixed} onClosed={closeViewer} />
 
-      {/* One line of chips that scrolls sideways: everything, the cameras (a sheet),
-          each animal, and for an admin the people. "Everything" is the reset. */}
-      <div className="chips photos-filters" role="group" aria-label={t('photos.filters')} aria-busy={pending}>
-        <button type="button" className="chip photos-chip" aria-pressed={everything} onClick={() => choose({ species: [], cameras: [] })}>
-          {t('photos.everything')}
-        </button>
+      {/* Everything to choose from in view, no sideways scrolling: the animals seen
+          most (the rest one tap away), then every camera, as tiles. "Everything" is
+          the reset. An animal chosen from the rest stays in view. */}
+      <div className="photos-filters" role="group" aria-label={t('photos.filters')} aria-busy={pending}>
+        <h2 className="photos-filter-title">{t('nav.animals')}</h2>
+        <div className="choices choices--3 photos-filter-grid">
+          <button type="button" className="choice photos-chip" aria-pressed={everything} onClick={() => choose({ species: [], cameras: [] })}>
+            {t('photos.everything')}
+          </button>
+          {shownSpecies.map((s) => (
+            <button key={s.id} type="button" className="choice photos-chip" aria-pressed={!pick.people && pick.species.includes(s.id)}
+              title={t('common.photos', { count: s.count })}
+              onClick={() => choose({ ...pick, people: false, species: toggleIn(pick.people ? [] : pick.species, s.id) })}>
+              {s.common_name}
+            </button>
+          ))}
+          {hiddenSpecies > 0 && (
+            <button type="button" className="choice photos-chip photos-chip--more" aria-expanded={allSpecies}
+              onClick={() => setAllSpecies((v) => !v)}>
+              {allSpecies ? t('photos.fewerAnimals') : t('photos.moreAnimals', { count: hiddenSpecies })}
+            </button>
+          )}
+          {peopleChip && (
+            <button type="button" className="choice photos-chip photos-chip--people" aria-pressed={!!pick.people}
+              title={t('photos.peopleTitle', { count: filters?.people ?? 0 })}
+              onClick={() => choose({ species: [], cameras: pick.cameras, people: !pick.people })}>
+              {t('photos.people')}
+            </button>
+          )}
+          {!filters && [0, 1, 2].map((i) => <span key={i} className="skeleton photos-chip-wait" aria-hidden="true" />)}
+        </div>
         {filters && filters.cameras.length > 1 && (
-          <button type="button" className="chip photos-chip photos-chip--cameras" aria-pressed={pick.cameras.length > 0}
-            aria-haspopup="dialog" onClick={() => setCamerasOpen(true)}>
-            <CameraIcon size={18} aria-hidden="true" />
-            <span>{camerasWord}</span>
-            <CaretDownIcon size={14} aria-hidden="true" />
-          </button>
+          <>
+            <h2 className="photos-filter-title">{t('nav.cameras')}</h2>
+            <div className="choices choices--3 photos-filter-grid photos-camera-choices">
+              <button type="button" className="choice" aria-pressed={pick.cameras.length === 0}
+                onClick={() => choose({ ...pick, cameras: [] })}>{t('photos.allCameras')}</button>
+              {filters.cameras.map((c) => (
+                <button key={c.id} type="button" className="choice" aria-pressed={pick.cameras.includes(c.id)}
+                  title={t('common.photos', { count: c.count })}
+                  onClick={() => choose({ ...pick, cameras: toggleIn(pick.cameras, c.id) })}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </>
         )}
-        {filters?.species.map((s) => (
-          <button key={s.id} type="button" className="chip photos-chip" aria-pressed={!pick.people && pick.species.includes(s.id)}
-            title={t('common.photos', { count: s.count })}
-            onClick={() => choose({ ...pick, people: false, species: toggleIn(pick.people ? [] : pick.species, s.id) })}>
-            {s.common_name}
-          </button>
-        ))}
-        {peopleChip && (
-          <button type="button" className="chip photos-chip photos-chip--people" aria-pressed={!!pick.people}
-            title={t('photos.peopleTitle', { count: filters?.people ?? 0 })}
-            onClick={() => choose({ species: [], cameras: pick.cameras, people: !pick.people })}>
-            {t('photos.people')}
-          </button>
-        )}
-        {!filters && [0, 1, 2, 3].map((i) => <span key={i} className="skeleton photos-chip-wait" aria-hidden="true" />)}
       </div>
 
       {err && (
@@ -569,26 +586,6 @@ export default function Photos() {
         </Link>
       </div>
 
-      {camerasOpen && filters && (
-        <Sheet label={t('nav.cameras')} title={t('nav.cameras')} onClose={() => setCamerasOpen(false)}>
-          {(finish) => (
-            <>
-              <div className="choices photos-camera-choices" role="group" aria-label={t('nav.cameras')}>
-                <button type="button" className="choice" aria-pressed={pick.cameras.length === 0}
-                  onClick={() => choose({ ...pick, cameras: [] })}>{t('photos.allCameras')}</button>
-                {filters.cameras.map((c) => (
-                  <button key={c.id} type="button" className="choice" aria-pressed={pick.cameras.includes(c.id)}
-                    title={t('common.photos', { count: c.count })}
-                    onClick={() => choose({ ...pick, cameras: toggleIn(pick.cameras, c.id) })}>
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className="btn btn--main photos-cameras-done" onClick={() => finish(() => setCamerasOpen(false))}>{t('common.done')}</button>
-            </>
-          )}
-        </Sheet>
-      )}
 
       {zoom != null && photos && (
         <PhotoLightbox
