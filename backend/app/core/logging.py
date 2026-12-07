@@ -3,7 +3,7 @@
 One line per event, the same from the app's own code (structlog) and from the
 libraries (Python's logging):
 
-    2026-12-06T19:13:22Z WARNING sync    spypoint.account_failed account=owner@example.com error="..."
+    2026-12-06T19:13:22Z WARNING sync    spypoint.account_failed account=me@example.com error="..."
 
 The time (UTC), the level, the job that wrote it ("api", or the pipeline mode: sync,
 notify, plan...), the event, then what is needed to act on it as key=value.

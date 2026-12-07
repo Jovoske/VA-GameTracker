@@ -89,7 +89,8 @@ def test_library_notices_stay_out_of_the_error_file(logged, capsys):
     # which configure_logging turns on). pytest takes warnings for itself while a test
     # runs, on some Python versions before logging sees them, so the record is made
     # here the way captureWarnings makes it.
-    text = warnings.formatwarning("old thing " + uuid.uuid4().hex, FutureWarning, "lib/thing.py", 12, "x = old()")
+    note = "old thing " + uuid.uuid4().hex
+    text = warnings.formatwarning(note, FutureWarning, "lib/thing.py", 12, "x = old()")
     logging.getLogger("py.warnings").warning("%s", text)
     said = capsys.readouterr()
     assert said.err == ""
