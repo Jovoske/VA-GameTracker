@@ -1,16 +1,10 @@
-/* Photos: one library across every camera, as a phone's own gallery shows one. A
-   line of chips to choose what to see, then the photos by day under quiet headings
+/* Photos: one library across every camera, as a phone's own gallery shows one. Tiles
+   to choose what to see, then the photos by day under quiet headings
    that stay at the top while their day scrolls, three square tiles to a row. */
 
 /* What the choice holds, under the title: a line of its own even before it is known. */
 .photos-sub { font-variant-numeric: tabular-nums; }
 
-.photos-filters { margin-bottom: var(--s-4); }
-.skeleton.photos-chip-wait { flex-shrink: 0; width: 96px; height: var(--tap); border-radius: var(--r-pill); }
-/* People & vehicles: an admin's photos, apart from the feed. Orange is for people. */
-.chip.photos-chip--people { border-color: var(--people); color: var(--people); }
-.chip.photos-chip--people[aria-pressed='true'] { background: var(--people); border-color: var(--people); color: var(--bg); }
-.photos-chip--cameras svg:last-child { margin-right: -4px; }
 
 .photos-notice { margin-bottom: var(--s-4); }
 
@@ -67,10 +61,19 @@
 .photos-animals { margin-top: var(--s-6); }
 
 /* The cameras sheet: one big button a camera, then Done. */
-.photos-camera-choices { margin-bottom: var(--s-4); }
 
 /* Wider than a phone: the tiles keep a sensible size and the page its gutter. */
 @media (min-width: 641px) {
   .photos-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; margin: 0; }
   .photos-tile, .skeleton.photos-tile-wait { border-radius: var(--r-chip); }
 }
+
+/* The filters: every choice in view, as tiles three to a row (no sideways strip, no
+   sheet). Smaller than a sit's answers, so the photos still start high on the screen. */
+.photos-filter-title { margin: 0 0 var(--s-2); font-size: var(--fs-caption); font-weight: 600; color: var(--text-dim); }
+.photos-filter-grid { margin-bottom: var(--s-4); }
+.photos-filter-grid .choice { min-height: var(--tap); padding: 6px 8px; font-size: var(--fs-sub); hyphens: manual; }
+.photos-filter-grid .skeleton.photos-chip-wait { width: auto; height: var(--tap); border-radius: var(--r-ctl); }
+.choice.photos-chip--more { background: transparent; border-color: var(--border-strong); color: var(--text-dim); }
+.choice.photos-chip--people { border-color: var(--people); color: var(--people); }
+.choice.photos-chip--people[aria-pressed='true'] { background: var(--people-soft); border-color: var(--people); color: var(--people); }

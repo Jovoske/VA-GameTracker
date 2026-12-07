@@ -4,7 +4,6 @@ import { ChartLineUpIcon } from '@phosphor-icons/react/dist/csr/ChartLineUp'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { ImagesIcon } from '@phosphor-icons/react/dist/csr/Images'
-import { LadderIcon } from '@phosphor-icons/react/dist/csr/Ladder'
 import { MapTrifoldIcon } from '@phosphor-icons/react/dist/csr/MapTrifold'
 import { MoonStarsIcon } from '@phosphor-icons/react/dist/csr/MoonStars'
 import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
@@ -25,11 +24,11 @@ import { PageBoundary } from './ErrorBoundary'
 /**
  * Every page of the app, in the order a desktop's sidebar lists them.
  *
- * A phone's bar holds five things and no more: the four a hunter opens every
- * evening (`bar`), and "More" for the rest. It is the same five in every language
- * and at every width, so nothing moves when the phone's language or text size does.
- * Stands and Animals used to be in neither place: a stand could only be reached
- * through the map's sheet, and Animals from a link at the foot of Photos.
+ * A phone's bar holds the three a hunter opens every evening (`bar`), and "More"
+ * for the rest. It is the same four in every language and at every width, so
+ * nothing moves when the phone's language or text size does. Stands has no place
+ * in either: the owner doesn't use it, and the page is still there for a sit's
+ * links to it.
  *
  * Icons are one family at one weight: regular when idle, filled when current, the
  * weight change a native tab bar uses to say "you are here". Deep imports rather
@@ -40,7 +39,6 @@ const PAGES: Page[] = [
   { to: '/', label: 'nav.tonight', Ico: MoonStarsIcon, end: true, bar: true },
   { to: '/photos', label: 'nav.photos', Ico: ImagesIcon, bar: true, wide: true },
   { to: '/map', label: 'nav.map', Ico: MapTrifoldIcon, bar: true, wide: true },
-  { to: '/stands', label: 'nav.stands', Ico: LadderIcon, bar: true },
   { to: '/cameras', label: 'nav.cameras', Ico: CameraIcon, wide: true },
   { to: '/animals', label: 'nav.animals', Ico: PawPrintIcon, wide: true },
   { to: '/insights', label: 'nav.insights', Ico: ChartLineUpIcon },
