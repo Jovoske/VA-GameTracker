@@ -1,0 +1,109 @@
+/* Sit mode: the screen used in a high seat in the dark, with gloves on.
+   True black (an OLED pixel that is off gives no light), one dim amber for every
+   word, because green and red are unreadable under a red headlamp and colour never
+   carries meaning here. Few, very large things: the time, the wind, the button. */
+
+.sit {
+  --sit-ink: var(--warn);
+  --sit-dim: color-mix(in srgb, var(--warn) 72%, black);
+  --sit-line: color-mix(in srgb, var(--warn) 22%, black);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: black;
+  color: var(--sit-ink);
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.sit p { margin: 0; }
+
+/* ── the head: where, the time, the wind ── */
+.sit-head { padding: var(--s-4) var(--s-5) var(--s-2); }
+.sit-stand { font-size: var(--fs-headline); line-height: 1.35; font-weight: 500; color: var(--sit-dim); overflow-wrap: anywhere; }
+.sit-time { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-3); }
+.sit-clock { font-size: 56px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sit-sun { font-size: var(--fs-body); color: var(--sit-dim); font-variant-numeric: tabular-nums; }
+
+.sit-wind { display: flex; align-items: flex-start; gap: var(--s-3); margin-top: var(--s-4); }
+.sit-wind > svg { flex-shrink: 0; margin-top: 2px; }
+.sit-wind-body { min-width: 0; }
+.sit-wind-head { font-size: var(--fs-title); line-height: 1.3; font-weight: 600; }
+.sit-wind-text { margin-top: 2px; font-size: var(--fs-body); line-height: 1.4; color: var(--sit-dim); }
+.sit-wind-when { margin-top: 2px; font-size: var(--fs-sub); line-height: 1.4; color: var(--sit-dim); }
+
+/* What a tap did, and whether it is still on the phone. Held space either way. */
+.sit-status { display: flex; align-items: baseline; gap: var(--s-3); min-height: 24px; margin-top: var(--s-3); font-size: var(--fs-body); line-height: 1.4; }
+.sit-flash { opacity: 0; transition: opacity var(--d-fast) var(--ease-out); }
+.sit-flash[data-on='true'] { opacity: 1; }
+.sit-pending { margin-left: auto; font-size: var(--fs-sub); color: var(--sit-dim); text-align: right; }
+
+/* ── the button: most of the screen ── */
+.sit-big {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  margin: var(--s-2) var(--s-4) var(--s-3);
+  border: 1px solid var(--sit-line);
+  border-radius: var(--r-card);
+  background: transparent;
+  color: var(--sit-ink);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none; /* a hold must not become a scroll */
+  -webkit-tap-highlight-color: transparent;
+}
+.sit-big:focus-visible { outline: 2px solid var(--sit-ink); outline-offset: 2px; }
+/* The hold fills the button from the left at a constant rate over HOLD_MS (1200 ms
+   in SitMode.tsx); letting go empties it at once. */
+.sit-hold {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--warn) 14%, black);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform var(--d-fast) var(--ease-out);
+  pointer-events: none;
+}
+.sit-hold[data-on='true'] { transform: scaleX(1); transition: transform 1200ms linear; }
+.sit-big-words { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: 0 var(--s-4); }
+.sit-big-label { font-size: 36px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.sit-big-hint { font-size: var(--fs-body); line-height: 1.4; color: var(--sit-dim); }
+
+/* ── the foot: Shot and End sit, glove-sized ── */
+.sit-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-3);
+  padding: 0 var(--s-4) max(var(--s-4), env(safe-area-inset-bottom));
+}
+.sit-foot-btn {
+  min-height: 72px;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--sit-line);
+  border-radius: var(--r-card);
+  background: transparent;
+  color: var(--sit-ink);
+  font: inherit;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sit-foot-btn:active { background: color-mix(in srgb, var(--warn) 14%, black); }
+.sit-foot-btn:disabled { color: var(--sit-dim); }
+.sit-foot-btn:focus-visible { outline: 2px solid var(--sit-ink); outline-offset: 2px; }
+
+/* A phone on its side: the head beside the button, the foot under both. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; }
+  .sit-head { overflow: auto; }
+  .sit-clock { font-size: 44px; }
+  .sit-big { margin-top: var(--s-3); }
+  .sit-foot { grid-column: 1 / -1; }
+  .sit-foot-btn { min-height: 56px; }
+}

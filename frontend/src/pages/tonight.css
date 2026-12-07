@@ -61,8 +61,11 @@
 /* Which stand and what time a wind line is for. */
 .tn-when { display: block; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
 .tn-same { margin-top: var(--s-3); }
-.tn-sect { margin: var(--s-8) 0 var(--s-3); }
+.tonight .tn-sect { margin: var(--s-8) 0 var(--s-3); }
 .tn-section { margin: 0; }
+/* A row's icon takes the tone of what it says: for (the accent), against (amber). */
+.tonight .row-icon--ok { color: var(--accent); }
+.tonight .row-icon--warn { color: var(--warn); }
 /* A badge at the end of a row keeps its words on one line. */
 .tonight .row > .badge { flex-shrink: 0; white-space: nowrap; }
 

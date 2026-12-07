@@ -90,7 +90,10 @@ const assert=require('node:assert/strict');
   await sheet(page).getByRole('button',{name:'Keep writing'}).click();assert.equal(await sheet(page).locator('textarea').inputValue(),words,why)};
  // A tap where the › arrow is, a swipe across the photo, a tap on the dark band above it.
  const next=await page.getByRole('button',{name:'Next photo'}).boundingBox();
- await page.mouse.click(next.x+next.width/2,next.y+next.height/2);await asks('a tap on the arrow');
+ // The sheet covers the arrows now: a tap where › is lands on the sheet, and nothing pages.
+ assert.ok(await page.evaluate(([x,y])=>!!document.elementFromPoint(x,y)?.closest('.lb-sheet, .sheet-scrim'),[next.x+next.width/2,next.y+next.height/2]),'the arrow is under the sheet');
+ await page.mouse.click(next.x+next.width/2,next.y+next.height/2);
+ assert.match(await label(page),/Photo 4 of 5$/,'a tap on the arrow');assert.equal(await sheet(page).locator('textarea').inputValue(),words,'a tap on the arrow');
  const st=await page.locator('.lb-stage').boundingBox();
  await page.mouse.move(st.x+st.width-40,st.y+st.height/2);await page.mouse.down();for(let i=1;i<=8;i++)await page.mouse.move(st.x+st.width-40-i*30,st.y+st.height/2);await page.mouse.up();
  await asks('a swipe on the photo');
@@ -112,7 +115,7 @@ const assert=require('node:assert/strict');
  assert.equal(posts.length,2);
  assert.equal(posts[0].id,posts[1].id,'the second try is the same note');
  assert.match(posts[0].id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
- assert.match(await page.locator('.lb-note-text').first().innerText(),/^Me · \d\d:\d\d · Big stag/);
+ assert.match(await page.locator('.lb-note-text').first().innerText(),/^Me · \d\d:\d\d\nBig stag/);
  // Saved, the sheet's step is off the history: Back now closes the photo.
  await page.goBack();await page.waitForTimeout(400);
  assert.equal(await page.locator('.ov[role="dialog"]').count(),0,'Back closes the viewer after a save');
@@ -174,7 +177,7 @@ const assert=require('node:assert/strict');
  page=await newPage({width:390,height:844});
  await page.goto(base+'/photos');await page.locator('.photos-tile').first().click();await page.locator('.lb-worth').waitFor();await page.waitForTimeout(400);
  const up=await page.locator('.lb-stage').boundingBox(),under=await page.locator('.lb-notes').boundingBox(),worth=await page.locator('.lb-worth').boundingBox();
- assert.ok(Math.abs(up.width-390*0.94)<2&&under.y>=up.y+up.height,`upright: full width, notes under (${JSON.stringify([up,under])})`);
+ assert.ok(Math.abs(up.width-390)<2&&under.y>=up.y+up.height,`upright: edge to edge, notes under (${JSON.stringify([up,under])})`);
  assert.ok(worth.y+worth.height<=844,'Worth a look is on screen');
  await page.close();
 

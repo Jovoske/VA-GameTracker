@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { ImagesIcon } from '@phosphor-icons/react/dist/csr/Images'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { Link, useSearchParams } from 'react-router-dom'
 import { type Got, ageLabel, api, getFresh, noAnswerWords, peek, peekMe, thumbUrl } from '../api'
 import PhotoLightbox, { type LightboxPhoto, morePhotosFailed } from '../components/PhotoLightbox'
+import { Sheet } from '../components/Overlay'
 import HighlightStrip, { NoteMark } from '../components/WorthALook'
 import type { PhotoFix } from '../components/PhotoFix'
 import { useOnServerLanguage, useRefetchOnReturn } from '../hooks'
@@ -12,8 +20,10 @@ import './photos.css'
 /**
  * Every animal photo from every camera, newest first, under headings by night as
  * the server counts nights ("Last night", "Thu night": 18:00 to 06:00 on the estate's
- * clock) and by day for the daytime ones ("Today", "Yesterday"). Pick the animals and
- * cameras you want with the chips, or none for everything. Empty frames and hidden animals (Settings) never appear here. Above
+ * clock) and by day for the daytime ones ("Today", "Yesterday"), three square tiles
+ * to a row as a phone's own gallery has them. Pick the animals with the chips and the
+ * cameras in the sheet the Cameras chip opens, or none for everything ("Everything"
+ * is the reset). Empty frames and hidden animals (Settings) never appear here. Above
  * them, the photos the team marked "Worth a look", once there are any.
  *
  * Frames with a person or a vehicle in them are never in the feed. An admin has them
@@ -359,6 +369,19 @@ export default function Photos() {
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
   const everything = pick.species.length === 0 && pick.cameras.length === 0 && !pick.people
   const peopleChip = filters?.people != null && (filters.people > 0 || !!pick.people)
+  const [camerasOpen, setCamerasOpen] = useState(false)
+  // Under the title: how many photos the choice holds, when the counts can say.
+  const total = useMemo(() => {
+    if (!filters) return null
+    if (pick.people) return pick.cameras.length ? null : filters.people ?? null
+    const sum = (xs: { count: number }[]) => xs.reduce((n, x) => n + x.count, 0)
+    if (!pick.cameras.length) return sum(pick.species.length ? filters.species.filter((x) => pick.species.includes(x.id)) : filters.species)
+    if (!pick.species.length) return sum(filters.cameras.filter((x) => pick.cameras.includes(x.id)))
+    return null
+  }, [filters, pick])
+  const camerasWord = pick.cameras.length === 1
+    ? filters?.cameras.find((c) => c.id === pick.cameras[0])?.name ?? t('nav.cameras')
+    : pick.cameras.length > 1 ? t('photos.camerasN', { count: pick.cameras.length }) : t('nav.cameras')
 
   // By night, as the server counts them: last night's photos after midnight are
   // under "Last night" with the rest of it, not under "Today" (audit I-27); and the
@@ -377,104 +400,169 @@ export default function Photos() {
   }, [photos, lang])
 
   return (
-    <div style={{ maxWidth: 760, margin: '0 auto' }}>
-      <h1 className="page-title">{t('nav.photos')}</h1>
+    <div className="photos">
+      <header className="page-head">
+        <div className="page-head-text">
+          <h1 className="page-title">{t('nav.photos')}</h1>
+          <p className="page-sub photos-sub">{total != null ? t('common.photos', { count: total }) : '\u00a0'}</p>
+        </div>
+      </header>
 
-      {notice && <div className="status-panel" role="status">{notice}<button className="text-action" onClick={() => setNotice('')}>{t('common.ok')}</button></div>}
+      {notice && (
+        <div className="notice photos-notice" role="status">
+          <InfoIcon size={20} aria-hidden="true" />
+          <div className="notice-body">
+            <span>{notice}</span>
+            <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={() => setNotice('')}>{t('common.ok')}</button></div>
+          </div>
+        </div>
+      )}
       <HighlightStrip refreshKey={notesTick} backLabel={t('photos.back')} onChange={notesChanged}
         onFixed={photoFixed} onClosed={closeViewer} />
 
-      <div className="photos-filters" aria-busy={pending}>
-        <div className="photos-filter-row">
-          <button className="photos-chip" aria-pressed={everything} onClick={() => choose({ species: [], cameras: [] })}>
-            {t('photos.everything')}
-          </button>
-          {filters?.species.map((s) => (
-            <button key={s.id} className="photos-chip" aria-pressed={!pick.people && pick.species.includes(s.id)}
-              title={t('common.photos', { count: s.count })}
-              onClick={() => choose({ ...pick, people: false, species: toggleIn(pick.people ? [] : pick.species, s.id) })}>
-              {s.common_name}
-            </button>
-          ))}
-          {peopleChip && (
-            <button className="photos-chip photos-chip--people" aria-pressed={!!pick.people}
-              title={t('photos.peopleTitle', { count: filters?.people ?? 0 })}
-              onClick={() => choose({ species: [], cameras: pick.cameras, people: !pick.people })}>
-              {t('photos.people')}
-            </button>
-          )}
-        </div>
+      {/* One line of chips that scrolls sideways: everything, the cameras (a sheet),
+          each animal, and for an admin the people. "Everything" is the reset. */}
+      <div className="chips photos-filters" role="group" aria-label={t('photos.filters')} aria-busy={pending}>
+        <button type="button" className="chip photos-chip" aria-pressed={everything} onClick={() => choose({ species: [], cameras: [] })}>
+          {t('photos.everything')}
+        </button>
         {filters && filters.cameras.length > 1 && (
-          <div className="photos-filter-row">
-            <span className="photos-filter-name">{t('nav.cameras')}</span>
-            {filters.cameras.map((c) => (
-              <button key={c.id} className="photos-chip" aria-pressed={pick.cameras.includes(c.id)}
-                title={t('common.photos', { count: c.count })}
-                onClick={() => choose({ ...pick, cameras: toggleIn(pick.cameras, c.id) })}>
-                {c.name}
-              </button>
-            ))}
-          </div>
+          <button type="button" className="chip photos-chip photos-chip--cameras" aria-pressed={pick.cameras.length > 0}
+            aria-haspopup="dialog" onClick={() => setCamerasOpen(true)}>
+            <CameraIcon size={18} aria-hidden="true" />
+            <span>{camerasWord}</span>
+            <CaretDownIcon size={14} aria-hidden="true" />
+          </button>
         )}
+        {filters?.species.map((s) => (
+          <button key={s.id} type="button" className="chip photos-chip" aria-pressed={!pick.people && pick.species.includes(s.id)}
+            title={t('common.photos', { count: s.count })}
+            onClick={() => choose({ ...pick, people: false, species: toggleIn(pick.people ? [] : pick.species, s.id) })}>
+            {s.common_name}
+          </button>
+        ))}
+        {peopleChip && (
+          <button type="button" className="chip photos-chip photos-chip--people" aria-pressed={!!pick.people}
+            title={t('photos.peopleTitle', { count: filters?.people ?? 0 })}
+            onClick={() => choose({ species: [], cameras: pick.cameras, people: !pick.people })}>
+            {t('photos.people')}
+          </button>
+        )}
+        {!filters && [0, 1, 2, 3].map((i) => <span key={i} className="skeleton photos-chip-wait" aria-hidden="true" />)}
       </div>
 
-      {pending && photos && <div role="status" className="photos-pending">{t('common.loading')}</div>}
-      {err && <div className="status-panel" role="alert">{t('photos.couldntLoad', { why: err })}<button className="text-action" onClick={load}>{t('common.tryAgain')}</button></div>}
-      {savedCopy && !err && (
-        <div className="status-panel" role="status">
-          {noAnswerWords(savedCopy.why)} {t('photos.savedCopy', { ago: ageLabel(savedCopy.at) })}
-          <button className="text-action" onClick={load}>{t('common.tryAgain')}</button>
+      {err && (
+        <div className="notice notice--danger photos-notice" role="alert">
+          <WarningCircleIcon size={20} aria-hidden="true" />
+          <div className="notice-body">
+            <span>{t('photos.couldntLoad', { why: err })}</span>
+            <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={load}>{t('common.tryAgain')}</button></div>
+          </div>
         </div>
       )}
-      {!photos && !err && <div role="status" style={{ color: 'var(--text-dim)', fontSize: 13, padding: 8 }}>{t('photos.loading')}</div>}
+      {savedCopy && !err && (
+        <div className="notice notice--warn photos-notice" role="status">
+          <WarningCircleIcon size={20} aria-hidden="true" />
+          <div className="notice-body">
+            <span>{noAnswerWords(savedCopy.why)} {t('photos.savedCopy', { ago: ageLabel(savedCopy.at) })}</span>
+            <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={load}>{t('common.tryAgain')}</button></div>
+          </div>
+        </div>
+      )}
       {pick.people && (
-        <p className="photos-people-note">
-          {t('photos.peopleNote')}
-        </p>
+        <div className="notice notice--people photos-notice photos-people-note">
+          <InfoIcon size={20} aria-hidden="true" />
+          <div className="notice-body"><span>{t('photos.peopleNote')}</span></div>
+        </div>
+      )}
+      {/* A new choice of chips on its way: said to a screen reader; the photos dim. */}
+      {pending && photos && <span role="status" className="sr-only">{t('common.loading')}</span>}
+
+      {!photos && !err && (
+        <div className="photos-grid photos-grid--wait" role="status">
+          {Array.from({ length: 12 }, (_, i) => <span key={i} className="skeleton photos-tile-wait" aria-hidden="true" />)}
+          <span className="sr-only">{t('photos.loading')}</span>
+        </div>
       )}
       {photos && photos.length === 0 && (
-        <div style={{ color: 'var(--text-dim)', fontSize: 13, padding: 8 }}>
-          {pick.people ? t('photos.noPeople') : everything ? t('photos.none') : t('photos.noneForChoice')}
+        <div className="empty">
+          <ImagesIcon size={40} aria-hidden="true" />
+          <h2 className="empty-title">{pick.people ? t('photos.noPeople') : everything ? t('photos.none') : t('photos.noMatch')}</h2>
+          {everything && !pick.people && <p className="empty-text">{t('photos.noneHint')}</p>}
+          {!everything && (
+            <button type="button" className="btn btn--secondary btn--inline" onClick={() => choose({ species: [], cameras: [] })}>{t('photos.showEverything')}</button>
+          )}
         </div>
       )}
 
-      <div className="photos-grid" data-pending={pending || undefined}>
+      <div className="photos-feed" data-pending={pending || undefined}>
         {grouped.map((g) => (
-          <div key={g.day + g.start} style={{ display: 'contents' }}>
-            <div className="photos-day">{g.label}</div>
-            {g.items.map((p, j) => (
-              <div
-                key={p.image_id}
-                className="photos-tile pressable"
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
-                onClick={() => setZoom(g.start + j)}
-              >
-                <img src={thumbUrl(p.image_id)} loading="lazy" alt={t('wal.atCamera', { label: p.label, camera: p.camera })} />
-                <NoteMark count={p.notes_count} />
-                <div className="photos-tile-meta">
-                  <span className={`photos-tile-label${p.has_person != null ? ' photos-tile-label--people' : ''}`}>{p.label}{p.group_size && p.group_size > 1 ? ` ×${p.group_size}` : ''}</span>
-                  <span className="photos-tile-when">{timeOf(p.captured_at)}</span>
-                </div>
-                <div className="photos-tile-cam">{p.camera}</div>
-              </div>
-            ))}
-          </div>
+          <section key={g.day + g.start} className="photos-day-group" aria-label={g.label}>
+            <h2 className="photos-day">{g.label}</h2>
+            <div className="photos-grid">
+              {g.items.map((p, j) => (
+                <button
+                  key={p.image_id}
+                  type="button"
+                  className={`photos-tile${p.has_person != null ? ' photos-tile--people' : ''}`}
+                  onClick={() => setZoom(g.start + j)}
+                  aria-label={`${t('wal.atCamera', { label: p.label, camera: p.camera })}, ${timeOf(p.captured_at)}`}
+                >
+                  <img src={thumbUrl(p.image_id)} loading="lazy" decoding="async" draggable={false} alt="" />
+                  <NoteMark count={p.notes_count} />
+                  <span className="photos-tile-meta" aria-hidden="true">
+                    <span className="photos-tile-label">{p.label}</span>
+                    {p.group_size && p.group_size > 1 ? <span className="photos-tile-n">{p.group_size}</span> : null}
+                    <span className="photos-tile-when">{timeOf(p.captured_at)}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
 
-      <div ref={sentinel} aria-hidden style={{ height: 1 }} />
-      {moreErr && nextBefore && !loadingMore && <div className="status-panel" role="alert">{moreErr}</div>}
+      <div ref={sentinel} aria-hidden="true" className="photos-sentinel" />
+      {moreErr && nextBefore && !loadingMore && (
+        <div className="notice notice--danger photos-notice" role="alert">
+          <WarningCircleIcon size={20} aria-hidden="true" />
+          <div className="notice-body"><span>{moreErr}</span></div>
+        </div>
+      )}
       {nextBefore && (
-        <button className="text-action photos-more" onClick={loadMore} disabled={loadingMore}>
+        <button type="button" className="btn btn--secondary photos-more" onClick={loadMore} disabled={loadingMore}>
           {loadingMore ? t('common.loading') : t('photos.older')}
         </button>
       )}
 
-      <p style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 18 }}>
-        <Link to="/animals" style={{ color: 'inherit', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>{t('photos.animalsLink')}</Link>
-      </p>
+      <div className="group photos-animals">
+        <Link to="/animals" className="row">
+          <span className="row-icon"><PawPrintIcon size={20} aria-hidden="true" /></span>
+          <span className="row-main"><span className="row-label">{t('photos.animalsLink')}</span></span>
+          <span className="row-chevron"><CaretRightIcon size={18} aria-hidden="true" /></span>
+        </Link>
+      </div>
+
+      {camerasOpen && filters && (
+        <Sheet label={t('nav.cameras')} title={t('nav.cameras')} onClose={() => setCamerasOpen(false)}>
+          {(finish) => (
+            <>
+              <div className="choices photos-camera-choices" role="group" aria-label={t('nav.cameras')}>
+                <button type="button" className="choice" aria-pressed={pick.cameras.length === 0}
+                  onClick={() => choose({ ...pick, cameras: [] })}>{t('photos.allCameras')}</button>
+                {filters.cameras.map((c) => (
+                  <button key={c.id} type="button" className="choice" aria-pressed={pick.cameras.includes(c.id)}
+                    title={t('common.photos', { count: c.count })}
+                    onClick={() => choose({ ...pick, cameras: toggleIn(pick.cameras, c.id) })}>
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="btn btn--main photos-cameras-done" onClick={() => finish(() => setCamerasOpen(false))}>{t('common.done')}</button>
+            </>
+          )}
+        </Sheet>
+      )}
 
       {zoom != null && photos && (
         <PhotoLightbox

@@ -1,8 +1,9 @@
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Failure } from '../api'
 import { type Key, cap, t } from '../i18n'
+import { Sheet } from './Overlay'
 
 /**
  * "Wrong?" in the photo viewer: say what the animal really is, or that there is
@@ -90,8 +91,9 @@ export async function undoFix(imageId: string): Promise<Saved> {
 /**
  * The sheet: the likely animals as big buttons (the big game, then what the cameras
  * have seen), the rest behind "More animals", and "Nothing here" on its own at the
- * bottom. One tap saves. It holds the viewer still while it is open, and the phone's
- * Back, Escape and the dim layer close it, not the photo.
+ * bottom. One tap saves. It is the viewer's bottom sheet (Overlay's Sheet): it holds
+ * the viewer still while it is open, and the phone's Back, Escape and the dim layer
+ * close it, not the photo.
  */
 export function FixSheet({ imageId, label, camera, speciesId, empty, onClose, onFixed }: {
   imageId: string
@@ -109,10 +111,7 @@ export function FixSheet({ imageId, label, camera, speciesId, empty, onClose, on
   const [more, setMore] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState('')
-  const root = useRef<HTMLDivElement>(null)
   const live = useRef(true)
-  const done = useRef(false)
-  const mark = useRef(`fix-${imageId}-${Date.now()}`)
   const busyRef = useRef(busy)
   busyRef.current = busy
 
@@ -127,67 +126,14 @@ export function FixSheet({ imageId, label, camera, speciesId, empty, onClose, on
   useEffect(() => {
     live.current = true
     load()
-    root.current?.focus({ preventScroll: true })
     return () => { live.current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /** Gone (saved, or closed): take this sheet's step off the history too. */
-  function finish(after: () => void) {
-    done.current = true
-    if (window.history.state?.lbFix === mark.current) window.history.back()
-    after()
-  }
-  const leave = () => { if (!busyRef.current) finish(onClose) }
-  const leaveRef = useRef(leave)
-  leaveRef.current = leave
-
-  // The phone's Back closes this sheet, not the photo under it (as the note sheet does).
-  useEffect(() => {
-    const me = mark.current
-    if (window.history.state?.lbFix !== me) window.history.pushState({ ...(window.history.state ?? {}), lbFix: me }, '')
-    const onPop = () => {
-      if (done.current || window.history.state?.lbFix === me) return
-      if (busyRef.current) {
-        window.history.pushState({ ...(window.history.state ?? {}), lbFix: me }, '')
-        return
-      }
-      done.current = true
-      onClose()
-    }
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Escape and Tab belong to the sheet while it is open, before the viewer hears them.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        leaveRef.current()
-      } else if (e.key === 'Tab') {
-        const controls = Array.from(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])
-          .filter((el) => el.getClientRects().length > 0)
-        if (!controls.length) return
-        e.preventDefault()
-        e.stopPropagation()
-        const at = controls.indexOf(document.activeElement as HTMLElement)
-        const next = at < 0 ? (e.shiftKey ? controls.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + controls.length) % controls.length
-        controls[next]?.focus()
-      } else {
-        // Arrows and + - 0 are not the viewer's while the sheet is open.
-        e.stopPropagation()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
-
-  async function choose(choice: string) {
+  async function choose(choice: string, finish: (after: () => void) => void) {
     if (busy) return
-    if (choice === 'nothing' ? empty : choice === speciesId && !empty) { leave(); return }
+    // What it already is: nothing to save, the sheet just goes.
+    if (choice === 'nothing' ? empty : choice === speciesId && !empty) { finish(onClose); return }
     setBusy(choice)
     setErr('')
     try {
@@ -207,53 +153,59 @@ export function FixSheet({ imageId, label, camera, speciesId, empty, onClose, on
     }
   }
 
-  const shown = list ? (more ? list : list.filter((c) => c.likely || c.id === speciesId)) : []
-  const rest = list ? list.length - list.filter((c) => c.likely || c.id === speciesId).length : 0
+  const likely = list ? list.filter((c) => c.likely || c.id === speciesId) : []
+  const shown = list ? (more ? list : likely) : []
+  const rest = list ? list.length - likely.length : 0
   return (
-    <>
-      <div className="lb-scrim" aria-hidden="true" onClick={(e) => { e.stopPropagation(); leave() }} onPointerDown={(e) => e.stopPropagation()} />
-      <div ref={root} className="lb-sheet lb-fix" role="dialog" aria-modal="true" aria-label={t('fix.label')} tabIndex={-1}
-        onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-        <div className="lb-sheet-head">
-          <div className="lb-sheet-title">
-            <h2>{t('fix.title')}</h2>
-            <p>{t('fix.now', { label, camera })}</p>
+    <Sheet label={t('fix.label')} title={t('fix.title')} sub={t('fix.now', { label, camera })} className="lb-sheet lb-fix"
+      busy={!!busy} closeLabel={t('common.cancel')} onClose={onClose}>
+      {(finish) => (
+        <>
+          {loadErr && (
+            <div className="notice notice--danger" role="alert">
+              <WarningCircleIcon size={20} aria-hidden="true" />
+              <div className="notice-body">
+                <span>{loadErr}</span>
+                <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={load}>{t('common.tryAgain')}</button></div>
+              </div>
+            </div>
+          )}
+          {!list && !loadErr && (
+            <div className="lb-fix-grid" role="status">
+              {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="skeleton lb-fix-wait" aria-hidden="true" />)}
+              <span className="sr-only">{t('harvest.loadingAnimals')}</span>
+            </div>
+          )}
+          {list && (
+            <div className="lb-fix-grid" role="group" aria-label={t('fix.itsA')}>
+              {shown.map((c) => {
+                const now = c.id === speciesId && !empty
+                return (
+                  <button key={c.id} type="button" className="lb-fix-choice" aria-pressed={now} disabled={!!busy}
+                    data-species={c.id} onClick={() => choose(c.id, finish)}>
+                    {busy === c.id ? <span className="spinner" aria-hidden="true" /> : now && <CheckIcon size={18} weight="bold" aria-hidden="true" />}
+                    <span>{c.name}</span>
+                    {c.hidden && <small>{t('fix.hidden')}</small>}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {list && rest > 0 && (
+            <button type="button" className="btn btn--quiet lb-fix-more" aria-expanded={more} onClick={() => setMore((m) => !m)} disabled={!!busy}>
+              {more ? t('harvest.fewer') : t('fix.moreN', { n: rest })}
+            </button>
+          )}
+          <div className="lb-fix-apart">
+            <button type="button" className="lb-fix-choice lb-fix-nothing" aria-pressed={empty} disabled={!!busy}
+              onClick={() => choose('nothing', finish)}>
+              {busy === 'nothing' ? <span className="spinner" aria-hidden="true" /> : empty && <CheckIcon size={18} weight="bold" aria-hidden="true" />}
+              <span>{t('fix.nothingFalse')}</span>
+            </button>
           </div>
-          <button type="button" className="lb-sheet-x" aria-label={t('common.cancel')} onClick={leave} disabled={!!busy}><XIcon size={20} /></button>
-        </div>
-        {!list && !loadErr && <p className="lb-sheet-keep" role="status">{t('harvest.loadingAnimals')}</p>}
-        {loadErr && (
-          <p className="lb-sheet-err" role="alert">{loadErr}{' '}
-            <button type="button" className="lb-notes-link lb-fix-link" onClick={load}>{t('common.tryAgain')}</button>
-          </p>
-        )}
-        {list && (
-          <div className="lb-fix-grid" role="group" aria-label={t('fix.itsA')}>
-            {shown.map((c) => {
-              const now = c.id === speciesId && !empty
-              return (
-                <button key={c.id} type="button" className="lb-fix-choice" aria-pressed={now} disabled={!!busy}
-                  data-species={c.id} onClick={() => choose(c.id)}>
-                  {now && <CheckIcon size={16} weight="bold" aria-hidden="true" />}
-                  <span>{busy === c.id ? t('common.saving') : c.name}</span>
-                  {c.hidden && <small>{t('fix.hidden')}</small>}
-                </button>
-              )
-            })}
-          </div>
-        )}
-        {list && rest > 0 && (
-          <button type="button" className="lb-fix-more" aria-expanded={more} onClick={() => setMore((m) => !m)} disabled={!!busy}>
-            {more ? t('harvest.fewer') : t('fix.moreN', { n: rest })}
-          </button>
-        )}
-        <button type="button" className="lb-fix-choice lb-fix-nothing" aria-pressed={empty} disabled={!!busy}
-          onClick={() => choose('nothing')}>
-          {empty && <CheckIcon size={16} weight="bold" aria-hidden="true" />}
-          <span>{busy === 'nothing' ? t('common.saving') : t('fix.nothingFalse')}</span>
-        </button>
-        {err && <p className="lb-sheet-err" role="alert">{err}</p>}
-      </div>
-    </>
+          {err && <p className="lb-sheet-err" role="alert">{err}</p>}
+        </>
+      )}
+    </Sheet>
   )
 }

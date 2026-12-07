@@ -102,7 +102,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await form.getByLabel(/Weight/).fill('78,5');
  await form.getByLabel(/Seal number/).fill('CU-0412');
  // Closed under a glove: all of it is still there.
- await page.getByRole('button',{name:'← Back'}).click();await form.waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Back',exact:true}).click();await form.waitFor({state:'detached'});
  await card.getByRole('button',{name:'Log the animal'}).click();await form.waitFor();
  assert.equal(await form.getByLabel(/Seal number/).inputValue(),'CU-0412');
  assert.equal(await form.getByRole('button',{name:'Wild boar'}).getAttribute('aria-pressed'),'true');
@@ -176,7 +176,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.locator('.lb-toast').getByRole('button',{name:'Undo'}).click();
  await page.locator('.lb-toast').filter({hasText:'Back with the people and vehicles'}).waitFor();
  assert.deepEqual(cleared,[['p1',true],['p1',false]]);
- await page.getByRole('button',{name:/← Back/}).click();await page.waitForTimeout(300);
+ await page.getByRole('button',{name:'Back to photos'}).click();await page.waitForTimeout(300);
  assert.equal(await page.locator('.photos-tile').count(),2,'taken back: it stays in the list');
  await page.close();
 

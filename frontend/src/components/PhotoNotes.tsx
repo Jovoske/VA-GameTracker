@@ -1,9 +1,13 @@
 import { BinocularsIcon } from '@phosphor-icons/react/dist/csr/Binoculars'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { api, whoAmI } from '../api'
-import { NOTE_MAX, newNoteId, noteLine, type NoteSaved, type PhotoNote, type PhotoNotes } from '../notes'
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
+import { type ReactNode, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { api, whenLabel, whoAmI } from '../api'
+import { NOTE_MAX, newNoteId, type NoteSaved, type PhotoNote, type PhotoNotes } from '../notes'
 import { t } from '../i18n'
+import { SheetHead } from './Overlay'
 import SwitchRow from './SwitchRow'
 
 type Failure = Error & { offline?: boolean; timeout?: boolean; status?: number; code?: string }
@@ -33,13 +37,17 @@ const emptyFrame = (x: Failure) => x.status === 409 && (x.code === 'empty_frame'
  * finds the deer the detector missed. A note on it keeps it as an animal photo, and
  * the sheet says so before Save: the team can't open a photo the app hides.
  */
-export default function PhotoNotesPanel({ imageId, label, camera, count, empty, onCount, onSheet, onKept }: {
+export default function PhotoNotesPanel({ imageId, label, camera, count, empty, actions, busy = false, onCount, onSheet, onKept }: {
   imageId: string
   label: string
   camera: string
   count: number | undefined
   /** Marked "nothing in it": saving a note keeps it as an animal photo. */
   empty?: boolean
+  /** The viewer's other actions, in the row after "Worth a look". */
+  actions?: ReactNode
+  /** Another sheet of the viewer's is open: "Worth a look" waits. */
+  busy?: boolean
   /** After a note is added or removed: how many the photo has now. */
   onCount: (imageId: string, n: number) => void
   /** The note sheet opened or closed. While it is open the viewer holds still. */
@@ -128,30 +136,60 @@ export default function PhotoNotesPanel({ imageId, label, camera, count, empty, 
     : empty ? t('notes.noneEmpty')
       : t('notes.noneYet')
   return (
-    <div className="lb-notes" onClick={(e) => e.stopPropagation()}>
-      <div className="lb-notes-list" aria-label={t('notes.listLabel')}>
-        {!data && !err && <p className="lb-notes-quiet" role="status">{t('notes.loading')}</p>}
-        {err && !data && <p className="lb-notes-quiet" role="alert">{err} <button type="button" className="lb-notes-link" onClick={load}>{t('common.tryAgain')}</button></p>}
+    <div className="lb-notes">
+      <div className="lb-notes-list" role="region" aria-label={t('notes.listLabel')}>
+        {!data && !err && (
+          <div className="lb-notes-wait" role="status">
+            <span className="skeleton skeleton--text" aria-hidden="true" />
+            <span className="skeleton skeleton--text" aria-hidden="true" />
+            <span className="sr-only">{t('notes.loading')}</span>
+          </div>
+        )}
+        {err && !data && (
+          <div className="lb-notes-quiet" role="alert">
+            {err}
+            <div><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={load}>{t('common.tryAgain')}</button></div>
+          </div>
+        )}
         {data && notes.length === 0 && <p className="lb-notes-quiet">{quiet}</p>}
         {notes.map((n) => confirm === n.id ? (
           <div key={n.id} className="lb-note lb-note--confirm" role="group" aria-label={t('notes.removeThis')}>
-            <span className="lb-note-text">{n.mine ? t('notes.removeYours') : t('notes.removeTheirs', { name: n.name })}</span>
-            <button type="button" className="lb-note-btn lb-note-btn--danger" disabled={removing} onClick={() => remove(n)}>{removing ? t('common.removing') : t('common.remove')}</button>
-            <button type="button" className="lb-note-btn" disabled={removing} onClick={() => setConfirm(null)}>{t('common.keep')}</button>
+            <span>{n.mine ? t('notes.removeYours') : t('notes.removeTheirs', { name: n.name })}</span>
+            <div className="btn-row">
+              <button type="button" className="btn btn--secondary btn--small" disabled={removing} onClick={() => setConfirm(null)}>{t('common.keep')}</button>
+              <button type="button" className="btn btn--danger-solid btn--small" disabled={removing} onClick={() => remove(n)}>{removing ? t('common.removing') : t('common.remove')}</button>
+            </div>
           </div>
         ) : (
           <div key={n.id} className="lb-note">
-            <span className="lb-note-text">{noteLine(n)}</span>
-            {n.can_remove && <button type="button" className="lb-note-x" aria-label={n.mine ? t('notes.removeYoursLabel') : t('notes.removeTheirsLabel', { name: n.name })} onClick={() => { setSaid(null); setConfirm(n.id) }}><XIcon size={16} /></button>}
+            <span className="lb-note-text">
+              <span className="lb-note-who"><b>{n.name}</b> · {whenLabel(n.created_at)}</span>
+              <span className={`lb-note-said${n.text ? '' : ' lb-note-said--bare'}`}>{n.text ?? t('notes.worthALook')}</span>
+            </span>
+            {n.can_remove && (
+              <button type="button" className="icon-btn" aria-label={n.mine ? t('notes.removeYoursLabel') : t('notes.removeTheirsLabel', { name: n.name })}
+                onClick={() => { setSaid(null); setConfirm(n.id) }}>
+                <XIcon size={18} aria-hidden="true" />
+              </button>
+            )}
           </div>
         ))}
       </div>
-      {said && <p className={`lb-notes-said${said.err ? ' lb-notes-said--err' : ''}`} role={said.err ? 'alert' : 'status'}>{said.text}</p>}
-      {writer && (
-        <button ref={worth} type="button" className="lb-worth" onClick={() => { setSaid(null); openSheet(true) }}>
-          <BinocularsIcon size={22} aria-hidden="true" /> {t('notes.worthALook')}
-        </button>
+      {said && (
+        <p className={`lb-notes-said${said.err ? ' lb-notes-said--err' : ''}`} role={said.err ? 'alert' : 'status'}>
+          {said.err ? <WarningCircleIcon size={20} aria-hidden="true" /> : <CheckCircleIcon size={20} aria-hidden="true" />}
+          <span>{said.text}</span>
+        </p>
       )}
+      <div className="lb-actions">
+        {writer && (
+          <button ref={worth} type="button" className="lb-action lb-action--main lb-worth" disabled={busy}
+            onClick={() => { setSaid(null); openSheet(true) }}>
+            <BinocularsIcon size={24} aria-hidden="true" /><span>{t('notes.worthALook')}</span>
+          </button>
+        )}
+        {actions}
+      </div>
       {sheet && (
         <NoteSheet imageId={imageId} label={label} camera={camera} empty={!!empty} onClose={() => openSheet(false)}
           onSaved={(r, tell, kept) => {
@@ -350,38 +388,45 @@ function NoteSheet({ imageId, label, camera, empty, onClose, onSaved, onFound }:
   const left = NOTE_MAX - text.length
   return (
     <>
-      <div className="lb-scrim" aria-hidden="true" onClick={(e) => { e.stopPropagation(); leave() }} onPointerDown={(e) => e.stopPropagation()} />
-      <div ref={root} className="lb-sheet" role="dialog" aria-modal="true" aria-label={t('notes.worthALook')} tabIndex={-1}
+      <div className="sheet-scrim" aria-hidden="true" onClick={(e) => { e.stopPropagation(); leave() }} onPointerDown={(e) => e.stopPropagation()} />
+      <div ref={root} className="sheet lb-sheet" role="dialog" aria-modal="true" aria-label={t('notes.worthALook')} tabIndex={-1}
+        // Above the keyboard, and never past the top of what it leaves.
         style={{ bottom: lift, maxHeight: room ? room - 8 : undefined }}
         onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onKeyDown={onKey}>
-        <div className="lb-sheet-head">
-          <div className="lb-sheet-title">
-            <h2>{t('notes.worthALook')}</h2>
-            <p>{label} · {camera}</p>
+        <SheetHead title={t('notes.worthALook')} sub={`${label} · ${camera}`} onClose={leave} disabled={!!busy} closeLabel={t('common.cancel')} />
+        <div className="sheet-body">
+          {keep && (
+            <div className="notice">
+              <InfoIcon size={20} aria-hidden="true" />
+              <div className="notice-body"><span className="notice-text">{t('notes.keepHint')}</span></div>
+            </div>
+          )}
+          <div className="field">
+            <label className="field-label" htmlFor={`note-${imageId}`}>{t('notes.noteForTeam')} <span className="lb-sheet-optional">{t('notes.optional')}</span></label>
+            <textarea ref={area} id={`note-${imageId}`} className="input lb-sheet-text" rows={2} maxLength={NOTE_MAX} value={text}
+              enterKeyHint="done" autoCapitalize="sentences"
+              placeholder={t('notes.placeholder')} onChange={(e) => { setText(e.target.value); setAsking(false) }}
+              // The keyboard coming up can hide it inside a short sheet (a phone on its side).
+              onFocus={(e) => { const el = e.currentTarget; window.setTimeout(() => el.scrollIntoView({ block: 'nearest' }), 300) }} />
+            <p className={`lb-sheet-count${left <= 10 ? ' lb-sheet-count--low' : ''}`} aria-live="polite">{text.length} / {NOTE_MAX}</p>
           </div>
-          <button type="button" className="lb-sheet-x" aria-label={t('common.cancel')} onClick={leave} disabled={!!busy}><XIcon size={20} /></button>
+          <SwitchRow label={t('notes.tellTeam')} note={t('notes.tellTeamNote')} on={tell} onChange={setTell} disabled={!!busy} />
+          {err && <p className="lb-sheet-err" role="alert">{err}</p>}
+          {asking ? (
+            <div className="lb-sheet-ask" role="group" aria-label={t('notes.throwAway')}>
+              <p>{t('notes.throwAway')}</p>
+              <div className="btn-row">
+                <button type="button" className="btn btn--secondary" autoFocus onClick={() => { setAsking(false); area.current?.focus() }}>{t('notes.keepWriting')}</button>
+                <button type="button" className="btn btn--danger-solid" onClick={() => finish(onClose)}>{t('notes.throwAwayBtn')}</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="btn btn--main lb-sheet-save" onClick={save} disabled={!!busy}>
+              {busy && <span className="spinner" aria-hidden="true" />}
+              {busy === 'checking' ? t('common.checking') : busy ? t('common.saving') : keep ? t('notes.keepAndSave') : t('common.save')}
+            </button>
+          )}
         </div>
-        {keep && <p className="lb-sheet-keep">{t('notes.keepHint')}</p>}
-        <label className="lb-sheet-label" htmlFor={`note-${imageId}`}>{t('notes.noteForTeam')} <span>{t('notes.optional')}</span></label>
-        <textarea ref={area} id={`note-${imageId}`} className="input lb-sheet-text" rows={2} maxLength={NOTE_MAX} value={text}
-          placeholder={t('notes.placeholder')} onChange={(e) => { setText(e.target.value); setAsking(false) }}
-          // The keyboard coming up can hide it inside a short sheet (a phone on its side).
-          onFocus={(e) => { const el = e.currentTarget; window.setTimeout(() => el.scrollIntoView({ block: 'nearest' }), 300) }} />
-        <p className={`lb-sheet-count${left <= 10 ? ' lb-sheet-count--low' : ''}`} aria-live="polite">{text.length} / {NOTE_MAX}</p>
-        <SwitchRow label={t('notes.tellTeam')} note={t('notes.tellTeamNote')} on={tell} onChange={setTell} disabled={!!busy} />
-        {err && <p className="lb-sheet-err" role="alert">{err}</p>}
-        {asking ? (
-          <div className="lb-sheet-ask" role="group" aria-label={t('notes.throwAway')}>
-            <p>{t('notes.throwAway')}</p>
-            <button type="button" className="lb-note-btn" autoFocus onClick={() => { setAsking(false); area.current?.focus() }}>{t('notes.keepWriting')}</button>
-            <button type="button" className="lb-note-btn lb-note-btn--danger" onClick={() => finish(onClose)}>{t('notes.throwAwayBtn')}</button>
-          </div>
-        ) : (
-          <button type="button" className="btn lb-sheet-save" onClick={save} disabled={!!busy}>
-            {busy === 'checking' ? t('common.checking') : busy ? t('common.saving') : keep ? t('notes.keepAndSave') : t('common.save')}
-            {busy && <span className="btn-progress" aria-hidden="true" />}
-          </button>
-        )}
       </div>
     </>
   )

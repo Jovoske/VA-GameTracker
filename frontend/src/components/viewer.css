@@ -72,13 +72,20 @@
 .lb-toast > svg { color: var(--accent); }
 .lb-toast[role='alert'] > svg { color: var(--danger); }
 .lb-toast:not(:has(button)) { padding-right: var(--s-4); }
+.lb-toast .btn { flex-shrink: 0; }
+/* What a note just did ("Marked worth a look."): the same toast, over the top of the
+   notes for a few seconds, so the band under it never changes height. */
+.lb-notes-said { position: absolute; top: var(--s-2); left: var(--s-3); right: var(--s-3); z-index: 1; margin: 0; display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: var(--s-2) var(--s-4); background: var(--surface-3); border-radius: var(--r-ctl); box-shadow: var(--shadow-float); font-size: var(--fs-sub); line-height: 1.4; }
+.lb-notes-said > svg { flex-shrink: 0; color: var(--accent); }
+.lb-notes-said--err > svg { color: var(--danger); }
+.lb-notes-said > span { flex: 1; min-width: 0; }
 
 /* Under the photo: one step back, where you are, one step on. The buttons sit
    where a thumb is; a swipe on the photo does the same. */
 .lb-pager { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 52px; padding: 0 var(--s-2); }
 .lb-pager .lb-nav { width: 48px; height: 48px; color: var(--text); }
 .lb-pager .lb-nav:disabled { opacity: 0.3; }
-.lb-count { font-size: var(--fs-sub); color: var(--text-dim); }
+.lb-count { font-size: var(--fs-sub); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 
 /* The panel: what the photo is, the team's notes, the actions. */
 .lb-side { flex-shrink: 0; min-width: 0; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card) var(--r-card) 0 0; padding-bottom: env(safe-area-inset-bottom); }
@@ -91,7 +98,7 @@
 .lb-sub > .lb-fixed-by { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* The team's notes: a short thread that scrolls inside its own height. */
-.lb-notes { display: flex; flex-direction: column; min-height: 0; }
+.lb-notes { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .lb-notes-list { height: 112px; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s-2) 0 var(--s-4); border-top: 1px solid var(--border); }
 .lb-notes-quiet { margin: 0; padding: var(--s-3) var(--s-2) var(--s-3) 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
 .lb-notes-quiet .btn { margin-top: var(--s-2); }
@@ -129,6 +136,7 @@
 /* A frame of people or vehicles: an admin's photo, said under it in place of the
    notes, with the one thing an admin can do about it. */
 .lb-people { min-height: 112px; padding: var(--s-3) var(--s-4); border-top: 1px solid var(--border); }
+.lb-people .lb-people-note { margin: 0; }
 
 /* A phone on its side, or a wide screen: height is what the photo lacks, so the
    panel goes beside it and the stage takes the full height. The arrows move onto
@@ -182,6 +190,7 @@
 .lb-fix .notice { margin-bottom: var(--s-3); }
 /* Not an animal at all: apart from the animals, and it says what follows. */
 .lb-fix-apart { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border); }
+.lb-fix-apart .lb-fix-choice { width: 100%; }
 .lb-fix-apart p { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); text-align: center; }
 
 /* "Details": the photo's facts, one to a line. */
@@ -190,7 +199,8 @@
 /* ── "Worth a look" (WorthALook) ── the team's marked photos as one strip, newest
    mark first, each with the newest thing said about it. */
 .wal { margin: 0 0 var(--s-5); }
-.wal .wal-head { margin-bottom: var(--s-3); justify-content: flex-start; }
+.wal .wal-head { margin: 0 0 var(--s-3); }
+.wal-by { font-size: var(--fs-caption); color: var(--text-dim); }
 .wal-row { display: flex; gap: var(--s-2); margin: 0; padding: 0 0 2px; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
 .wal-row::-webkit-scrollbar { display: none; }
 .wal-row li { flex: 0 0 auto; scroll-snap-align: start; }
@@ -208,7 +218,9 @@
 /* Its place while it loads: the same boxes, empty. */
 .wal--held .wal-tile { cursor: default; }
 .wal--held .wal-img { border-radius: 0; }
-.wal-msg { margin: 0 0 var(--s-5); }
+.wal--held .wal-note { min-height: 0; }
+.wal--held .wal-held-short { width: 60%; }
+.wal-msg.notice { margin: 0 0 var(--s-5); }
 
 /* The small binoculars on a tile the team has notes on. */
 .note-mark { position: absolute; top: 6px; right: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: var(--r-pill); background: var(--scrim); color: var(--text); font-size: var(--fs-micro); line-height: 1; pointer-events: none; }

@@ -1,12 +1,20 @@
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
+import { ImageBrokenIcon } from '@phosphor-icons/react/dist/csr/ImageBroken'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { MagnifyingGlassMinusIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
 import { MagnifyingGlassPlusIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { UserMinusIcon } from '@phosphor-icons/react/dist/csr/UserMinus'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import { type Failure, api, imageUrl, plainWords, whoAmI } from '../api'
 import { useReducedMotion } from '../hooks'
-import { fmtDate, t } from '../i18n'
-import { estateStamp } from '../night'
-import Overlay from './Overlay'
+import { cap, fmtDate, fmtTime, t } from '../i18n'
+import { estateStamp, photoHeading } from '../night'
+import Overlay, { Sheet } from './Overlay'
 import { FixSheet, type PhotoFix, type Saved, fixSpecies, markEmpty, undoFix } from './PhotoFix'
 import PhotoNotesPanel from './PhotoNotes'
 
@@ -152,6 +160,8 @@ export default function PhotoLightbox({
   const [sheetOpen, setSheetOpen] = useState(false)
   // "Wrong?": its sheet, the fixes made here (by photo), and the last one, for Undo.
   const [fixing, setFixing] = useState(false)
+  // "Details": the photo's facts in a sheet.
+  const [details, setDetails] = useState(false)
   const [fixes, setFixes] = useState<Record<string, PhotoFix>>({})
   const [change, setChange] = useState<Change | null>(null)
   const [undoing, setUndoing] = useState(false)
@@ -167,7 +177,7 @@ export default function PhotoLightbox({
   // Next was pressed at the end of what is loaded: go on once the next page is in.
   const [waitingMore, setWaitingMore] = useState(false)
   const holding = useRef(false)
-  holding.current = sheetOpen || fixing
+  holding.current = sheetOpen || fixing || details
   const [imgReady, setImgReady] = useState(false)
   const [imgError, setImgError] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -555,136 +565,171 @@ export default function PhotoLightbox({
   const peopleFrame = !!im.people
   const nobody = !!cleared[im.id]
   const shownPeople = peopleChange && peopleChange.id === im.id ? peopleChange : null
-  const when = fmtDate(im.captured_at, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  // The bar says when, as the photo list's headings do ("Last night, 21:40"); the
+  // facts sheet has the whole date.
+  const when = `${photoHeading(im.captured_at).label}, ${fmtTime(im.captured_at)}`
+  const of = `${photos.length}${hasMore ? '+' : ''}`
+  // A toast over the photo keeps its taps: they are not a swipe or a double-tap.
+  const own = {
+    onPointerDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+    onPointerUp: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+    onClick: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+  }
+  const busySheet = sheetOpen || fixing || details
+
+  // What can be done with the photo, after "Worth a look" (PhotoNotes puts that first).
+  const actions = (
+    <>
+      {peopleFrame && admin && !nobody && (
+        <button type="button" className="lb-action" onClick={() => clearPeople(im.id, true)} disabled={peopleBusy}
+          aria-label={t('lb.nobodyLabel')} title={t('lb.nobodyTitle')}>
+          <UserMinusIcon size={24} aria-hidden="true" /><span>{t('lb.nobody')}</span>
+        </button>
+      )}
+      {writer && !peopleFrame && (
+        <button type="button" className="lb-action lb-fix-open" onClick={() => { setChange(null); setFixing(true) }}
+          disabled={busySheet} aria-label={t('lb.wrongLabel')} title={t('lb.wrongTitle')}>
+          <PencilSimpleIcon size={24} aria-hidden="true" /><span>{t('lb.wrong')}</span>
+        </button>
+      )}
+      <button type="button" className="lb-action" onClick={() => setDetails(true)} disabled={busySheet}>
+        <InfoIcon size={24} aria-hidden="true" /><span>{t('lb.details')}</span>
+      </button>
+      <button type="button" className="lb-action" onClick={download} disabled={saving} aria-label={t('lb.save')}>
+        <DownloadSimpleIcon size={24} aria-hidden="true" /><span>{t('common.save')}</span>
+      </button>
+    </>
+  )
 
   return (
     <Overlay
-      label={t('lb.label', { camera: im.camera, n: idx + 1, of: `${photos.length}${hasMore ? '+' : ''}` })}
+      className="lb"
+      label={t('lb.label', { camera: im.camera, n: idx + 1, of })}
+      title={when}
       backLabel={backLabel}
       onClose={onClose}
-      backdrop="rgba(0, 0, 0, 0.92)"
+      backdrop="var(--bg)"
       zIndex={zIndex}
-      style={{ flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 12 }}
       tools={
-        // The things you do with a photo once it is big: put its name right, get
-        // closer, and keep it.
-        <>
-          {peopleFrame && admin && !nobody && (
-            <button className="ov-tool ov-tool--text" onClick={() => clearPeople(im.id, true)} disabled={peopleBusy}
-              aria-label={t('lb.nobodyLabel')} title={t('lb.nobodyTitle')}>
-              {t('lb.nobody')}
-            </button>
-          )}
-          {writer && !peopleFrame && (
-            <button className="ov-tool ov-tool--text" onClick={() => { setChange(null); setFixing(true) }}
-              disabled={sheetOpen || fixing} aria-label={t('lb.wrongLabel')} title={t('lb.wrongTitle')}>
-              {t('lb.wrong')}
-            </button>
-          )}
-          <button
-            className="ov-tool"
-            onClick={toggleZoom}
-            aria-label={view.s > 1 ? t('lb.fitLabel') : t('lb.zoomIn')}
-            title={view.s > 1 ? t('lb.fit') : t('lb.zoomTitle')}
-          >
-            {view.s > 1 ? <MagnifyingGlassMinusIcon size={20} /> : <MagnifyingGlassPlusIcon size={20} />}
-          </button>
-          <button className="ov-tool" onClick={download} disabled={saving} aria-label={t('lb.save')} title={t('lb.save')}>
-            <DownloadSimpleIcon size={20} />
-          </button>
-        </>
+        <button type="button" className="icon-btn" onClick={toggleZoom}
+          aria-label={view.s > 1 ? t('lb.fitLabel') : t('lb.zoomIn')} title={view.s > 1 ? t('lb.fit') : t('lb.zoomTitle')}>
+          {view.s > 1 ? <MagnifyingGlassMinusIcon size={24} aria-hidden="true" /> : <MagnifyingGlassPlusIcon size={24} aria-hidden="true" />}
+        </button>
       }
     >
       {(_close) => (
         <>
-          {/* The stage and, beside or under it, the caption and the notes. The
-              wrappers take no room of their own until a phone is on its side. */}
+          {/* The photo with its pager, and under it (beside it on a phone on its side)
+              what it is, the team's notes and what can be done with it. */}
           <div className="lb-body">
-            {/* A stage of fixed size. Photos come off the cameras at mixed aspect
-                ratios, and letting each one set the frame meant the picture jumped
-                around the screen as you paged through. */}
-            <div
-              ref={stageRef}
-              className="ov-panel lb-stage"
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={pointerDown}
-              onPointerMove={pointerMove}
-              onPointerUp={pointerUp}
-              onPointerCancel={pointerCancel}
-              style={{ cursor: view.s > 1 ? 'grab' : 'default' }}
-            >
-              {imgError && <div role="alert" className="lb-status">{t('lb.didntLoad')}</div>}
-              {!imgReady && !imgError && <span role="status" className="lb-status">{t('lb.loading')}</span>}
-              {shownChange && (
-                <div className="lb-toast" role={changeErr ? 'alert' : 'status'}
-                  onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-                  <span>
-                    {changeErr || (shownChange.choice === 'nothing'
-                      ? t('lb.markedNothing')
-                      : `${t('lb.changedTo', { label: shownChange.fix.label, visit: visitWords(shownChange.fix.visit.length) })}${shownChange.fix.hidden ? ` ${t('lb.hiddenLeaves')}` : ''}`)}
-                  </span>
-                  <button type="button" className="lb-note-btn" onClick={undo} disabled={undoing}>{undoing ? t('lb.undoing') : t('common.undo')}</button>
-                </div>
-              )}
-              {shownPeople && (
-                <div className="lb-toast" role={peopleErr ? 'alert' : 'status'}
-                  onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-                  <span>
-                    {peopleErr || (shownPeople.cleared ? t('lb.markedNobody') : t('lb.backWithPeople'))}
-                  </span>
-                  {(shownPeople.cleared || peopleErr) && (
-                    <button type="button" className="lb-note-btn" disabled={peopleBusy}
-                      onClick={() => clearPeople(im.id, peopleErr ? shownPeople.cleared : false)}>
-                      {peopleBusy ? t('common.saving') : peopleErr ? t('common.tryAgain') : t('common.undo')}
-                    </button>
+            <div className="lb-main">
+              {/* A stage of fixed size. Photos come off the cameras at mixed aspect
+                  ratios, and letting each one set the frame meant the picture jumped
+                  around the screen as you paged through. */}
+              <div
+                ref={stageRef}
+                className="ov-panel lb-stage"
+                data-zoomed={view.s > 1 || undefined}
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={pointerDown}
+                onPointerMove={pointerMove}
+                onPointerUp={pointerUp}
+                onPointerCancel={pointerCancel}
+              >
+                {imgError && (
+                  <div role="alert" className="lb-status">
+                    <ImageBrokenIcon size={32} aria-hidden="true" /><p>{t('lb.didntLoad')}</p>
+                  </div>
+                )}
+                {!imgReady && !imgError && (
+                  <div role="status" className="lb-status">
+                    <span className="spinner" aria-hidden="true" /><span className="sr-only">{t('lb.loading')}</span>
+                  </div>
+                )}
+                {waitingMore && (
+                  <div role="status" className="lb-status lb-status--more">
+                    <span className="spinner" aria-hidden="true" /><p>{t('lb.loadingOlder')}</p>
+                  </div>
+                )}
+                <img
+                  ref={imgRef}
+                  key={im.id}
+                  className="lb-img"
+                  src={imageUrl(im.file_url)}
+                  alt={label}
+                  draggable={false}
+                  hidden={imgError}
+                  data-ready={imgReady || undefined}
+                  data-snap={(view.snap && !reduced) || undefined}
+                  onLoad={() => setImgReady(true)}
+                  onError={() => setImgError(true)}
+                  // The one computed value: where the finger or the zoom has put the photo.
+                  style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}
+                />
+                <div className="lb-toasts">
+                  {!waitingMore && moreError && hasMore && idx === photos.length - 1 && (
+                    <div className="lb-toast lb-more-err" role="alert" {...own}>
+                      <WarningCircleIcon size={20} aria-hidden="true" />
+                      <span>{moreError}</span>
+                      <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={() => step(1, true)}>{t('common.tryAgain')}</button>
+                    </div>
+                  )}
+                  {shownChange && (
+                    <div className="lb-toast" role={changeErr ? 'alert' : 'status'} {...own}>
+                      {changeErr ? <WarningCircleIcon size={20} aria-hidden="true" /> : <CheckCircleIcon size={20} aria-hidden="true" />}
+                      <span>
+                        {changeErr || (shownChange.choice === 'nothing'
+                          ? t('lb.markedNothing')
+                          : `${t('lb.changedTo', { label: shownChange.fix.label, visit: visitWords(shownChange.fix.visit.length) })}${shownChange.fix.hidden ? ` ${t('lb.hiddenLeaves')}` : ''}`)}
+                      </span>
+                      <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={undo} disabled={undoing}>{undoing ? t('lb.undoing') : t('common.undo')}</button>
+                    </div>
+                  )}
+                  {shownPeople && (
+                    <div className="lb-toast" role={peopleErr ? 'alert' : 'status'} {...own}>
+                      {peopleErr ? <WarningCircleIcon size={20} aria-hidden="true" /> : <CheckCircleIcon size={20} aria-hidden="true" />}
+                      <span>{peopleErr || (shownPeople.cleared ? t('lb.markedNobody') : t('lb.backWithPeople'))}</span>
+                      {(shownPeople.cleared || peopleErr) && (
+                        <button type="button" className="btn btn--quiet btn--small btn--inline" disabled={peopleBusy}
+                          onClick={() => clearPeople(im.id, peopleErr ? shownPeople.cleared : false)}>
+                          {peopleBusy ? t('common.saving') : peopleErr ? t('common.tryAgain') : t('common.undo')}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-              {waitingMore && <span role="status" className="lb-status lb-status--more">{t('lb.loadingOlder')}</span>}
-              {!waitingMore && moreError && hasMore && idx === photos.length - 1 && (
-                <div className="lb-toast lb-more-err" role="alert"
-                  onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-                  <span>{moreError}</span>
-                  <button type="button" className="lb-note-btn" onClick={() => step(1, true)}>{t('common.tryAgain')}</button>
-                </div>
-              )}
-              <img
-                ref={imgRef}
-                key={im.id}
-                src={imageUrl(im.file_url)}
-                alt={label}
-                draggable={false}
-                onLoad={() => setImgReady(true)}
-                onError={() => setImgError(true)}
-                style={{
-                  maxWidth: '100%',
-                  maxHeight: '100%',
-                  borderRadius: 'var(--r-ctl)',
-                  opacity: imgReady ? 1 : 0,
-                  transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})`,
-                  transition:
-                    view.snap && !reduced
-                      ? 'opacity var(--d-fast) var(--ease-out), transform var(--d-base) var(--ease-out)'
-                      : 'opacity var(--d-fast) var(--ease-out)',
-                  willChange: 'transform',
-                  display: imgError ? 'none' : undefined,
-                }}
-              />
+              </div>
+              <div className="lb-pager" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="icon-btn lb-nav lb-nav--prev" disabled={idx === 0 || busySheet}
+                  onClick={() => step(-1)} aria-label={t('lb.prev')}>
+                  <CaretLeftIcon size={24} aria-hidden="true" />
+                </button>
+                <span className="lb-count">{t('lb.count', { n: idx + 1, of })}</span>
+                <button type="button" className="icon-btn lb-nav lb-nav--next"
+                  disabled={(idx === photos.length - 1 && !hasMore) || busySheet || waitingMore}
+                  onClick={() => step(1)} aria-label={t('lb.next')}>
+                  <CaretRightIcon size={24} aria-hidden="true" />
+                </button>
+              </div>
             </div>
-            <div className="lb-side">
-              <div className="lb-caption" onClick={(e) => e.stopPropagation()}>
-                <b>{im.camera}</b>
-                <span data-label>{label}</span>
-                {now.fixed_by && <span className="lb-fixed-by">{t('lb.fixedBy', { name: now.fixed_by })}</span>}
-                <span style={{ opacity: 0.75 }}>{when}</span>
-                <span style={{ opacity: 0.55, fontVariantNumeric: 'tabular-nums' }}>
-                  {idx + 1} / {photos.length}{hasMore ? '+' : ''}
+            <div className="lb-side" onClick={(e) => e.stopPropagation()}>
+              <div className="lb-caption">
+                <span className="lb-label" data-label>{label}</span>
+                <span className="lb-sub">
+                  <span>{im.camera}</span>
+                  {now.fixed_by && <span className="lb-fixed-by">{t('lb.fixedBy', { name: now.fixed_by })}</span>}
                 </span>
               </div>
               {peopleFrame ? (
-                <p className="lb-people-note">
-                  {nobody ? t('lb.nobodyNow') : t('lb.adminsOnly')}
-                </p>
+                <>
+                  <div className="lb-people">
+                    <div className="notice notice--people lb-people-note">
+                      <UserMinusIcon size={20} aria-hidden="true" />
+                      <div className="notice-body"><span>{nobody ? t('lb.nobodyNow') : t('lb.adminsOnly')}</span></div>
+                    </div>
+                  </div>
+                  <div className="lb-actions">{actions}</div>
+                </>
               ) : <PhotoNotesPanel
                 key={im.id}
                 imageId={im.id}
@@ -692,6 +737,8 @@ export default function PhotoLightbox({
                 camera={im.camera}
                 count={counts[im.id] ?? im.notes_count}
                 empty={empty}
+                actions={actions}
+                busy={fixing || details}
                 onCount={(id, n) => {
                   setCounts((c) => ({ ...c, [id]: n }))
                   onNotesChange?.(id, n)
@@ -723,22 +770,17 @@ export default function PhotoLightbox({
               }}
             />
           )}
-          <button
-            className="lb-nav lb-nav--prev"
-            disabled={idx === 0 || sheetOpen || fixing}
-            onClick={(e) => { e.stopPropagation(); step(-1) }}
-            aria-label={t('lb.prev')}
-          >
-            ‹
-          </button>
-          <button
-            className="lb-nav lb-nav--next"
-            disabled={(idx === photos.length - 1 && !hasMore) || sheetOpen || fixing || waitingMore}
-            onClick={(e) => { e.stopPropagation(); step(1) }}
-            aria-label={t('lb.next')}
-          >
-            ›
-          </button>
+          {details && (
+            <Sheet label={t('lb.details')} title={t('lb.details')} onClose={() => setDetails(false)}>
+              <dl className="facts lb-facts">
+                <div><dt>{t('lb.factWhat')}</dt><dd>{label}</dd></div>
+                <div><dt>{t('lb.factCamera')}</dt><dd>{im.camera}</dd></div>
+                <div><dt>{t('lb.factTaken')}</dt><dd>{cap(fmtDate(im.captured_at, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}, {fmtTime(im.captured_at)}</dd></div>
+                {!peopleFrame && <div><dt>{t('lb.factNamedBy')}</dt><dd>{now.fixed_by ?? t('lb.namedAuto')}</dd></div>}
+                <div><dt>{t('lb.factPlace')}</dt><dd>{t('lb.count', { n: idx + 1, of })}</dd></div>
+              </dl>
+            </Sheet>
+          )}
         </>
       )}
     </Overlay>
