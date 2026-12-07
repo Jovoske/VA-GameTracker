@@ -614,7 +614,7 @@ def verified(monkeypatch):
     class Provider:
         cameras = 3
 
-        def __init__(self, *_):
+        def __init__(self, *_, **__):
             pass
 
         def __enter__(self):
