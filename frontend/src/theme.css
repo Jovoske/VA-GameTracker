@@ -163,12 +163,6 @@ button { -webkit-tap-highlight-color: transparent; }
   color: var(--text);
   margin: 0 0 var(--s-3);
 }
-.sect-note {           /* the quiet qualifier that often follows a heading */
-  font-size: var(--fs-caption);
-  font-weight: 400;
-  color: var(--text-dim);
-  letter-spacing: 0;
-}
 
 /* A page's head: its title, an optional line under it, an optional action beside it.
    Every page opens the same way. */
@@ -270,7 +264,7 @@ textarea.input { resize: vertical; min-height: 96px; }
   text-decoration: none;
   cursor: pointer;
   position: relative;
-  overflow: hidden;   /* clips .btn-progress to the button's own corners */
+  overflow: hidden;   /* keeps what is inside to the button's own corners */
   /* Restates the transform transition because this rule outranks the `button`
      one above and a bare `transition` here would drop it. */
   transition: opacity var(--d-fast) var(--ease-out), background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
@@ -311,19 +305,6 @@ textarea.input { resize: vertical; min-height: 96px; }
 .link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px; }
 button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 
-/* A job with no known end time — a SPYPOINT sync can take a minute. An
-   indeterminate sweep says "still working" without inventing a percentage. */
-.btn-progress {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.22), transparent);
-  transform: translateX(-100%);
-  animation: btn-sweep 1.15s var(--ease-in-out) infinite;
-}
-@keyframes btn-sweep {
-  to { transform: translateX(100%); }
-}
 
 /* ── the shell ──
    Three shapes of one app. A phone: a slim brand row that scrolls away, the page,
@@ -397,9 +378,8 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
     gap: 3px;
     padding: 6px 0 4px;
     border-radius: var(--r-ctl);
-    font-size: 11px;
+    font-size: var(--fs-micro);
     font-weight: 500;
-    letter-spacing: 0.01em;
     color: var(--text-faint);
   }
   .tabbar > a.active, .tab-more-btn.active { color: var(--accent); }
@@ -436,7 +416,6 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
 .more-menu a.active { background: var(--surface-3); font-weight: 600; }
 .more-menu a.active svg { color: var(--accent); }
 .more-menu a:active { background: var(--surface-3); }
-.more-menu-rule { height: 1px; margin: 4px 8px; background: var(--border); }
 
 /* A phone on its side is wider than a tablet but only ~390 px tall: the bar scrolls
    away instead of holding a seventh of the screen. */
@@ -511,10 +490,8 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
   .pressable:active { transform: none; }
   .bar-x, .bar-y { transition: none; }
   .hero-enter { transform: none; transition: opacity var(--d-base) var(--ease-out); }
-  .btn-progress { animation: none; opacity: 0.5; transform: none; }
 }
 
-.page-intro { font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); margin: 0 0 var(--s-5); max-width: 65ch; }
 /* What a page says in place of its content: still loading, couldn't load, nothing yet. */
 .status-panel { padding: var(--s-4); margin-bottom: var(--s-4); background: var(--surface); border-radius: var(--r-card); font-size: var(--fs-sub); line-height: 1.55; color: var(--text-dim); }
 .status-panel[role='alert'] { color: var(--text); }
@@ -524,15 +501,6 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
 .skip-link { position: fixed; top: -100px; left: 16px; z-index: 100; padding: 12px 16px; background: var(--surface-3); border-radius: var(--r-ctl); font-weight: 600; }
 .skip-link:focus { top: 8px; }
 [role='button']:focus-visible, a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.pattern-comparison { padding: 18px 0; border-top: 1px solid var(--border); }
-.pattern-comparison h3 { margin: 0 0 8px; font-size: 17px; font-weight: 500; }
-.pattern-comparison p { color: var(--text-dim); font-size: 13px; line-height: 1.6; }
-.pattern-comparison table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.pattern-comparison caption { text-align: left; padding: 10px 0; font-weight: 500; }
-.pattern-comparison th, .pattern-comparison td { padding: 10px 6px; border-bottom: 1px solid var(--border); text-align: right; font-weight: 400; }
-.pattern-comparison th:first-child { text-align: left; }
-.pattern-comparison thead { color: var(--text-dim); font-size: 11px; }
-.pattern-comparison small { display: block; color: var(--text-dim); margin-top: 4px; }
 
 /* The map route fills the screen: the map is the page, down to the tab bar. The
    bar is fixed, so its measured height (Layout sets --tabbar-h) is held clear. */
@@ -570,13 +538,14 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
 .lang-switch select option { background: var(--surface-2); color: var(--text); }
 
 /* Words run longer in Finnish and Swedish ("Asetukset", "Inställningar"): a label
-   wraps or breaks inside its own box rather than pushing out of it. `hyphens` works
+   wraps or breaks inside its own box rather than pushing out of it. Tight sides,
+   so "Esta noche" still fits one line at 12px on a 320 phone. `hyphens` works
    where the phone has the language's hyphenation (the page says its language). */
 .tabbar .tab-label, .tab-more-btn .tab-label {
-  display: block; max-width: 100%; padding: 0 2px; text-align: center; line-height: 1.15;
+  display: block; max-width: 100%; padding: 0 1px; text-align: center; line-height: 1.15;
   overflow-wrap: anywhere; hyphens: auto;
 }
-button, .btn, .map-button, .tn-chip, .an-chip, .hv-choice, .sp-answer {
+button, .btn, .tn-chip, .hv-choice, .sp-answer {
   overflow-wrap: break-word; hyphens: auto;
 }
 h1, h2, h3, .page-title, .bsheet-name, .settings-section-name { overflow-wrap: break-word; hyphens: auto; }

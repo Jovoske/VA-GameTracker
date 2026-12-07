@@ -357,12 +357,13 @@ export default function Stands() {
                   <span className="stand-said-when">{sit.claimed_at ? t('stands.whenReservedAt', { time: estateClock(sit.claimed_at) }) : t('stands.whenReserved')}{sit.wind_at && isCall(sit.wind_status) ? `, ${t('wind.forTime', { time: estateClock(sit.wind_at) })}` : ''}</span>
                   {sit.wind_text}
                 </p>}
-                {/* Only an admin can place a stand; for anyone else the map has nothing to show. */}
-                {(placed || me?.role === 'admin') && <Link className="link stand-map-link" to={`/map?stand=${s.id}`}>
-                  <MapPinIcon size={18} aria-hidden="true" />{placed ? t('stands.seeOnMap') : t('stands.placeOnMap')}
-                </Link>}
               </div>
             </details>
+            {/* On the card itself, as it always was: not something to find inside "Wind hours".
+                Only an admin can place a stand; for anyone else the map has nothing to show. */}
+            {(placed || me?.role === 'admin') && <Link className="link stand-map-link" to={`/map?stand=${s.id}`}>
+              <MapPinIcon size={18} aria-hidden="true" />{placed ? t('stands.seeOnMap') : t('stands.placeOnMap')}
+            </Link>}
           </div>
         </article>
       })}

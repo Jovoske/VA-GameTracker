@@ -24,7 +24,9 @@
 .set-id .row-label { font-weight: 600; }
 
 /* ── a row that opens (SettingsSection) ── */
-.settings-section { scroll-margin-top: env(safe-area-inset-top, 0px); }
+/* Brought to the top (a /settings#<id> link, or opened by a tap) with its group's
+   title still showing above it, clear of the notch. */
+.settings-section { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--s-8)); }
 .settings-section-title { margin: 0; font: inherit; letter-spacing: 0; }
 .settings-section-head {
   display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: 10px var(--s-4);
@@ -55,7 +57,7 @@
 
 /* ── inside an open row ── */
 /* The one plain line a section is allowed before its rows. */
-.set-hint, .settings-hint { margin: 0 0 var(--s-3); font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+.set-hint { margin: 0 0 var(--s-3); font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
 /* A quiet line after them. */
 .set-note { margin: var(--s-3) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
 /* A quiet heading that parts a long section. */
@@ -149,26 +151,9 @@ button.set-item:focus-visible { outline-offset: -2px; }
 .set-version { margin: 0 0 var(--s-2); font-size: var(--fs-headline); font-weight: 600; letter-spacing: -0.01em; }
 .settings .facts dd { font-variant-numeric: tabular-nums; }
 
-/* ── what a change just did ── one line over the tab bar, where the thumb is, that
-   takes no room in the page (components/SettingsSection, Said). */
-.said.switch-said {
-  position: fixed; z-index: 39; left: 50%; bottom: calc(var(--tabbar-h, 0px) + var(--s-3)); transform: translateX(-50%);
-  width: min(calc(100vw - 2 * var(--gutter)), 528px); min-height: 48px; margin: 0; padding: var(--s-1) var(--s-4);
-  display: flex; align-items: center; gap: var(--s-3);
-  background: var(--surface-3); color: var(--text); border-radius: var(--r-ctl); box-shadow: var(--shadow-float);
-  font-size: var(--fs-sub); line-height: 1.4;
-  animation: said-in var(--d-base) var(--ease-out);
-}
-.said > svg, .said > .spinner { flex-shrink: 0; }
-.said--ok > svg { color: var(--accent); }
-.said--err > svg { color: var(--danger); }
-.said-text { flex: 1; min-width: 0; padding: var(--s-2) 0; overflow-wrap: anywhere; }
-.said > .icon-btn { margin-right: calc(-1 * var(--s-3)); color: var(--text-dim); }
-@keyframes said-in { from { opacity: 0; transform: translate(-50%, 8px); } }
-@media (prefers-reduced-motion: reduce) { .said.switch-said { animation: none; } }
+/* What a change just did: the line over the tab bar is in ui.css (.said), shared
+   with the map's camera sheet. */
 
-/* The app's name and version, last and quiet. */
-.set-foot { margin: var(--s-6) 0 0; text-align: center; font-size: var(--fs-caption); color: var(--text-faint); }
 
 /* A line under a switch that belongs to it (Alerts: get them here, send a test, and
    what that did): part of the row above, so no hairline of its own. */

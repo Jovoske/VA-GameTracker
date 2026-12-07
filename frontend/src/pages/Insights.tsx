@@ -174,7 +174,7 @@ export default function Insights() {
     <WarningCircleIcon size={20} aria-hidden="true" />
     <div className="notice-body">
       <span className="notice-text">{text}</span>
-      <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={retry}>{t('common.retry')}</button></div>
+      <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={retry}>{t('common.tryAgain')}</button></div>
     </div>
   </div>
 

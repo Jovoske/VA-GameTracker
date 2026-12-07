@@ -194,7 +194,8 @@ export default function Layout() {
           {more && (
             <div className="more-menu" id="more-menu">
               {PAGES.filter((p) => !p.bar).map(({ to, label, Ico }) => (
-                <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
+                // The page already open is no navigation, so nothing else would shut the list.
+                <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')} onClick={() => setMore(false)}>
                   {({ isActive }) => (
                     <><Ico size={22} weight={isActive ? 'fill' : 'regular'} aria-hidden="true" />{t(label)}</>
                   )}

@@ -43,14 +43,6 @@
 }
 
 /* Settings: the season's lines. */
-.hv-book-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
-.hv-book-tools select { width: auto; min-height: var(--tap); font-size: var(--fs-sub); color-scheme: dark; }
-.hv-book-tools .hv-tool {
-  min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--r-ctl);
-  background: var(--surface-3); color: var(--text); font: inherit; font-size: var(--fs-sub); cursor: pointer;
-}
-.hv-book-tools .hv-tool:disabled { opacity: 0.5; cursor: default; }
-.hv-lines { list-style: none; margin: 0; padding: 0; }
 .hv-line {
   display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 56px; padding: 10px 4px;
   border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
@@ -58,4 +50,3 @@
 .hv-line:disabled { cursor: default; }
 .hv-line b { font-size: var(--fs-body); font-weight: 500; }
 .hv-line span { font-size: var(--fs-caption); color: var(--text-dim); }
-.hv-season-note { margin: var(--s-3) 0 0; font-size: var(--fs-micro); line-height: 1.45; color: var(--text-dim); }

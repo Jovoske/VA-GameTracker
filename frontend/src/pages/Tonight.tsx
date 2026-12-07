@@ -755,7 +755,7 @@ export default function Tonight() {
                         {w.classes.map((cl) => (
                           <div key={cl.label}>
                             <dt>{cl.label}</dt>
-                            <dd>{t('common.visits', { count: visitsOf(cl) })}{cl.photos != null && ` (${t('common.photos', { count: cl.photos })})`}</dd>
+                            <dd>{t('common.visits', { count: fmtNumber(visitsOf(cl)) })}{cl.photos != null && ` (${t('common.photos', { count: fmtNumber(cl.photos) })})`}</dd>
                           </div>
                         ))}
                       </dl>

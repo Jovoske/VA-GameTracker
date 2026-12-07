@@ -2,7 +2,7 @@
 // same nights shuffled is said as a finding; the rest is "Could be chance", "Too close to
 // call" or "No difference" behind "Show the numbers"; the middle bar is never a finding;
 // no percentage or confidence reaches the page; switching animals, a failed load and its
-// Retry, an empty history and phone widths. Run against Vite (BASE_URL, PW_CHANNEL; see
+// Try again, an empty history and phone widths. Run against Vite (BASE_URL, PW_CHANNEL; see
 // tests/run.sh). PLAYWRIGHT_MODULE points at an existing Playwright installation.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
@@ -124,13 +124,13 @@ const insights = {
   await card('Pressure change').locator('.weather-bar-label').getByText('Rises or no change', { exact: true }).waitFor();
   await card('Pressure change').locator('.weather-bar-label').getByText('Falls or no change', { exact: true }).waitFor();
 
-  // The weather failing never takes the rest of the page with it; Retry brings it back.
+  // The weather failing never takes the rest of the page with it; Try again brings it back.
   failPatterns = true;
   await page.reload();
-  await weather.getByRole('alert').getByRole('button', { name: 'Retry' }).waitFor();
+  await weather.getByRole('alert').getByRole('button', { name: 'Try again' }).waitFor();
   await page.getByRole('heading', { name: 'Moon and last light this week' }).waitFor();
   failPatterns = false;
-  await weather.getByRole('alert').getByRole('button', { name: 'Retry' }).click();
+  await weather.getByRole('alert').getByRole('button', { name: 'Try again' }).click();
   await weather.getByText('More animals when the wind is light than when it is windy.', { exact: true }).waitFor();
   assert.equal(await weather.getByRole('alert').count(), 0);
   // No history yet: said so, no empty cards.
@@ -138,15 +138,15 @@ const insights = {
   await page.reload();
   await page.getByText('Not enough nights on the cameras yet. Findings appear as sightings build up.').waitFor();
   assert.equal(await page.getByRole('article').count(), 0);
-  // The findings failing: said so with a Retry; the weather still shows.
+  // The findings failing: said so with a Try again; the weather still shows.
   empty = false; failSummary = true;
   await page.reload();
   await page.getByText(/Could not (load|refresh) the findings/).waitFor();
   await weather.getByText('More animals when the wind is light than when it is windy.', { exact: true }).waitFor();
   failSummary = false;
-  await page.locator('.insights-page > .insights-error').getByRole('button', { name: 'Retry' }).click();
+  await page.locator('.insights-page > .insights-error').getByRole('button', { name: 'Try again' }).click();
   await page.locator('.insights-page > .insights-error').waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   await browser.close();
-  console.log('PASS: findings only when they beat chance, ends compared not the middle, no percentages, species switching, keyboard fold, phone widths, failed loads with Retry, empty history.');
+  console.log('PASS: findings only when they beat chance, ends compared not the middle, no percentages, species switching, keyboard fold, phone widths, failed loads with Try again, empty history.');
 })().catch(e => { console.error(e); process.exit(1); });

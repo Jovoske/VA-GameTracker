@@ -156,7 +156,7 @@ const assert=require('node:assert/strict');
 
  // ── Recent says what happened to each alert; quiet updates are in the alert ──
  const recent=await page.locator('.settings-section, section').filter({hasText:'Recent'}).last().innerText();
- assert.match(recent,/in one message/);assert.match(recent,/2 quiet updates/);
+ assert.match(recent,/In one message/);assert.match(recent,/2 quiet updates/);
  assert.match(recent,/3 visits since 00:55, last one 01:40\./);
  await page.screenshot({path:process.env.SHOT_DIR?process.env.SHOT_DIR+'/alerts-settings.png':'/dev/null',fullPage:true}).catch(()=>{});
 

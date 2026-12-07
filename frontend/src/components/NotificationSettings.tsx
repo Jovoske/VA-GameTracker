@@ -13,7 +13,7 @@ import {
   subscribeThisDevice,
   unsubscribeThisDevice,
 } from '../push'
-import { type Key, t } from '../i18n'
+import { type Key, cap, t } from '../i18n'
 import CameraAlertRow from './CameraAlerts'
 import SettingsSection, { say } from './SettingsSection'
 import SwitchRow from './SwitchRow'
@@ -477,7 +477,7 @@ export default function NotificationSettings() {
                       </div>
                       <div className="alert-when">
                         <span>{ageLabel(n.updated_at || n.created_at)}</span>
-                        {how && <span className={`badge badge--plain${how.warn ? ' badge--warn' : ''}`} title={how.why}>{how.text}</span>}
+                        {how && <span className={`badge badge--plain${how.warn ? ' badge--warn' : ''}`} title={how.why}>{cap(how.text)}</span>}
                       </div>
                     </li>
                   )

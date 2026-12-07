@@ -179,9 +179,25 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
 .switch-row-text small { font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
 /* Its state in a better word than on or off ("Retired"), when the row gives one. */
 .switch-row-word { flex-shrink: 0; font-size: var(--fs-caption); color: var(--text-dim); text-align: right; }
-/* What a switch just did, said once under it: "Saved. No alerts from Charca." */
-.switch-said { margin: var(--s-1) 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
-.switch-said--err { color: var(--danger); }
+/* What a change just did ("Saved. No alerts from Charca."): one line over the tab
+   bar, where the thumb is, that takes no room in the page, so nothing under the
+   switch moves. The same line on Settings (components/SettingsSection, Said) and on
+   the map's camera sheet (components/CameraAlerts). */
+.said.switch-said {
+  position: fixed; z-index: 39; left: 50%; bottom: calc(var(--tabbar-h, 0px) + var(--s-3)); transform: translateX(-50%);
+  width: min(calc(100vw - 2 * var(--gutter)), 528px); min-height: 48px; margin: 0; padding: var(--s-1) var(--s-4);
+  display: flex; align-items: center; gap: var(--s-3);
+  background: var(--surface-3); color: var(--text); border-radius: var(--r-ctl); box-shadow: var(--shadow-float);
+  font-size: var(--fs-sub); line-height: 1.4;
+  animation: said-in var(--d-base) var(--ease-out);
+}
+.said > svg, .said > .spinner { flex-shrink: 0; }
+.said--ok > svg { color: var(--accent); }
+.said--err > svg { color: var(--danger); }
+.said-text { flex: 1; min-width: 0; padding: var(--s-2) 0; overflow-wrap: anywhere; }
+.said > .icon-btn { margin-right: calc(-1 * var(--s-3)); color: var(--text-dim); }
+@keyframes said-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { .said.switch-said { animation: none; } }
 /* The switch on its own (components/Toggle), for a row that has its own name: a
    glove's 56 × 44 around the pill. */
 .toggle { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 56px; height: var(--tap); padding: 0; background: none; border: 0; cursor: pointer; }

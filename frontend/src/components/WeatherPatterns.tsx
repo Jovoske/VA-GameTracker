@@ -210,7 +210,7 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
       <WarningCircleIcon size={20} aria-hidden="true" />
       <div className="notice-body">
         <span className="notice-text">{patterns ? t('weather.couldntUpdate') : t('weather.couldntLoad')}</span>
-        <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={retry}>{t('common.retry')}</button></div>
+        <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={retry}>{t('common.tryAgain')}</button></div>
       </div>
     </div>}
     {loading && !patterns && <div role="status" aria-busy="true">

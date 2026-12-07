@@ -13,7 +13,7 @@ import { Sheet } from '../components/Overlay'
 import HighlightStrip, { NoteMark } from '../components/WorthALook'
 import type { PhotoFix } from '../components/PhotoFix'
 import { useOnServerLanguage, useRefetchOnReturn } from '../hooks'
-import { fmtTime, t, useLang } from '../i18n'
+import { fmtNumber, fmtTime, t, useLang } from '../i18n'
 import { photoHeading } from '../night'
 import './photos.css'
 
@@ -449,7 +449,9 @@ export default function Photos() {
       <header className="page-head">
         <div className="page-head-text">
           <h1 className="page-title">{t('nav.photos')}</h1>
-          <p className="page-sub photos-sub">{total != null ? t('common.photos', { count: total }) : '\u00a0'}</p>
+          {/* The count written as the language writes numbers ("1,809 photos"); a grouped
+              number is never 1, so the plural form still comes out right. */}
+          <p className="page-sub photos-sub">{total != null ? t('common.photos', { count: fmtNumber(total) }) : '\u00a0'}</p>
         </div>
       </header>
 

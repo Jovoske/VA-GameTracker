@@ -1,3 +1,6 @@
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import { t } from '../i18n'
@@ -11,9 +14,9 @@ type Saved = { camera_id: string; alerts: boolean; enabled: boolean }
  * feeder). The same switch sits in Settings → Alerts and on the camera's sheet on the
  * map, and both save one camera at a time, so neither can undo the other.
  *
- * It saves the moment it is tapped and says what happened under it (or hands the
- * words to `onSaid`: Settings says them over the tab bar, so a list of these rows
- * never moves under the thumb). The knob moves at once; if the save fails it goes
+ * It saves the moment it is tapped and says what happened in a line over the tab
+ * bar, so the rows under it never move under the thumb (or hands the words to
+ * `onSaid`: Settings has one such line for the whole page). The knob moves at once; if the save fails it goes
  * back and says why, rather than snapping back with no word. While a save is out the
  * row is held, so two quick taps can't cross.
  */
@@ -26,7 +29,7 @@ export default function CameraAlertRow({ id, name, alerts, label, note, onSaved,
   label?: ReactNode
   note?: ReactNode
   onSaved?: (saved: Saved) => void
-  /** Takes what the row has to say, in place of the line under it. */
+  /** Takes what the row has to say, in place of its own line. */
   onSaid?: (text: string, err: boolean) => void
 }) {
   const [pending, setPending] = useState<boolean | null>(null)
@@ -67,6 +70,16 @@ export default function CameraAlertRow({ id, name, alerts, label, note, onSaved,
 
   return <>
     <SwitchRow label={label ?? name} note={pending != null ? t('common.saving') : note} on={on} onChange={change} disabled={pending != null} />
-    {said && <p className={`switch-said${said.err ? ' switch-said--err' : ''}`} role={said.err ? 'alert' : 'status'}>{said.text}</p>}
+    {/* Said over the tab bar as Settings says it (ui.css .said), so the rows under
+        the switch don't move under the thumb. */}
+    {said && (
+      <div className={`said said--${said.err ? 'err' : 'ok'} switch-said${said.err ? ' switch-said--err' : ''}`} role={said.err ? 'alert' : 'status'}>
+        {said.err ? <WarningIcon size={20} aria-hidden="true" /> : <CheckCircleIcon size={20} aria-hidden="true" />}
+        <span className="said-text">{said.text}</span>
+        {said.err && (
+          <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={() => setLine(null)}><XIcon size={18} aria-hidden="true" /></button>
+        )}
+      </div>
+    )}
   </>
 }

@@ -495,7 +495,7 @@ export default function Animals() {
                 <span className="an-species-text">
                   <span className="an-species-name">{sp.name}</span>
                   <span className="an-species-meta">{cap(lastSeen(sp.last_seen))}</span>
-                  <span className="an-species-meta">{t('common.photos', { count: sp.count })}</span>
+                  <span className="an-species-meta">{t('common.photos', { count: fmtNumber(sp.count) })}</span>
                 </span>
               </button>
             ))}
@@ -646,7 +646,7 @@ export default function Animals() {
         <Overlay onClose={closeGallery} backdrop="var(--bg)" label={t('insights.classPhotos', { label: gallery.sp.name })} title={gallery.sp.name} backLabel={t('animals.back')}>{() => (
           <div onClick={(e) => e.stopPropagation()} className="ov-panel an-sheet" ref={galleryBody}>
             <p className="an-sheet-sub">
-              {[galleryCount != null ? t('common.photos', { count: galleryCount }) : '', cap(lastSeen(gallery.sp.last_seen))].filter(Boolean).join(' · ')}
+              {[galleryCount != null ? t('common.photos', { count: fmtNumber(galleryCount) }) : '', cap(lastSeen(gallery.sp.last_seen))].filter(Boolean).join(' · ')}
             </p>
             {gallery.sp.classes.length > 1 && (
               <div className="chips an-sheet-chips">
