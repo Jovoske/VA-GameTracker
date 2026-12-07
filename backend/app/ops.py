@@ -156,6 +156,57 @@ def _problems(s: dict) -> str | None:
     return localize(_text(s.get("error")))
 
 
+# A scheduled job that has not finished a run for this long has stopped (its task was
+# disabled, or the server was off): several of its intervals, so one skipped run
+# (it gave way to a long job) is not an alarm.
+JOB_LATE = {
+    "sync": timedelta(hours=2), "notify": timedelta(hours=2), "sex": timedelta(hours=4),
+    "plan": timedelta(hours=30), "score": timedelta(hours=30),
+}
+# What a failed run's last ERROR line (app.jobs.record_run) is called in Settings.
+_JOB_PROBLEMS = (
+    ("pipeline.database_unreachable", "jobs.database"),
+    ("pipeline.stopped", "jobs.database"),
+    ("pipeline.lock_timeout", "jobs.lock_timeout"),
+    ("pipeline.lock_lost", "jobs.lock_timeout"),
+    ("fetch.disk_full", "jobs.disk_full"),
+    ("ai.", "jobs.photo_check"), ("detector.", "jobs.photo_check"),
+    ("classifier.", "jobs.photo_check"), ("fetch.ai_failed", "jobs.photo_check"),
+)
+
+
+def scheduled_jobs(now: datetime | None = None) -> list[dict]:
+    """How the last run of each scheduled job went (the photo fetch, the alerts, the
+    stag/hind pass, tonight's plan, the morning score), for the ones that have run
+    on this server. `problem` is in the reader's words; `detail` is the log's."""
+    now = now or datetime.now(UTC)
+    out = []
+    for mode in jobs.SCHEDULED:
+        s = read_status(jobs.run_file(mode).name)
+        if s is None:
+            continue
+        at = _when(s.get("finished_at"))
+        ok = s.get("exit") == 0
+        problem = None
+        if s.get("unreadable"):
+            problem = t("ops.unreadable")
+        elif not ok:
+            event = s.get("event") if isinstance(s.get("event"), str) else ""
+            key = next((k for prefix, k in _JOB_PROBLEMS if event.startswith(prefix)), "jobs.error")
+            problem = t(key)
+        out.append({
+            "job": mode, "at": at, "ok": ok,
+            "late": at is None or now - at > JOB_LATE[mode],
+            "last_ok_at": at if ok else _when(s.get("last_ok_at")),
+            "problem": problem,
+            "detail": None if ok else _text(" ".join(
+                str(part) for part in (s.get("event"), s.get("error")) if part)),
+            # Where the whole story is, for whoever looks on the server.
+            "log": f"task-{mode}.err.log",
+        })
+    return out
+
+
 def disk_free(path: str | None = None) -> int | None:
     """Free bytes on the disk that holds `path` (the photos by default), or None."""
     try:

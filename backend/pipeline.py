@@ -32,7 +32,16 @@ taken before the heavy AI imports, so a run that finds it held costs a couple of
 seconds.
 
 Everything a run logs also goes to pipeline.log (app.jobs.log_dir): Task Scheduler
-throws a scheduled run's output away.
+throws a scheduled run's output away. Warnings and errors go to stderr as well, which
+a scheduled task keeps in logs\\task-<job>.err.log (app.core.logging), so that file
+holds what went wrong and nothing else.
+
+THE EXIT CODE is what Task Scheduler shows as the task's last result: 0 when the run
+did its work, had nothing to do, or met an outage it can wait out (a camera provider
+down, no network: one WARNING line, and the login's state in Settings); non-zero when
+it logged an ERROR: the database not answering, the photo check unable to start, a
+fault in the code. How each scheduled job's last run went is also left where
+Settings -> System reads it (app.jobs.record_run).
 
 A deploy holds every one of those locks (`hold`) from before it swaps the code until
 the new version answers, so no job runs new code on the old schema, or has its rows
@@ -43,10 +52,29 @@ again on the new code rather than finish on a mix of the two.
 import os
 import sys
 import threading
+import time as clock
+import traceback
 import uuid
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+
+def _died(kind, value, trace) -> None:
+    """A run that dies before its logging is up (an import that fails, a setting that
+    does not parse) still says when and as what: stderr is all a scheduled task keeps."""
+    mode = sys.argv[1] if len(sys.argv) > 1 else "sync"
+    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sys.stderr.write(f"{stamp} ERROR   {mode:<7} pipeline.died error="
+                     f"\"{kind.__name__}: {' '.join(str(value).split())[:300]}\"\n")
+    for line in "".join(traceback.format_exception(kind, value, trace)).rstrip().splitlines():
+        sys.stderr.write(f"    {line}\n")
+
+
+sys.excepthook = _died
+# Progress bars are drawn on stderr, which is a scheduled task's error file.
+os.environ.setdefault("TQDM_DISABLE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
 # --- load .env into the process environment (same rationale and rules as serve.py) ---
 from dotenv import load_dotenv  # noqa: E402
@@ -56,7 +84,13 @@ load_dotenv(Path(__file__).with_name(".env"), override=False, encoding="utf-8")
 from app import jobs  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.core.db import SessionLocal  # noqa: E402
-from app.core.logging import configure_logging, get_logger  # noqa: E402
+from app.core.logging import (  # noqa: E402
+    configure_logging,
+    errors_logged,
+    expected,
+    get_logger,
+    one_line,
+)
 from app.i18n import stored  # noqa: E402
 from app.version import read_commit  # noqa: E402
 
@@ -85,6 +119,10 @@ QUEUE_POLL_SECONDS = 5
 PLAN_AT = time(17, 0)
 PLAN_LEAD = timedelta(hours=1)
 BUSY_EXIT = 3
+# PostgreSQL restarting (a Windows update, a service restart) is back within seconds:
+# a run asks this many times, this far apart, before it says the database is away.
+DB_TRIES = 3
+DB_PAUSE_SECONDS = 5
 # Jobs a button queues behind a running one: the marker lock that says one is on its
 # way, so a second tap is told so instead of queueing another.
 QUEUES = {("reid", ()): "reid", ("sync", ("queued",)): "fetchqueue"}
@@ -121,6 +159,31 @@ def plan_catch_up(db, now: datetime | None = None) -> dict | None:
     run = persist_tonight(db, forecast_tonight(db), target=local.date())
     log.warning("pipeline.plan_caught_up", model_run=str(run.id), **(run.metrics or {}))
     return run.metrics
+
+
+class DatabaseDown(Exception):
+    """The database did not answer: the run can do nothing, and says so in one line."""
+
+
+def _database(db) -> None:
+    """Ask the database for an answer before the run starts on it.
+
+    With PostgreSQL away, every step used to fail on its own: one fetch wrote five
+    tracebacks (54 KB) to the log, every 15 minutes, and the photo check exited 0.
+    """
+    from sqlalchemy import text
+
+    for attempt in range(DB_TRIES):
+        try:
+            db.execute(text("SELECT 1"))
+            return
+        except Exception as exc:
+            db.rollback()
+            if not expected(exc):
+                raise
+            if attempt == DB_TRIES - 1:
+                raise DatabaseDown(one_line(exc)) from exc
+            clock.sleep(DB_PAUSE_SECONDS)
 
 
 def _checked(db) -> None:
@@ -259,9 +322,14 @@ def _notify(db) -> int:
     for name, step in (("held", deliver_held), ("plan", send_daily_plan)):
         try:
             log.info("pipeline.notify", step=name, result=step(db))
-        except Exception:
+        except Exception as exc:
             db.rollback()
-            log.exception("pipeline.notify_failed", step=name)
+            if expected(exc):
+                # The database or the push service went away: the step failed, in
+                # one line, with no code to trace.
+                log.error("pipeline.notify_failed", step=name, error=one_line(exc))
+            else:
+                log.exception("pipeline.notify_failed", step=name)
             failed = 1
     return failed
 
@@ -270,7 +338,9 @@ def _sex(db) -> int:
     from app.ai import vision_sex
 
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        log.warning("pipeline.sex.skipped_no_key")
+        # The stag/hind pass is a choice (it costs credit): no key is nothing to do,
+        # not a problem to write to the task's error file every hour.
+        log.info("pipeline.sex.skipped_no_key")
         return 0
     limit = int(os.environ.get("SEX_LIMIT_PER_RUN", "150"))
     log.info("pipeline.sex", result=vision_sex.sex_pass(db, limit=limit))
@@ -343,7 +413,29 @@ def main(argv: list[str] | None = None) -> int:
     if mode == "hold":
         return hold()
 
-    configure_logging(log_file=jobs.log_dir() / "pipeline.log")
+    configure_logging(log_file=jobs.log_dir() / "pipeline.log", job=mode)
+    began = datetime.now(UTC)
+    errors = errors_logged()
+    code = _locked(mode, argv)
+    if code == 0 and errors_logged() > errors:
+        # Something the run carried on past (the photo check that could not start, a
+        # provider's code that broke) is still a failed run to whoever reads the
+        # scheduler's last result.
+        code = 1
+    log.info("pipeline.finished", mode=mode, exit=code,
+             seconds=round((datetime.now(UTC) - began).total_seconds(), 1))
+    if code != SKIPPED:
+        jobs.record_run(mode, began, code)
+    return 0 if code == SKIPPED else code
+
+
+# _locked's answer when the run gave way to another job and did nothing: exit 0, and
+# not a run for Settings to report.
+SKIPPED = -1
+
+
+def _locked(mode: str, argv: list[str]) -> int:
+    """Take the mode's lock, run it, give the lock back; the exit code, or SKIPPED."""
     started_on = read_commit()
     name = OWN_LOCK.get(mode, "pipeline")
     marker = QUEUES.get((mode, tuple(argv[1:])))
@@ -354,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         queued = jobs.try_acquire(marker, mode)
         if queued is None:
             log.info("pipeline.skip_queued", mode=mode)
-            return 0
+            return SKIPPED
     wait = WAIT_SECONDS if mode in ("plan", "score") or queued is not None else 0
     lock = jobs.acquire(name, mode, wait=wait,
                         poll=QUEUE_POLL_SECONDS if mode == "sync" else POLL_SECONDS)
@@ -367,7 +459,7 @@ def main(argv: list[str] | None = None) -> int:
                       held_by=holder.owner if holder else None)
             return 1
         log.info("pipeline.skip_locked", mode=mode, held_by=holder.owner if holder else None)
-        return 0
+        return SKIPPED
     if wait and read_commit() != started_on:
         # A deploy swapped the code while this run waited for it: the modules not
         # imported yet would come from the new code, the rest from the old.
@@ -379,11 +471,20 @@ def main(argv: list[str] | None = None) -> int:
     jobs.run_under(lock)
     try:
         with SessionLocal() as db:
+            _database(db)
             if mode in OWN_LOCK:
                 return _sex(db) if mode == "sex" else _notify(db)
             return _run(mode, argv[1:], db)
-    except Exception:
-        log.exception("pipeline.crashed", mode=mode)
+    except DatabaseDown as down:
+        log.error("pipeline.database_unreachable", mode=mode, error=str(down))
+        return 1
+    except Exception as exc:
+        if expected(exc):
+            # The database or the network went away under the run, where nothing
+            # caught it: the run failed, but there is no fault in the code to trace.
+            log.error("pipeline.stopped", mode=mode, error=one_line(exc))
+        else:
+            log.exception("pipeline.crashed", mode=mode)
         return 1
     finally:
         jobs.run_under(None)

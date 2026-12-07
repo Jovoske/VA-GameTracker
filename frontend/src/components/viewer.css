@@ -1,0 +1,221 @@
+/* What opens over a page: the full-screen panel (Overlay), the photo viewer in it
+   (PhotoLightbox, PhotoNotes, PhotoFix) and the team's marked photos (WorthALook).
+   This file loads before theme.css and ui.css, so a rule here that changes one of
+   their parts names it with two classes. */
+
+/* ── overlays ──
+   One implementation behind every full-screen panel: the photo viewer, the
+   herd-makeup gallery, the species gallery, the harvest form. They used to be
+   five near-identical copies: only one handled Escape, none stopped the page
+   behind from scrolling, and all of them cut in with no transition, which reads
+   as a screen change rather than as something opening on top of what you were
+   already looking at. The bar across the top is the way back: an arrow, the
+   panel's name, and what else the panel can do. */
+.ov {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  padding: max(72px, calc(env(safe-area-inset-top) + 66px)) var(--gutter) max(var(--s-4), env(safe-area-inset-bottom));
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+.ov[data-open='true'] { opacity: 1; }
+/* From 0.96, never from 0: nothing in the world appears out of nothing. These
+   are centred panels, so scaling from the centre is the correct origin. */
+.ov-panel { transform: scale(0.96); transition: transform var(--d-base) var(--ease-out); }
+.ov[data-open='true'] .ov-panel { transform: scale(1); }
+.ov .card.ov-panel { max-height: calc(100dvh - 112px) !important; }
+.ov-toolbar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 1;
+  display: flex; align-items: center; gap: var(--s-1); min-height: 56px;
+  padding: max(6px, env(safe-area-inset-top)) max(var(--s-2), env(safe-area-inset-right)) 6px max(var(--s-2), env(safe-area-inset-left));
+  background: var(--bg); color: var(--text);
+}
+.ov-toolbar .icon-btn { color: var(--text); }
+.ov-title { flex: 1; min-width: 0; margin: 0; padding: 0 var(--s-1); font-size: var(--fs-headline); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-tools { flex-shrink: 0; display: flex; gap: var(--s-1); }
+
+/* ── the photo viewer ──
+   The photo on the app's darkest surface, edge to edge, and under it a panel with
+   what it is, what the team said about it, and what can be done with it. The panel
+   keeps one height, so the photo holds its place from one photo to the next. */
+.ov.lb { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: max(56px, calc(env(safe-area-inset-top) + 50px)) 0 0; }
+.lb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lb-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* The stage the photo sits on: clipped, so a zoomed-in photo grows under the bar and
+   the panel rather than over them. Photos come off the cameras at mixed shapes; the
+   stage, not the photo, sets the frame. */
+.lb-stage {
+  position: relative; flex: 1; min-height: 120px; overflow: hidden;
+  touch-action: none;           /* pinch and drag belong to the photo, not the page */
+  user-select: none; -webkit-user-select: none;
+}
+.lb-stage[data-zoomed] { cursor: grab; }
+.lb-img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; opacity: 0; will-change: transform; transition: opacity var(--d-fast) var(--ease-out); }
+.lb-img[data-ready] { opacity: 1; }
+/* A jump the hunter asked for (double-tap, the button, a key) glides; a finger
+   driving the photo must not lag behind it. */
+.lb-img[data-snap] { transition: opacity var(--d-fast) var(--ease-out), transform var(--d-base) var(--ease-out); }
+.lb-img[hidden] { display: none; }
+/* Still coming, or it never came: said in the middle of the stage, where the photo
+   would be, so nothing moves when it arrives. */
+.lb-status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-4); color: var(--text-dim); font-size: var(--fs-sub); line-height: 1.45; text-align: center; pointer-events: none; }
+.lb-status p { margin: 0; max-width: 32ch; }
+.lb-status .spinner { width: 24px; height: 24px; }
+
+/* What just happened, over the bottom of the photo: a fix with its Undo, a note
+   saved, older photos on their way or not coming. One look for all of them. */
+.lb-toasts { position: absolute; left: var(--s-3); right: var(--s-3); bottom: var(--s-3); z-index: 1; display: flex; flex-direction: column; gap: var(--s-2); pointer-events: none; }
+.lb-toast { pointer-events: auto; display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4); background: var(--surface-3); border-radius: var(--r-ctl); box-shadow: var(--shadow-float); color: var(--text); font-size: var(--fs-sub); line-height: 1.4; }
+.lb-toast > span { flex: 1; min-width: 0; padding: var(--s-2) 0; }
+.lb-toast > svg, .lb-toast > .spinner { flex-shrink: 0; }
+.lb-toast > svg { color: var(--accent); }
+.lb-toast[role='alert'] > svg { color: var(--danger); }
+.lb-toast:not(:has(button)) { padding-right: var(--s-4); }
+
+/* Under the photo: one step back, where you are, one step on. The buttons sit
+   where a thumb is; a swipe on the photo does the same. */
+.lb-pager { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 52px; padding: 0 var(--s-2); }
+.lb-pager .lb-nav { width: 48px; height: 48px; color: var(--text); }
+.lb-pager .lb-nav:disabled { opacity: 0.3; }
+.lb-count { font-size: var(--fs-sub); color: var(--text-dim); }
+
+/* The panel: what the photo is, the team's notes, the actions. */
+.lb-side { flex-shrink: 0; min-width: 0; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card) var(--r-card) 0 0; padding-bottom: env(safe-area-inset-bottom); }
+.lb-caption { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--s-3) var(--s-4) 10px; }
+.lb-label { font-size: var(--fs-headline); line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-sub { display: flex; min-width: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--text-dim); white-space: nowrap; }
+.lb-sub > span { flex-shrink: 0; }
+.lb-sub > span + span::before { content: '·'; margin: 0 6px; color: var(--text-faint); }
+/* Who named it gives way first when the line is too long for the phone. */
+.lb-sub > .lb-fixed-by { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* The team's notes: a short thread that scrolls inside its own height. */
+.lb-notes { display: flex; flex-direction: column; min-height: 0; }
+.lb-notes-list { height: 112px; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s-2) 0 var(--s-4); border-top: 1px solid var(--border); }
+.lb-notes-quiet { margin: 0; padding: var(--s-3) var(--s-2) var(--s-3) 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+.lb-notes-quiet .btn { margin-top: var(--s-2); }
+.lb-notes-wait { padding: var(--s-3) var(--s-2) 0 0; }
+.lb-notes-wait .skeleton { width: 70%; height: 14px; margin: 0 0 10px; }
+.lb-notes-wait .skeleton:first-child { width: 34%; }
+.lb-note { position: relative; display: flex; align-items: flex-start; gap: var(--s-1); padding: 10px 0; }
+.lb-note + .lb-note::before { content: ''; position: absolute; top: 0; left: 0; right: var(--s-2); border-top: 1px solid var(--border); }
+.lb-note-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-right: var(--s-2); overflow-wrap: anywhere; }
+.lb-note-who { font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
+.lb-note-who b { font-weight: 600; color: var(--text); }
+.lb-note-said { font-size: var(--fs-sub); line-height: 1.45; }
+.lb-note-said--bare { color: var(--text-dim); }
+.lb-note .icon-btn { margin: -4px 0; }
+/* "Remove your note?": the question, then the two answers side by side. */
+.lb-note--confirm { flex-direction: column; align-items: stretch; gap: var(--s-2); padding-right: var(--s-2); font-size: var(--fs-sub); }
+.lb-note--confirm .btn-row { flex-wrap: nowrap; }
+
+/* What can be done with the photo: one row, an icon over a word each, the one that
+   matters most first and in the accent. */
+.lb-actions { display: flex; gap: var(--s-1); padding: var(--s-1) var(--s-2) var(--s-2); border-top: 1px solid var(--border); }
+.lb-action {
+  flex: 1 1 0; min-width: 0; min-height: 56px; padding: 6px 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: none; border: 0; border-radius: var(--r-ctl); color: var(--text);
+  font: inherit; font-size: var(--fs-micro); font-weight: 500; line-height: 1.2; text-align: center; cursor: pointer;
+  transition: background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
+}
+.lb-action svg { flex-shrink: 0; color: var(--text-dim); }
+.lb-action:disabled { opacity: 0.5; cursor: default; }
+.lb-action:not(:disabled):active { background: var(--surface-2); }
+@media (hover: hover) { .lb-action:hover:not(:disabled) { background: var(--surface-2); } }
+.lb-action--main, .lb-action--main svg { color: var(--accent); }
+
+/* A frame of people or vehicles: an admin's photo, said under it in place of the
+   notes, with the one thing an admin can do about it. */
+.lb-people { min-height: 112px; padding: var(--s-3) var(--s-4); border-top: 1px solid var(--border); }
+
+/* A phone on its side, or a wide screen: height is what the photo lacks, so the
+   panel goes beside it and the stage takes the full height. The arrows move onto
+   the foot of the photo, off the panel. */
+@media (orientation: landscape) and (max-height: 500px), (min-width: 1280px) and (min-aspect-ratio: 3/2) {
+  .lb-body { flex-direction: row; }
+  .lb-main { flex: 1 1 auto; min-width: 0; }
+  .lb-pager { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; pointer-events: none; padding: var(--s-2); }
+  .lb-pager .lb-nav { pointer-events: auto; border-radius: 50%; background: var(--scrim); }
+  .lb-count { padding: 2px 10px; border-radius: var(--r-pill); background: var(--scrim); color: var(--text); }
+  .lb-toasts { bottom: 68px; left: 68px; right: 68px; }
+  .lb-side { flex: 0 0 clamp(240px, 34vw, 360px); min-height: 0; border-radius: var(--r-card) 0 0 0; }
+  .lb-notes { flex: 1 1 auto; }
+  .lb-notes-list { flex: 1 1 auto; height: auto; min-height: 0; }
+  .lb-people { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+}
+
+/* ── the viewer's sheets ── (the sheet itself is ui.css's) */
+/* "Worth a look": the note, counted as it is typed. */
+.lb-sheet .field { margin-bottom: var(--s-1); }
+.lb-sheet-text { display: block; resize: none; }
+.lb-sheet .lb-sheet-text { min-height: 72px; }
+.lb-sheet-optional { font-weight: 400; color: var(--text-dim); }
+.lb-sheet-count { margin: 0; font-size: var(--fs-micro); text-align: right; color: var(--text-dim); }
+.lb-sheet-count--low { color: var(--warn); }
+.lb-sheet .notice { margin-bottom: var(--s-3); }
+.lb-sheet .switch-row { margin-top: var(--s-2); }
+.lb-sheet-err { margin: var(--s-2) 0 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--danger); }
+.lb-sheet-save { margin-top: var(--s-3); }
+.lb-sheet-ask { margin-top: var(--s-3); }
+.lb-sheet-ask p { margin: 0 0 var(--s-2); font-size: var(--fs-body); font-weight: 500; }
+.lb-sheet-ask .btn-row { flex-wrap: nowrap; }
+
+/* "Wrong animal?": what it really is. The likely ones as big buttons, two a row,
+   the rest behind "More animals", and "Nothing here" apart at the bottom. */
+.lb-fix-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.lb-fix-choice {
+  min-width: 0; min-height: 56px; padding: 6px 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--surface-2); border: 0; border-radius: var(--r-ctl); color: var(--text);
+  font: inherit; font-size: var(--fs-body); font-weight: 500; line-height: 1.2; text-align: center; cursor: pointer;
+  transition: background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
+}
+.lb-fix-choice svg { flex-shrink: 0; }
+.lb-fix-choice small { font-size: var(--fs-micro); font-weight: 400; color: var(--text-dim); }
+.lb-fix-choice[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.lb-fix-choice:disabled { opacity: 0.55; cursor: default; }
+@media (hover: hover) { .lb-fix-choice:hover:not(:disabled):not([aria-pressed='true']) { background: var(--surface-3); } }
+.lb-fix-wait { height: 56px; border-radius: var(--r-ctl); }
+.lb-fix .lb-fix-more { margin-top: var(--s-2); }
+.lb-fix .notice { margin-bottom: var(--s-3); }
+/* Not an animal at all: apart from the animals, and it says what follows. */
+.lb-fix-apart { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border); }
+.lb-fix-apart p { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); text-align: center; }
+
+/* "Details": the photo's facts, one to a line. */
+.lb-facts dd { font-variant-numeric: tabular-nums; }
+
+/* ── "Worth a look" (WorthALook) ── the team's marked photos as one strip, newest
+   mark first, each with the newest thing said about it. */
+.wal { margin: 0 0 var(--s-5); }
+.wal .wal-head { margin-bottom: var(--s-3); justify-content: flex-start; }
+.wal-row { display: flex; gap: var(--s-2); margin: 0; padding: 0 0 2px; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+.wal-row::-webkit-scrollbar { display: none; }
+.wal-row li { flex: 0 0 auto; scroll-snap-align: start; }
+.wal-tile { display: flex; flex-direction: column; width: 152px; height: 100%; padding: 0; border: 0; border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: inherit; text-align: left; overflow: hidden; cursor: pointer; }
+.wal-img { position: relative; display: block; aspect-ratio: 4 / 3; background: var(--surface-2); }
+.wal-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* What is in it, on the photo, so the words below have the width. */
+.wal-tag { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 6px; border-radius: var(--r-chip); background: var(--scrim); color: var(--text); font-size: var(--fs-micro); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wal-note { margin: var(--s-2) 10px 0; font-size: var(--fs-caption); line-height: 1.4; min-height: calc(2 * 1.4em); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wal-note--bare { color: var(--text-dim); }
+/* Who said it and when: the note's time, not the photo's. */
+.wal-who { padding: 4px 10px 0; font-size: var(--fs-micro); line-height: 1.4; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wal-who:last-child { padding-bottom: 10px; }
+.wal-meta { padding: 0 10px 10px; font-size: var(--fs-micro); line-height: 1.4; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Its place while it loads: the same boxes, empty. */
+.wal--held .wal-tile { cursor: default; }
+.wal--held .wal-img { border-radius: 0; }
+.wal-msg { margin: 0 0 var(--s-5); }
+
+/* The small binoculars on a tile the team has notes on. */
+.note-mark { position: absolute; top: 6px; right: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: var(--r-pill); background: var(--scrim); color: var(--text); font-size: var(--fs-micro); line-height: 1; pointer-events: none; }
+.note-mark b { font-weight: 600; }
+
+/* ── reduced motion ── the panel fades in without growing; a zoom lands at once. */
+@media (prefers-reduced-motion: reduce) {
+  .ov-panel, .ov[data-open='true'] .ov-panel { transform: none; }
+  .lb-img[data-snap] { transition: opacity var(--d-fast) var(--ease-out); }
+}

@@ -166,3 +166,67 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: var(--s-8) 0 var(--s-3); }
 .section-head:first-child { margin-top: 0; }
 .section-head .sect { margin: 0; }
+
+/* ── switch row ── a setting that is on or off (components/SwitchRow): the whole
+   row is the target, its name and one quiet line on the left, the switch at the
+   right edge. In a list of them a hairline parts the rows. */
+.switch-row { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: 10px 0; background: none; border: 0; border-top: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.switch-row:not(:disabled):active { transform: none; }
+.switch-row:disabled { opacity: 0.55; cursor: default; }
+.switch-row:focus-visible { outline-offset: -2px; }
+.switch-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-body); line-height: 1.35; }
+.switch-row-text > span { overflow-wrap: anywhere; }
+.switch-row-text small { font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
+/* Its state in a better word than on or off ("Retired"), when the row gives one. */
+.switch-row-word { flex-shrink: 0; font-size: var(--fs-caption); color: var(--text-dim); text-align: right; }
+/* What a switch just did, said once under it: "Saved. No alerts from Charca." */
+.switch-said { margin: var(--s-1) 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+.switch-said--err { color: var(--danger); }
+/* The switch on its own (components/Toggle), for a row that has its own name: a
+   glove's 56 × 44 around the pill. */
+.toggle { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 56px; height: var(--tap); padding: 0; background: none; border: 0; cursor: pointer; }
+.toggle:not(:disabled):active { transform: none; }
+.toggle:disabled { opacity: 0.55; cursor: default; }
+
+/* ── bottom sheet ── detail and choices, over what they belong to. A grab handle, a
+   title, a close button, and a body that scrolls inside; it clears the home
+   indicator and never runs off the top of the screen.
+   <div class="sheet-scrim">, then <div class="sheet" role="dialog"> holding
+   .sheet-grab (.sheet-handle, .sheet-head > .sheet-head-text (.sheet-title,
+   .sheet-sub) + an .icon-btn that closes) and .sheet-body. */
+.sheet-scrim { position: fixed; inset: 0; z-index: 60; background: var(--scrim); animation: sheet-dim var(--d-base) var(--ease-out); }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; display: flex; flex-direction: column;
+  max-width: 560px; max-height: min(88vh, 720px); max-height: min(88dvh, 720px); margin: 0 auto;
+  background: var(--surface); color: var(--text); border-radius: var(--r-card) var(--r-card) 0 0; box-shadow: var(--shadow-float); outline: none;
+  animation: sheet-up var(--d-base) var(--ease-out);
+}
+/* The handle and the head are one target to drag the sheet down by. */
+.sheet-grab { flex-shrink: 0; touch-action: none; }
+.sheet-handle { display: block; width: 36px; height: 4px; margin: var(--s-2) auto 0; border-radius: var(--r-pill); background: var(--border-strong); }
+.sheet-head { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-1) var(--s-2) var(--s-2) var(--s-4); }
+.sheet-head-text { flex: 1; min-width: 0; padding-top: var(--s-2); }
+.sheet-title { margin: 0; font-size: var(--fs-title); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+.sheet-sub { margin: 2px 0 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-head .icon-btn { border-radius: 50%; background: var(--surface-2); color: var(--text); }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-1) var(--s-4) max(var(--s-4), env(safe-area-inset-bottom)); }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+@keyframes sheet-dim { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation-name: sheet-dim; } }
+
+/* ── big choice ── one answer of a few, a glove's size: what happened on a sit, the
+   animal, its sex. <div class="choices"> lays them two a row (`choices--3` three),
+   each a <button class="choice" aria-pressed>. The chosen one is outlined and tinted
+   in the accent, and bold: never told by colour alone. */
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.choices--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.choice {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: var(--tap-main); padding: 8px 10px;
+  background: var(--surface-2); color: var(--text); border: 1px solid transparent; border-radius: var(--r-ctl);
+  font: inherit; font-size: var(--fs-body); font-weight: 500; line-height: 1.25; text-align: center; cursor: pointer;
+  overflow-wrap: break-word; hyphens: auto;
+  transition: background-color var(--d-fast) var(--ease-out), border-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
+}
+.choice[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.choice:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) { .choice:hover:not(:disabled):not([aria-pressed='true']) { background: var(--surface-3); } }

@@ -884,6 +884,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "Kontrollen kunne ikke kjøres ({error}).",
     "ops.unreadable": "Statusfilen kan ikke leses.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "Databasen svarte ikke.",
+    "jobs.lock_timeout": "En annen jobb holdt fortsatt på, så denne kunne ikke starte.",
+    "jobs.disk_full": "Disken på serveren er full.",
+    "jobs.photo_check": "Bildekontrollen kunne ikke kjøres.",
+    "jobs.error": "Den stoppet på en feil.",
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "Omrisset må være et GeoJSON-polygon.",

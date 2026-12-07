@@ -919,6 +919,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "Tarkistusta ei voitu ajaa ({error}).",
     "ops.unreadable": "Sen tilatiedostoa ei voi lukea.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "Tietokanta ei vastannut.",
+    "jobs.lock_timeout": "Toinen ajo oli vielä kesken, joten tämä ei päässyt alkamaan.",
+    "jobs.disk_full": "Palvelimen levy on täynnä.",
+    "jobs.photo_check": "Kuvien tarkistusta ei voitu ajaa.",
+    "jobs.error": "Ajo pysähtyi virheeseen.",
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "Rajauksen on oltava GeoJSON-monikulmio.",

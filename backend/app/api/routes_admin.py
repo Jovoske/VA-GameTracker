@@ -110,6 +110,7 @@ def status(_: User = Depends(get_current_admin), db: Session = Depends(get_db)) 
         "disk": ops.disk(),
         "backup": ops.backup(),
         "restore_check": ops.restore_check(),
+        "jobs": ops.scheduled_jobs(),
         "ai": _ai_status(db),
         "sex_pass": _sex_status(db),
     }

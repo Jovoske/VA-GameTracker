@@ -945,6 +945,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "La comprobación no pudo ejecutarse ({error}).",
     "ops.unreadable": "No se puede leer su archivo de estado.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "La base de datos no respondió.",
+    "jobs.lock_timeout": "Otra tarea seguía en marcha, así que esta no pudo empezar.",
+    "jobs.disk_full": "El disco del servidor está lleno.",
+    "jobs.photo_check": "No se pudo ejecutar la revisión de fotos.",
+    "jobs.error": "Se detuvo por un error.",
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "El contorno debe ser un polígono GeoJSON.",

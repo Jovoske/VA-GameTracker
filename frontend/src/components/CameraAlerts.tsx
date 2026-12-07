@@ -11,11 +11,13 @@ type Saved = { camera_id: string; alerts: boolean; enabled: boolean }
  * feeder). The same switch sits in Settings → Alerts and on the camera's sheet on the
  * map, and both save one camera at a time, so neither can undo the other.
  *
- * It saves the moment it is tapped and says what happened under it. The knob moves
- * at once; if the save fails it goes back and says why, rather than snapping back
- * with no word. While a save is out the row is held, so two quick taps can't cross.
+ * It saves the moment it is tapped and says what happened under it (or hands the
+ * words to `onSaid`: Settings says them over the tab bar, so a list of these rows
+ * never moves under the thumb). The knob moves at once; if the save fails it goes
+ * back and says why, rather than snapping back with no word. While a save is out the
+ * row is held, so two quick taps can't cross.
  */
-export default function CameraAlertRow({ id, name, alerts, label, note, onSaved }: {
+export default function CameraAlertRow({ id, name, alerts, label, note, onSaved, onSaid }: {
   id: string
   name: string
   /** What the server last said. */
@@ -24,17 +26,23 @@ export default function CameraAlertRow({ id, name, alerts, label, note, onSaved 
   label?: ReactNode
   note?: ReactNode
   onSaved?: (saved: Saved) => void
+  /** Takes what the row has to say, in place of the line under it. */
+  onSaid?: (text: string, err: boolean) => void
 }) {
   const [pending, setPending] = useState<boolean | null>(null)
-  const [said, setSaid] = useState<{ text: string; err: boolean } | null>(null)
+  const [line, setLine] = useState<{ text: string; err: boolean } | null>(null)
+  const said = onSaid ? null : line
+  function setSaid(next: { text: string; err: boolean } | null) {
+    if (onSaid) { if (next) onSaid(next.text, next.err) } else setLine(next)
+  }
   const on = pending ?? alerts
 
   // A different camera in the same sheet starts with nothing said.
-  useEffect(() => { setSaid(null); setPending(null) }, [id])
+  useEffect(() => { setLine(null); setPending(null) }, [id])
   // "Saved" is news for a few seconds; a failure stays until the next tap.
   useEffect(() => {
     if (!said || said.err) return
-    const t = window.setTimeout(() => setSaid(null), 8000)
+    const t = window.setTimeout(() => setLine(null), 8000)
     return () => window.clearTimeout(t)
   }, [said])
 

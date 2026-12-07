@@ -829,6 +829,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "The check couldn't run ({error}).",
     "ops.unreadable": "Its status file can't be read.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "The database did not answer.",
+    "jobs.lock_timeout": "Another job was still running, so this one could not start.",
+    "jobs.disk_full": "The server's disk is full.",
+    "jobs.photo_check": "The photo check could not run.",
+    "jobs.error": "It stopped on an error.",
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "The outline must be a GeoJSON Polygon.",

@@ -16,13 +16,22 @@ import { LANGS, type Lang, isLang, t, useLang } from '../i18n'
  * load is not kept at all, so the phone never switches to it later by itself.
  *
  * `compact`: the sign-in page's small switch, a native list the phone opens large.
- * Otherwise Settings' rows, one glove-sized row per language.
+ * Otherwise Settings' rows, one glove-sized row per language. `onSaid` takes what
+ * the rows have to say (Settings says it over the tab bar, where it moves nothing);
+ * without it the line goes under them.
  */
-export default function LanguagePicker({ compact = false }: { compact?: boolean }) {
+export default function LanguagePicker({ compact = false, onSaid }: {
+  compact?: boolean
+  onSaid?: (text: string, kind: 'ok' | 'err' | 'busy') => void
+}) {
   const current = useLang()
-  // The language whose words are on their way (its row says "Loading…").
+  // The language whose words are on their way (its row turns a spinner).
   const [loading, setLoading] = useState<Lang | null>(null)
-  const [said, setSaid] = useState<{ text: string; err: boolean } | null>(null)
+  const [line, setLine] = useState<{ text: string; err: boolean } | null>(null)
+  const said = onSaid ? null : line
+  function setSaid(next: { text: string; err: boolean; busy?: boolean } | null) {
+    if (onSaid) { if (next) onSaid(next.text, next.err ? 'err' : next.busy ? 'busy' : 'ok') } else setLine(next)
+  }
   // Only the latest tap speaks: an earlier one answering late says nothing.
   const picks = useRef(0)
 
@@ -45,7 +54,7 @@ export default function LanguagePicker({ compact = false }: { compact?: boolean 
     if (mine !== picks.current) return
     setLoading(null)
     if (!shown) return
-    if (!compact) setSaid({ err: false, text: t('common.saving') })
+    if (!compact) setSaid({ err: false, busy: true, text: t('common.saving') })
     const where = await saveLanguage(code)
     if (mine === picks.current && !compact) setSaid({ err: false, text: where === 'saved' ? t('lang.saved') : t('lang.phoneOnly') })
   }
@@ -74,7 +83,7 @@ export default function LanguagePicker({ compact = false }: { compact?: boolean 
             className={`lang-row${l.code === current ? ' lang-row--on' : ''}`}
             onClick={() => void pick(l.code)}>
             <span>{l.name}</span>
-            {loading === l.code ? <span className="lang-row-busy" aria-hidden="true">{t('lang.loading')}</span>
+            {loading === l.code ? <span className="spinner" aria-hidden="true" />
               : l.code === current ? <CheckIcon size={20} weight="bold" aria-hidden="true" /> : null}
           </button>
         ))}

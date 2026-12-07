@@ -1,3 +1,4 @@
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type Got, getFresh, nightBefore, nightOf, peek } from '../api'
@@ -122,39 +123,39 @@ export default function SitPrompts({ page }: { page: 'tonight' | 'stands' }) {
     <div className="sp">
       {live.map((s) => (
         <section key={s.id} className="card sp-live" aria-label={t('sitAsk.onLabel')}>
-          <p>
+          <p className="sp-text">
             <strong>{t('sitAsk.on', { stand: s.stand ?? t('sitAsk.yourStandLower') })}</strong>
             {s.started_at && <> {t('sitAsk.since', { time: clock(s.started_at) })}</>}
           </p>
-          <Link className="sp-primary" to={`/sit/${s.id}`}>{t('sitAsk.back')}</Link>
+          <Link className="btn btn--main sp-primary" to={`/sit/${s.id}`}>{t('sitAsk.back')}</Link>
         </section>
       ))}
       {cards.map(({ sit, words }) => (
         <section key={sit.id} className="card sp-ask" aria-labelledby={`sp-ask-${sit.id}`}>
-          <h2 id={`sp-ask-${sit.id}`}>{t('sitAsk.whatHappened', { when: whenWords(sit, tonight) })}</h2>
-          <p className="sp-where">
+          <h2 id={`sp-ask-${sit.id}`} className="sp-title">{t('sitAsk.whatHappened', { when: whenWords(sit, tonight) })}</h2>
+          <p className="sp-text sp-where">
             {sit.stand ?? t('sitAsk.yourStand')}.{' '}
             {words ? '' : sit.ended_at ? t('sitAsk.endedSilent') : sit.started_at ? t('sitAsk.startedSilent') : t('sitAsk.reservedSilent')}
           </p>
           {words ? (
-            <p className="sp-done" role="status">{words}</p>
+            <p className="sp-done" role="status"><CheckCircleIcon size={20} aria-hidden="true" /><span>{words}</span></p>
           ) : (
             <>
               <div className="sp-answers" role="group" aria-label={t('sitAsk.whatHappenedAt', { stand: sit.stand ?? t('sitAsk.yourStandLower') })}>
                 {ANSWERS.map(([value, text]) => (
-                  <button key={value} className="sp-answer" disabled={!!busy} onClick={() => answer(sit, value)}>
+                  <button key={value} className="btn btn--secondary sp-answer" disabled={!!busy} onClick={() => answer(sit, value)}>
                     {t(text)}
                   </button>
                 ))}
               </div>
               {!sit.started_at && (
-                <button className="sp-didnt" disabled={!!busy} onClick={() => answer(sit, 'cancelled')}>
+                <button className="btn btn--quiet sp-didnt" disabled={!!busy} onClick={() => answer(sit, 'cancelled')}>
                   {t('sitAsk.iDidntGo')}
                 </button>
               )}
             </>
           )}
-          {errs[sit.id] && <p className="sp-err" role="alert">{errs[sit.id]}</p>}
+          {errs[sit.id] && <p className="field-error sp-err" role="alert">{errs[sit.id]}</p>}
         </section>
       ))}
     </div>

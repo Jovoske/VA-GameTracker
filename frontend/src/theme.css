@@ -711,31 +711,6 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
 .pattern-comparison thead { color: var(--text-dim); font-size: 11px; }
 .pattern-comparison small { display: block; color: var(--text-dim); margin-top: 4px; }
 
-/* Settings (SettingsSection): a row in its group that opens in place. Shut, it is
-   a row like any other: its name, its state, a chevron. */
-.settings-section { position: relative; margin-bottom: var(--s-3); overflow: hidden; }
-/* Inside a group the group is the surface, and a hairline parts the rows. */
-.group > .settings-section { margin: 0; background: none; border-radius: 0; }
-.group > .settings-section + .settings-section::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; border-top: 1px solid var(--border); }
-.settings-section-title { margin: 0; font-size: inherit; font-weight: inherit; letter-spacing: 0; }
-.settings-section-head { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: 10px var(--s-4); background: transparent; border: 0; color: var(--text); font: inherit; font-size: var(--fs-body); font-weight: 400; text-align: left; cursor: pointer; transition: background-color var(--d-fast) var(--ease-out); }
-.settings-section-head:not(:disabled):active { transform: none; background: var(--surface-2); }
-@media (hover: hover) { .settings-section-head:hover { background: var(--surface-2); } }
-.settings-section-head:focus-visible { outline-offset: -2px; }
-.settings-section-head[aria-expanded='true'] .settings-section-name { font-weight: 600; }
-.settings-section-head .settings-section-name { flex: 1; min-width: 0; }
-.settings-section-head .sect-note { flex-shrink: 1; min-width: 0; max-width: 55%; font-size: var(--fs-sub); text-align: right; overflow-wrap: anywhere; }
-.settings-section-caret { flex-shrink: 0; color: var(--text-faint); transition: transform var(--d-base) var(--ease-out); }
-.settings-section-head[aria-expanded='true'] .settings-section-caret { transform: rotate(180deg); }
-/* The body opens by growing, not by appearing: the rows under it slide down. */
-.settings-section-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--d-base) var(--ease-out); }
-.settings-section-fold[data-open='true'] { grid-template-rows: 1fr; }
-.settings-section-fold > div { overflow: hidden; min-height: 0; }
-.settings-section-body { padding: var(--s-1) var(--s-4) var(--s-5); }
-@media (prefers-reduced-motion: reduce) { .settings-section-fold, .settings-section-caret { transition: none; } }
-/* The one plain line a settings section is allowed before its switches. */
-.settings-hint { margin: 0 0 var(--s-3); font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
-
 /* The map route fills the screen: the map is the page, down to the tab bar. The
    bar is fixed, so its measured height (Layout sets --tabbar-h) is held clear. */
 .layout--map { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
@@ -746,30 +721,6 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
 @media (min-width: 1024px) {
   .layout--map > main.page { max-width: none; margin: 0; padding: 0; }
 }
-
-/* A row that is a switch (SwitchRow): the whole row is the target, 52px tall, and
-   it says On or Off in words beside the knob. */
-.switch-row { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: 10px 0; background: none; border: 0; border-top: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.switch-row:not(:disabled):active { transform: none; }
-.switch-row:disabled { opacity: 0.55; cursor: default; }
-.switch-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-body); line-height: 1.35; }
-.switch-row-text > span { overflow-wrap: anywhere; }
-.switch-row-text small { font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
-/* On or off in a word, for whoever can't see the knob's colour. */
-.switch-row-word { font-size: var(--fs-caption); color: var(--text-faint); min-width: 24px; text-align: right; }
-.switch-row-knob { position: relative; width: 50px; height: 30px; flex-shrink: 0; border-radius: var(--r-pill); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-strong); transition: background-color var(--d-base) var(--ease-out), box-shadow var(--d-base) var(--ease-out); }
-.switch-row-knob span { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--text-dim); transition: transform var(--d-base) var(--ease-out), background-color var(--d-base) var(--ease-out); }
-.switch-row[aria-checked='true'] .switch-row-knob { background: var(--accent); box-shadow: none; }
-.switch-row[aria-checked='true'] .switch-row-knob span { transform: translateX(20px); background: #fff; }
-.switch-row[aria-checked='true'] .switch-row-word { color: var(--text-dim); }
-/* What a switch just did, said once under it: "Saved. No alerts from Charca." */
-.switch-said { margin: var(--s-1) 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
-.switch-said--err { color: var(--danger); }
-/* Settings → Alerts: quiet hours, two clock pickers side by side, glove-sized. On a
-   narrow phone with a 12-hour clock two side by side cut off AM/PM: they stack. */
-.quiet-hours { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 0 8px; }
-.quiet-hours label { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sub); font-weight: 500; color: var(--text); }
-.quiet-hours .input { min-height: 48px; font-size: 16px; color-scheme: dark; }
 
 /* "Worth a look" (components/WorthALook): the team's marked photos as one strip,
    newest mark first, each with the newest thing said about it. */
@@ -824,27 +775,8 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
   .layout--map > main.page > .crashed, .layout--map > main.page > .update-ready { margin: 12px 16px; }
 }
 
-/* An animal's name in Settings, which an admin taps to change. */
-.species-name { display: block; min-height: 44px; min-width: 44px; margin: -10px 0 -6px; padding: 10px 0 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.species-name-form { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
-.species-name-form .input { font-size: 16px; min-height: 44px; }
-
-/* ── Language (Settings, and the sign-in page's small switch) ──
-   Each language is named in itself, so whoever can't read the one on screen still
-   finds their own. One glove-sized row each; the chosen one ticked. */
-.lang-rows { display: flex; flex-direction: column; gap: 2px; }
-.lang-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 52px; padding: 8px 0; width: 100%;
-  background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0;
-  color: var(--text); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer;
-}
-.lang-row:first-child { border-top: 0; }
-.lang-row:not(:disabled):active { transform: none; }
-.lang-row--on { font-weight: 600; }
-.lang-row--on svg { color: var(--accent); }
-.lang-row:disabled { cursor: default; }
-.lang-row-busy { font-size: var(--fs-caption); color: var(--text-dim); font-weight: 400; }
+/* ── Language: the sign-in page's small switch ── a native list the phone opens
+   large, each language named in itself. (Settings' rows: pages/settings.css.) */
 .lang-said { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
 .lang-said--err { color: var(--danger); }
 .lang-switch { display: flex; flex-direction: column; align-items: center; gap: 6px; }

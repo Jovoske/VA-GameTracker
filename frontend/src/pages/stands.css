@@ -1,39 +1,64 @@
-/* Stands page. Base rules live in map/map.css; these are additions and overrides. */
-.stand-tonight { font-size: 15px; line-height: 1.5; color: var(--text); margin: 0 0 14px; }
-.stand-entry-top h2 { margin: 0 0 5px; }
-.stand-entry-top .stand-state { display: block; }
-/* Tonight's wind and the week's line: room kept from the first paint (two lines of
-   wind, two of the week), so Reserve stays where the thumb is going (I-08). */
-.stand-wind-slot { min-height: 84px; margin: 12px 0 14px; }
-/* On a narrow phone the wind line takes two lines of its own. */
-@media (max-width: 379.98px) { .stand-wind-slot { min-height: 104px; } }
-.stand-wind-line { font-size: 14px; font-weight: 500; line-height: 1.5; margin: 0 0 4px; }
-.stand-wind-wait { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
-/* The time the wind line is judged for. */
-.stand-wind-for { display: block; font-size: 12px; font-weight: 400; color: var(--text-dim); }
-/* A stand's main action (Reserve, Start sit, Back to sit) is a glove's: 56px, the
-   size Tonight's own Back to sit is. */
-.stand-entry .map-button--primary { min-height: 56px; font-size: 16px; }
-.stand-entry > .map-button--primary { width: 100%; }
-.stand-reserve-later { width: 100%; margin-top: 10px; }
-.stand-entry .map-actions { margin-top: 0; }
-.stand-entry .map-actions .map-button--primary { flex: 1; }
-.stand-outcome, .stand-wind { margin: 12px 0 0; }
-.stand-outcome summary, .stand-wind summary { list-style: none; display: flex; align-items: center; gap: 8px; }
-.stand-outcome summary::-webkit-details-marker, .stand-wind summary::-webkit-details-marker { display: none; }
-.stand-outcome summary::before, .stand-wind summary::before { content: '▸'; font-size: 11px; color: var(--text-dim); }
-.stand-outcome[open] summary::before, .stand-wind[open] summary::before { content: '▾'; }
-.stand-outcome-buttons { margin-top: 6px; }
-.stand-outcome-buttons .map-button { min-height: 52px; }
-.stand-outcome-buttons .map-button[aria-pressed='true'] { border-color: var(--sand); color: var(--sand); }
+/* Stands: a list a hunter scans to choose and reserve a seat for tonight. One card a
+   stand: its name, who has it, tonight's wind in three words, the one button, and
+   the rest behind two folds. Built from the app's parts (ui.css); what is here is
+   only what a stand's card has of its own.
+
+   Every rule is under .stands-page: map/map.css still carries the page's old
+   .stand-* rules, and it loads when the map is opened, after this file. */
+
+.stands-page > .notice, .stands-page > .sp, .stands-page > .hv-prompts { margin: 0 0 var(--s-4); }
+/* All, Free, Yours: a glove's 44 px each, measured (tests/small-screen). */
+.stands-page .stands-filter { margin: 0 0 var(--s-4); }
+.stands-page .stands-filter > button { min-height: var(--tap); padding: 0 6px; }
+.stands-page .stands-none { padding: var(--s-6) var(--s-4); }
+
+.stands-page .stand-list { display: grid; gap: var(--s-3); }
+/* A stand still loading: a card's height, so the list doesn't jump when it lands. */
+.stands-page .stand-skeleton { height: 212px; }
+
+.stands-page .stand-entry { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) var(--s-4) 0; border: 0; overflow: hidden; scroll-margin: var(--s-4); }
+/* The stand the map or an alert sent you to. */
+.stands-page .stand-entry[data-selected] { box-shadow: inset 0 0 0 1px var(--border-strong); }
+/* Its name, and who has it tonight beside it; the badge drops under a long name. */
+.stands-page .stand-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); }
+.stands-page .stand-entry .stand-name { flex: 1 1 50%; min-width: 0; margin: 0; font-size: var(--fs-headline); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.stands-page .stand-state { flex: 0 1 auto; font-size: var(--fs-micro); color: var(--text-dim); }
+.stands-page .stand-state.badge--ok { color: var(--accent); }
+.stands-page .stand-state.badge--warn { color: var(--warn); }
+
+/* Tonight's wind and the week's line. Room is kept from the first paint (the verdict
+   and two lines of the week), so Reserve stays where the thumb is going (I-08);
+   what is shorter sits in the middle of it. */
+.stands-page .stand-wind-slot { display: grid; align-content: center; min-height: 60px; }
+/* On a narrow phone the verdict's time and the week each take a line more. */
+@media (max-width: 379.98px) { .stands-page .stand-wind-slot { min-height: 80px; } }
+.stands-page .stand-wind-row { display: flex; align-items: flex-start; gap: var(--s-2); min-width: 0; }
+/* A tick, a warning, a dash: the shape says it, the colour says it again. */
+.stands-page .stand-wind-mark { flex-shrink: 0; margin-top: 1px; color: var(--text-faint); }
+.stands-page .stand-wind-mark[data-wind='clean'] { color: var(--accent); }
+.stands-page .stand-wind-mark[data-wind='scent_carries'] { color: var(--warn); }
+.stands-page .stand-wind-words { flex: 1; min-width: 0; }
+.stands-page .stand-wind-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-3); margin: 0 0 2px; font-size: var(--fs-body); line-height: 1.35; font-weight: 500; }
+/* The time the verdict is judged for. */
+.stands-page .stand-wind-for { font-size: var(--fs-caption); font-weight: 400; color: var(--text-dim); }
+.stands-page .stand-wind-wait { margin: 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+
+/* Start sit with Cancel beside it: the first takes the room, the second its words. */
+.stands-page .stand-actions { display: flex; gap: var(--s-2); }
+.stands-page .stand-actions > .btn:first-child { flex: 1; min-width: 0; }
 /* A report or END SIT still on the phone, waiting for signal. */
-.stand-unsent { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
+.stands-page .stand-unsent { display: flex; align-items: flex-start; gap: var(--s-2); margin: 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+.stands-page .stand-unsent svg { flex-shrink: 0; margin-top: 1px; }
 /* Another hunter's dawn sit, still on: the evening is free, but somebody is there. */
-.stand-now { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
-.stand-wind p { margin: 6px 0 10px; }
-.stand-wind-when { display: block; font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
-.stand-wind a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sand); font-size: 13px; }
-/* A saved copy on screen (no signal): how old, and what it can't know. */
-.stand-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; line-height: 1.5; color: var(--v-look); margin: 0 0 14px; }
-.stand-fresh button { min-height: 44px; min-width: 44px; background: none; border: 0; text-decoration: underline; font: inherit; color: var(--sand); padding: 8px; cursor: pointer; }
-.stand-fresh--checking { color: var(--text-dim); }
+.stands-page .stand-now { margin: 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+
+/* The folds at a card's foot, as rows: edge to edge, a hairline over each. */
+.stands-page .stand-more { margin: 0 calc(-1 * var(--s-4)); }
+.stands-page .stand-outcome, .stands-page .stand-wind { margin: 0; padding: 0 var(--s-4); border-top: 1px solid var(--border); font-size: inherit; color: inherit; }
+.stands-page .stand-outcome > summary, .stands-page .stand-wind > summary { justify-content: space-between; min-height: 48px; padding: 0; color: var(--text-dim); }
+.stands-page .stand-fold-body { padding: 0 0 var(--s-4); }
+.stands-page .stand-wind .ww-note { line-height: 1.5; }
+/* What the forecast says in a sentence, and what it said when you reserved. */
+.stands-page .stand-said { margin: var(--s-3) 0 0; font-size: var(--fs-sub); line-height: 1.5; color: var(--text); }
+.stands-page .stand-said-when { display: block; font-size: var(--fs-caption); color: var(--text-dim); }
+.stands-page .stand-map-link { display: inline-flex; align-items: center; min-height: var(--tap); margin-top: var(--s-2); font-size: var(--fs-sub); }

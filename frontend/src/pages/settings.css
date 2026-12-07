@@ -1,0 +1,171 @@
+/* Settings (pages/Admin.tsx): a short page of titled groups, each one surface of
+   rows. A row is an icon, a name, its state on the right and a chevron; the ones
+   that hold more open in place (components/SettingsSection). What is inside an open
+   row is built from the same few pieces: a hint, a list of rows, a form, a note.
+   The parts themselves (group, row, switch, badge, notice, field) are in ui.css. */
+
+.settings { max-width: 560px; margin: 0 auto; }
+
+/* ── a group ── clip, not hidden: an open row's heading sticks to the top of the
+   screen, which a scroll container around it would stop. The hairline between rows
+   starts where their names do, past the icon. */
+.settings .group.set-group { overflow: clip; }
+.set-group > * { position: relative; }
+.settings .group.set-group > * + *::before {
+  content: ''; position: absolute; z-index: 6; top: 0; right: 0; left: calc(var(--s-4) + 20px + var(--s-3));
+  border-top: 1px solid var(--border);
+}
+/* A switch that is a row of the group itself (the evening plan). */
+.set-group > .switch-row { padding: 10px var(--s-4); border-top: 0; }
+.set-group > .switch-row > .row-icon { align-self: flex-start; margin-top: 2px; }
+
+/* Who is signed in: the first row of the page. */
+.set-id { min-height: 64px; }
+.set-id .row-label { font-weight: 600; }
+
+/* ── a row that opens (SettingsSection) ── */
+.settings-section { scroll-margin-top: env(safe-area-inset-top, 0px); }
+.settings-section-title { margin: 0; font: inherit; letter-spacing: 0; }
+.settings-section-head {
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: 10px var(--s-4);
+  background: transparent; border: 0; color: var(--text); font: inherit; font-size: var(--fs-body); font-weight: 400; text-align: left; cursor: pointer;
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+.settings-section-head:not(:disabled):active { transform: none; background: var(--surface-2); }
+@media (hover: hover) { .settings-section-head:hover { background: var(--surface-2); } }
+.settings-section-head:focus-visible { outline-offset: -2px; }
+.settings-section-name { flex: 1; min-width: 0; line-height: 1.35; }
+.settings-section-head[aria-expanded='true'] .settings-section-name { font-weight: 600; }
+.settings-section-value { flex-shrink: 1; min-width: 0; max-width: 55%; font-size: var(--fs-sub); line-height: 1.35; color: var(--text-dim); text-align: right; overflow-wrap: anywhere; }
+.settings-section-value .badge { text-align: left; }
+.settings-section-caret { flex-shrink: 0; color: var(--text-faint); transition: transform var(--d-base) var(--ease-out); }
+.settings-section-head[aria-expanded='true'] .settings-section-caret { transform: rotate(180deg); }
+/* Open, on a phone: the heading stays at the top of the screen while its contents
+   scroll under it, so a long list always has its name over it and a way to shut it. */
+@media (max-width: 640px) {
+  .settings-section[data-open] > .settings-section-title { position: sticky; z-index: 5; top: env(safe-area-inset-top, 0px); background: var(--surface); }
+}
+.settings-section[data-open] > .settings-section-title { box-shadow: 0 1px 0 var(--border); }
+/* The body opens by growing, not by appearing: the rows under it slide down. */
+.settings-section-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--d-base) var(--ease-out); }
+.settings-section-fold[data-open='true'] { grid-template-rows: 1fr; }
+.settings-section-fold > div { overflow: hidden; min-height: 0; }
+.settings-section-body { padding: var(--s-4) var(--s-4) var(--s-5); }
+@media (prefers-reduced-motion: reduce) { .settings-section-fold, .settings-section-caret { transition: none; } }
+
+/* ── inside an open row ── */
+/* The one plain line a section is allowed before its rows. */
+.set-hint, .settings-hint { margin: 0 0 var(--s-3); font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+/* A quiet line after them. */
+.set-note { margin: var(--s-3) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+/* A quiet heading that parts a long section. */
+.set-sub { margin: var(--s-6) 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.4; font-weight: 600; letter-spacing: 0; color: var(--text-dim); }
+.set-sub:first-child { margin-top: 0; }
+/* Rows inside a section: a hairline between them, no gutter of their own. */
+.set-list { margin: 0; padding: 0; list-style: none; }
+.set-list > * { border-top: 1px solid var(--border); }
+.set-list > :first-child { border-top: 0; }
+.set-list > :first-child > .set-item:first-child, .set-list > .set-item:first-child, .set-list > .switch-row:first-child { margin-top: calc(-1 * var(--s-2)); }
+.set-item { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; padding: var(--s-2) 0; }
+.set-item > .badge, .set-item > .icon-btn { flex-shrink: 0; }
+.set-item > .row-value { flex-shrink: 0; max-width: 50%; }
+/* A row of the list that is itself the button (a line of the harvest book). */
+button.set-item { width: 100%; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button.set-item:not(:disabled):active { transform: none; opacity: 0.7; }
+button.set-item:disabled { cursor: default; }
+button.set-item:focus-visible { outline-offset: -2px; }
+/* What can be done with the thing above: a few buttons, the destructive one last. */
+.set-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+/* A form: labelled fields, one button, and what it answered right under it. */
+.set-form { margin-top: var(--s-4); }
+.set-form:first-child { margin-top: 0; }
+.set-form fieldset { margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
+.set-form legend { padding: 0; margin: 0 0 var(--s-2); font-size: var(--fs-sub); font-weight: 600; }
+.set-form fieldset > .field-hint { margin: calc(-1 * var(--s-2)) 0 0; }
+.set-pair { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); }
+.set-pair > .field { flex: 1 1 150px; }
+.set-msg { margin-top: var(--s-3); }
+.settings-section-body > .notice + *, .settings-section-body > * + .notice { margin-top: var(--s-3); }
+.settings .field > .field-hint, .settings .field > .field-error { margin: 0; }
+/* The shape of rows on their way. */
+.set-wait { display: grid; gap: var(--s-3); }
+.set-wait > .skeleton { height: 40px; }
+
+/* ── Language ── each language named in itself, so whoever can't read the one on
+   screen still finds their own. One glove-sized row each; the chosen one ticked. */
+.lang-rows { display: flex; flex-direction: column; margin-top: calc(-1 * var(--s-2)); }
+.lang-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  min-height: 52px; padding: var(--s-2) 0; width: 100%;
+  background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0;
+  color: var(--text); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer;
+}
+.lang-row:first-child { border-top: 0; }
+.lang-row:not(:disabled):active { transform: none; opacity: 0.7; }
+.lang-row:focus-visible { outline-offset: -2px; }
+.lang-row--on { font-weight: 600; }
+.lang-row--on svg { color: var(--accent); }
+
+/* ── Animals in the advice ── a name that opens to rename or hide it (admins), and
+   the switch beside it. */
+.species-name {
+  flex: 1; min-width: 0; min-height: var(--tap); display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.species-name:not(:disabled):active { transform: none; opacity: 0.7; }
+.species-name .row-label { display: inline-flex; align-items: center; gap: 6px; }
+.species-name .row-label svg { flex-shrink: 0; color: var(--text-faint); }
+.species-edit { padding: var(--s-1) 0 var(--s-4); }
+.species-edit .field { margin-bottom: var(--s-3); }
+.set-item[data-off] .row-label { color: var(--text-dim); }
+
+/* ── Alerts: quiet hours ── two clock pickers side by side, glove-sized. On a
+   narrow phone with a 12-hour clock two side by side cut off AM/PM: they stack. */
+.quiet-hours { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); margin-top: var(--s-3); }
+.quiet-hours > .field { flex: 1 1 150px; margin-bottom: var(--s-3); }
+.quiet-hours .input { color-scheme: dark; }
+/* ── Alerts: recent ── what was sent, when, and what became of it. */
+.alert-line { align-items: flex-start; padding: var(--s-3) 0; }
+.alert-line a.row-label { display: inline-flex; align-items: center; min-height: var(--tap); margin: -10px 0; color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.alert-when { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); white-space: nowrap; }
+
+/* ── Camera logins ── one block per login: its name and state, what it is, what
+   is wrong in words, and what can be done about it. */
+.login { padding: var(--s-4) 0; }
+.set-list > .login:first-child { padding-top: 0; }
+.login-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+.login-head .badge { flex-shrink: 0; }
+.login-name { min-width: 0; font-size: var(--fs-body); line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+.login-meta { margin-top: 2px; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); overflow-wrap: anywhere; }
+.login-status { margin-top: var(--s-2); font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); overflow-wrap: anywhere; }
+.login-status[role='alert'] { color: var(--text); }
+.login-fact { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+.login .notice { margin-top: var(--s-3); }
+
+/* ── Photo checking, server status ── a sentence that leads, then the detail. */
+.set-lead { margin: 0; font-size: var(--fs-body); line-height: 1.5; }
+.set-lead + .set-lead, .set-lead + .set-hint { margin-top: var(--s-2); }
+.set-detail { margin-top: var(--s-2); font-size: var(--fs-caption); line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+.set-version { margin: 0 0 var(--s-2); font-size: var(--fs-headline); font-weight: 600; letter-spacing: -0.01em; }
+.settings .facts dd { font-variant-numeric: tabular-nums; }
+
+/* ── what a change just did ── one line over the tab bar, where the thumb is, that
+   takes no room in the page (components/SettingsSection, Said). */
+.said.switch-said {
+  position: fixed; z-index: 39; left: 50%; bottom: calc(var(--tabbar-h, 0px) + var(--s-3)); transform: translateX(-50%);
+  width: min(calc(100vw - 2 * var(--gutter)), 528px); min-height: 48px; margin: 0; padding: var(--s-1) var(--s-4);
+  display: flex; align-items: center; gap: var(--s-3);
+  background: var(--surface-3); color: var(--text); border-radius: var(--r-ctl); box-shadow: var(--shadow-float);
+  font-size: var(--fs-sub); line-height: 1.4;
+  animation: said-in var(--d-base) var(--ease-out);
+}
+.said > svg, .said > .spinner { flex-shrink: 0; }
+.said--ok > svg { color: var(--accent); }
+.said--err > svg { color: var(--danger); }
+.said-text { flex: 1; min-width: 0; padding: var(--s-2) 0; overflow-wrap: anywhere; }
+.said > .icon-btn { margin-right: calc(-1 * var(--s-3)); color: var(--text-dim); }
+@keyframes said-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { .said.switch-said { animation: none; } }
+
+/* The app's name and version, last and quiet. */
+.set-foot { margin: var(--s-6) 0 0; text-align: center; font-size: var(--fs-caption); color: var(--text-faint); }

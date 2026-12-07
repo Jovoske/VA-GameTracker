@@ -909,6 +909,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "restore.failed": "Kontrollen kunde inte köras ({error}).",
     "ops.unreadable": "Dess statusfil kan inte läsas.",
+    # How a scheduled job's last run failed (app.ops.scheduled_jobs).
+    "jobs.database": "Databasen svarade inte.",
+    "jobs.lock_timeout": "Ett annat jobb pågick fortfarande, så det här kunde inte starta.",
+    "jobs.disk_full": "Serverns disk är full.",
+    "jobs.photo_check": "Bildkontrollen kunde inte köras.",
+    "jobs.error": "Det stannade på ett fel.",
 
     # ---- drawing on the map --------------------------------------------------
     "shape.not_polygon": "Konturen måste vara en GeoJSON-polygon.",

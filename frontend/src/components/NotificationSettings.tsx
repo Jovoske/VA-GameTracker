@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
+import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
+import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise'
+import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
+import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
+import { SunHorizonIcon } from '@phosphor-icons/react/dist/csr/SunHorizon'
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ageLabel, api } from '../api'
 import {
@@ -13,7 +20,7 @@ import {
 } from '../push'
 import { type Key, t } from '../i18n'
 import CameraAlertRow from './CameraAlerts'
-import SettingsSection from './SettingsSection'
+import SettingsSection, { say } from './SettingsSection'
 import SwitchRow from './SwitchRow'
 
 type SpeciesPref = { id: string; common_name: string; selected: boolean; detections: number }
@@ -48,29 +55,6 @@ type NotifRow = {
 type Feed = { unread: number; items: NotifRow[] }
 type Device = 'checking' | DeviceState
 type Failure = Error & { offline?: boolean; timeout?: boolean }
-/** Which part of the screen a save was about, so the line saying how it went sits under it. */
-type Part = 'plan' | 'species' | 'quiet'
-
-const smallBtn = {
-  background: 'var(--surface-2)',
-  border: '1px solid var(--border)',
-  color: 'var(--text-dim)',
-  borderRadius: 'var(--r-ctl)',
-  padding: '5px 12px',
-  fontSize: 13,
-  cursor: 'pointer',
-  flexShrink: 0,
-  minHeight: 44,
-} as const
-
-const row = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 10,
-  padding: '8px 0',
-  borderTop: '1px solid var(--border)',
-} as const
 
 // Taps this close together go to the server as one save.
 const SAVE_AFTER_MS = 500
