@@ -132,6 +132,8 @@ const assert=require('node:assert/strict');
 
  // ── Nothing in it: a note keeps the photo ──
  await page.goto(base+'/cameras');
+ // Empty photos are a choice in the card's "…" menu.
+ await page.locator('.cam-card',{hasText:'Barranco Norte'}).getByRole('button',{name:'More for Barranco Norte'}).click();
  await page.getByRole('button',{name:/Show 1 empty photo/}).click();
  await page.getByRole('button',{name:'Open photo from Barranco Norte: no animal'}).click();
  await page.locator('.lb-notes-quiet').getByText(/Marked “nothing in it”/).waitFor();

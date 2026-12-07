@@ -96,7 +96,7 @@ const assert=require('node:assert/strict');
    assert.equal(await page.locator('#camera-email').count(),1,'choosing SPYPOINT shows its login fields');
   }
   await visit(page,...pages.cameras);
-  const c={check:await page.locator('.cam-sync-btn').count(),viewerNote:(await page.locator('[data-viewer-sync]').allTextContents()).join(''),retire:await page.getByText('Retire camera').count()};
+  const c={check:await page.locator('.cam-sync-btn').count(),viewerNote:(await page.locator('[data-viewer-sync]').allTextContents()).join(''),retire:await (async()=>{const more=page.locator('.cam-more').first();if(!await more.count())return 0;await more.click();const n=await page.locator('.menu').getByText('Retire camera').count();await page.keyboard.press('Escape');return n})()};
   await visit(page,...pages.animals);await page.click('summary:has-text("Named animals")');await page.waitForTimeout(500);
   const a={repeats:await page.getByRole('button',{name:'Look for repeats'}).count(),note:(await page.locator('.an-fold-note').textContent()||'').trim()};
   return {...s,...c,...a};

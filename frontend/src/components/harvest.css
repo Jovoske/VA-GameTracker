@@ -1,70 +1,61 @@
 /* The harvest book: the morning card on Tonight and Stands, the one form, and the
-   Settings list. Big targets for gloves: 56px for the main action, 44px for the rest. */
-.hv-prompts { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; }
-.hv-ask { padding: 14px 16px 16px; }
-.hv-ask h2 { margin: 0 0 4px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-.hv-ask p { margin: 0; font-size: 15px; line-height: 1.5; }
-.hv-dim { color: var(--text-dim); }
-.hv-primary {
-  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; margin-top: 12px;
-  padding: 0 20px; border: 0; border-radius: var(--r-ctl); background: var(--go); color: var(--on-go);
-  font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
-}
-.hv-primary:disabled { opacity: .6; cursor: default; }
-.hv-link {
-  min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--sand);
-  font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer;
-}
-.hv-link:disabled { opacity: .55; cursor: default; }
-.hv-nothing { display: block; margin-top: 6px; }
-.hv-ask .hv-done { margin-top: 6px; font-weight: 500; }
-.hv-after { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; }
-.hv-err { margin: 10px 0 0; color: var(--skip); font-size: 14px; line-height: 1.45; }
+   Settings list. Built from the app's parts (.btn, .choice, .field); what is here is
+   their arrangement. 56 px for the main action and every choice, 44 px for the rest. */
+.hv-prompts { display: flex; flex-direction: column; gap: var(--s-3); margin: 0 0 var(--s-4); }
+.hv-ask { padding: var(--s-4); }
+.hv-ask h2 { margin: 0 0 var(--s-1); font-size: var(--fs-headline); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+.hv-hint { margin: 0; font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+.hv-ask-actions { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-4); }
+/* What was saved, said where the question was. */
+.hv-done { display: flex; align-items: flex-start; gap: var(--s-2); margin: var(--s-2) 0 0; font-size: var(--fs-body); line-height: 1.45; font-weight: 500; }
+.hv-done > svg { flex-shrink: 0; margin-top: 1px; color: var(--accent); }
+.hv-after { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-2) 0 0 calc(-1 * var(--s-3)); }
+.hv-err { margin: var(--s-2) 0 0; font-size: var(--fs-sub); }
 
-/* The form: one column on the app's dark ground, never a white sheet. */
+/* The form: a page of its own over the app, one column, the button at the thumb. */
+.ov.hv-ov { flex-direction: column; align-items: stretch; justify-content: flex-start; padding-left: 0; padding-right: 0; padding-bottom: 0; }
 .hv-form {
-  width: 100%; max-width: 560px; margin: 0 auto; padding: 8px 16px max(24px, env(safe-area-inset-bottom));
-  overflow-y: auto; overscroll-behavior: contain; flex: 1; color: var(--text);
+  flex: 1; min-height: 0; width: 100%; max-width: 560px; margin: 0 auto;
+  padding: 0 var(--gutter); overflow-y: auto; overscroll-behavior: contain; color: var(--text);
 }
-.hv-form h2 { margin: 4px 0 2px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
-.hv-where { margin: 0 0 8px; color: var(--text-dim); font-size: 14px; }
-.hv-set { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
-.hv-set legend, .hv-field > span { display: block; margin: 0 0 6px; padding: 0; font-size: 14px; font-weight: 600; }
-.hv-field > span small { font-weight: 400; color: var(--text-dim); }
-.hv-field > span .hv-when { color: var(--text); margin-left: 4px; }
-.hv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.hv-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.hv-choice {
-  min-height: 56px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-ctl);
-  background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px; line-height: 1.2; cursor: pointer;
+.hv-where { margin: 0 0 var(--s-4); font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+.hv-set { min-width: 0; margin: 0 0 var(--s-5); padding: 0; border: 0; }
+.hv-set > legend { display: block; margin: 0 0 var(--s-2); padding: 0; }
+.hv-skel { display: block; height: var(--tap-main); border-radius: var(--r-ctl); }
+.hv-more { margin-top: var(--s-2); margin-left: calc(-1 * var(--s-3)); }
+.hv-form .input { font-size: 16px; color-scheme: dark; }
+.hv-form .field-hint { margin: 0; }
+.hv-notes { min-height: 96px; resize: vertical; line-height: 1.4; }
+/* Seal and weight side by side: both short. Their labels may wrap, so the boxes line
+   up along the top of the hints, not the labels. */
+.hv-pair { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s-3); align-items: end; }
+.hv-pair .field-hint { min-height: 1.45em; }
+.hv-when { min-height: 1.45em; }
+.hv-actions {
+  position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: var(--s-2);
+  margin: var(--s-2) calc(-1 * var(--gutter)) 0; padding: var(--s-3) var(--gutter) max(var(--s-4), env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--border);
 }
-.hv-choice[aria-pressed='true'] { border-color: var(--go); color: var(--go); box-shadow: inset 0 0 0 1px var(--go); }
-.hv-more { display: block; }
-.hv-field { display: block; margin: 14px 0 0; }
-.hv-field .input { min-height: 48px; font-size: 16px; color-scheme: dark; }
-.hv-notes { resize: vertical; font: inherit; font-size: 16px; line-height: 1.4; }
-.hv-pair { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; align-items: end; }
-.hv-pair .hv-field { margin-top: 14px; }
-.hv-save { min-height: 56px; margin-top: 18px; font-size: 16px; }
-.hv-delete { display: block; margin: 10px auto 0; }
-@media (max-width: 359px) {
-  .hv-pair { grid-template-columns: 1fr; }
+.hv-actions .hv-err { margin: 0; }
+.hv-save { gap: var(--s-2); }
+@media (max-width: 359.98px) {
+  .hv-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
 /* Settings: the season's lines. */
-.hv-book-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-.hv-book-tools select { width: auto; min-height: 44px; font-size: 15px; color-scheme: dark; }
+.hv-book-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
+.hv-book-tools select { width: auto; min-height: var(--tap); font-size: var(--fs-sub); color-scheme: dark; }
 .hv-book-tools .hv-tool {
-  min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-ctl);
-  background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+  min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--r-ctl);
+  background: var(--surface-3); color: var(--text); font: inherit; font-size: var(--fs-sub); cursor: pointer;
 }
-.hv-book-tools .hv-tool:disabled { opacity: .6; cursor: default; }
+.hv-book-tools .hv-tool:disabled { opacity: 0.5; cursor: default; }
 .hv-lines { list-style: none; margin: 0; padding: 0; }
 .hv-line {
   display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 56px; padding: 10px 4px;
   border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
 .hv-line:disabled { cursor: default; }
-.hv-line b { font-size: 15px; font-weight: 500; }
-.hv-line span { font-size: 13px; color: var(--text-dim); }
-.hv-season-note { margin: 10px 0 0; font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+.hv-line b { font-size: var(--fs-body); font-weight: 500; }
+.hv-line span { font-size: var(--fs-caption); color: var(--text-dim); }
+.hv-season-note { margin: var(--s-3) 0 0; font-size: var(--fs-micro); line-height: 1.45; color: var(--text-dim); }

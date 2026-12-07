@@ -61,4 +61,4 @@
 /* What the forecast says in a sentence, and what it said when you reserved. */
 .stands-page .stand-said { margin: var(--s-3) 0 0; font-size: var(--fs-sub); line-height: 1.5; color: var(--text); }
 .stands-page .stand-said-when { display: block; font-size: var(--fs-caption); color: var(--text-dim); }
-.stands-page .stand-map-link { display: inline-flex; align-items: center; min-height: var(--tap); margin-top: var(--s-2); font-size: var(--fs-sub); }
+.stands-page .stand-map-link { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--tap); margin-top: var(--s-2); font-size: var(--fs-sub); }

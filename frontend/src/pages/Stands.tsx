@@ -1,6 +1,7 @@
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { CloudSlashIcon } from '@phosphor-icons/react/dist/csr/CloudSlash'
 import { LadderIcon } from '@phosphor-icons/react/dist/csr/Ladder'
+import { MapPinIcon } from '@phosphor-icons/react/dist/csr/MapPin'
 import { MinusCircleIcon } from '@phosphor-icons/react/dist/csr/MinusCircle'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
@@ -35,9 +36,9 @@ type Stand = { id: string; name: string; lat: number | null; lon: number | null;
 // `wind_at`: the moment the verdict saved at the reservation was for.
 type Sit = { id: string; stand_id: string; night: string; user_id: string | null; outcome: string; started_at: string | null; ended_at: string | null; wind_status?: string | null; wind_text: string | null; claimed_at?: string | null; wind_at?: string | null }
 const OUTCOMES: [string, Key][] = [['nothing', 'outcome.nothing'], ['seen', 'outcome.seen'], ['shootable_no_shot', 'outcome.shootable_no_shot'], ['shot', 'outcome.shot']]
-// The verdict in three words, to scan down the list. The full sentence from the
-// forecast sits behind "Wind hour by hour".
-const windVerdict = (status: string) => tOr(`stands.wind.${status}`, '') || null
+// The verdict in three words, to scan down the list ("Wind is right"), as Sit mode
+// says it. The forecast's own sentence sits behind "Wind hour by hour".
+const windVerdict = (status: string) => tOr(`sitWind.${status}`, '') || null
 
 // The estate's clock, whatever the phone's is set to.
 const estateClock = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
@@ -356,7 +357,10 @@ export default function Stands() {
                   <span className="stand-said-when">{sit.claimed_at ? t('stands.whenReservedAt', { time: estateClock(sit.claimed_at) }) : t('stands.whenReserved')}{sit.wind_at && isCall(sit.wind_status) ? `, ${t('wind.forTime', { time: estateClock(sit.wind_at) })}` : ''}</span>
                   {sit.wind_text}
                 </p>}
-                <Link className="link stand-map-link" to={`/map?stand=${s.id}`}>{placed ? t('stands.seeOnMap') : t('stands.placeOnMap')}</Link>
+                {/* Only an admin can place a stand; for anyone else the map has nothing to show. */}
+                {(placed || me?.role === 'admin') && <Link className="link stand-map-link" to={`/map?stand=${s.id}`}>
+                  <MapPinIcon size={18} aria-hidden="true" />{placed ? t('stands.seeOnMap') : t('stands.placeOnMap')}
+                </Link>}
               </div>
             </details>
           </div>

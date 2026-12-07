@@ -121,7 +121,7 @@ const assert=require('node:assert/strict');
  const lit=await card('Wind').locator('.weather-bar-fill.is-highest').count();
  assert.equal(lit,1);
  assert.equal(await card('Wind').locator('.weather-bar-row').nth(2).locator('.is-highest').count(),1,'the tested end is marked, not the tallest bar');
- assert.match(await page.locator('.insights-class').innerText(),/12 visits, mostly at Charca/);
+ assert.match(await page.locator('.insights-class').innerText(),/12 visits\nMostly at Charca/);
  await page.locator('.insights-class').click();
  await page.locator('.insights-more').waitFor();
  assert.equal(await page.locator('.ov-panel img').count(),120);
@@ -134,23 +134,27 @@ const assert=require('node:assert/strict');
  // ── Cameras: retire
  page=await newPage();
  await page.goto(base+'/cameras');
- await page.locator('.cam-card summary',{hasText:'Details'}).click();
- const sw=page.locator('.switch-row',{hasText:'Retire camera'});
+ // Retire is the last, red choice in the card's "…" menu, and asks first.
+ await page.getByRole('button',{name:'More for Charca'}).click();
+ const sw=page.locator('.menu button',{hasText:'Retire camera'});
  assert.ok((await sw.boundingBox()).height>=44);
  await sw.click();
+ const ask=page.getByRole('alertdialog',{name:'Retire Charca?'});
+ await ask.waitFor();assert.deepEqual(patches,[],'nothing is retired before the answer');
+ await ask.getByRole('button',{name:'Retire camera'}).click();
  await page.locator('.cam-health',{hasText:'Retired'}).waitFor();
  assert.deepEqual(patches,[{retired:true}]);
- await page.getByRole('button',{name:'Bring back',exact:true}).waitFor();assert.equal(await sw.count(),0,'a removed camera is one line, with Bring back');
+ await page.getByRole('button',{name:'Bring back',exact:true}).waitFor();assert.equal(await page.locator('.cam-card').count(),0,'a removed camera is one line, with Bring back');
  await page.close();
  role='member';camera.retired_at=null;
  page=await newPage();
  await page.goto(base+'/cameras');
- await page.locator('.cam-card summary',{hasText:'Details'}).click();
- await page.waitForTimeout(500);
- assert.equal(await page.locator('.switch-row',{hasText:'Retire camera'}).count(),0,'only an admin retires a camera');
+ await page.getByRole('button',{name:'More for Charca'}).click();
+ await page.locator('.menu button').first().waitFor();
+ assert.equal(await page.getByText('Retire camera').count(),0,'only an admin retires a camera');
  await page.close();
 
  assert.deepEqual(errors,[]);
- console.log('PASS: Tonight in visits with photos behind the fold, green band = best hours, watched nights and left-out note, no "1 nights", track record per verdict in times at a camera, a camera left out says so; Insights finding only when tested and only of the two ends it tested (never the middle bar), dry against wet, too few cloudy nights, makeup in visits, class photos paged; retire switch for admins only.');
+ console.log('PASS: Tonight in visits with photos behind the fold, green band = best hours, watched nights and left-out note, no "1 nights", track record per verdict in times at a camera, a camera left out says so; Insights finding only when tested and only of the two ends it tested (never the middle bar), dry against wet, too few cloudy nights, makeup in visits, class photos paged; retire from the card menu, asked first, for admins only.');
  } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exit(1)});

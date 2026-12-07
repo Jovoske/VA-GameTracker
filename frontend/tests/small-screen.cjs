@@ -103,7 +103,7 @@ const assert=require('node:assert/strict');
  await page.goto(base+'/stands');
  const charca=page.locator('#stand-s1');
  assert.equal(await charca.locator('.ww-line').innerText(),'Right wind for Charca: tonight 19–21 h, Thu');
- assert.equal(await charca.locator('.stand-wind-line').innerText(),'Wind is right. Scent goes away from bedding.\nFor 20:39');
+ assert.equal(await charca.locator('.stand-wind-line').innerText(),'Wind is right\nFor 20:39');
  await charca.locator('.stand-wind > summary').click();
  const table=charca.locator('.ww-table');await table.waitFor();
  assert.equal(await table.locator('tbody tr').count(),7);

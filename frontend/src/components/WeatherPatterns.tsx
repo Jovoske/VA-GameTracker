@@ -6,6 +6,7 @@ import { CloudIcon } from '@phosphor-icons/react/dist/csr/Cloud'
 import { DropIcon } from '@phosphor-icons/react/dist/csr/Drop'
 import { ThermometerIcon } from '@phosphor-icons/react/dist/csr/Thermometer'
 import { SunHorizonIcon } from '@phosphor-icons/react/dist/csr/SunHorizon'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import type { Icon } from '@phosphor-icons/react'
 import { type Key, fmtDate, fmtNumber, t } from '../i18n'
 
@@ -173,7 +174,7 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
     : t('weather.noDifference')
 
   return <article className="weather-card" aria-labelledby={`factor-${key}`}>
-    <div className="weather-card-heading"><Icon size={23} aria-hidden="true" /><h3 id={`factor-${key}`}>{title}</h3></div>
+    <div className="weather-card-heading"><Icon size={20} aria-hidden="true" /><h3 id={`factor-${key}`}>{title}</h3></div>
     <p className="weather-takeaway">{takeaway}</p>
     {complete && <>
       <div className="weather-bars" role="img" aria-label={t('weather.barsLabel', { title, bars: buckets.map(b => `${bucketLabel(factor, b, pair)}: ${oneDecimal(b.rate)}`).join('. ') })}>
@@ -184,10 +185,10 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
       </div>
       <p className="weather-bar-caption">{t('weather.barCaption', { count: driver?.sample_nights ?? 0 })}</p>
     </>}
-    <details className="weather-details">
+    <details className="fold fold--quiet weather-details">
       <summary>{complete ? t('weather.whatBars') : t('weather.whatMeasures', { what: title.toLocaleLowerCase() })}</summary>
       <p>{t(meaning)}</p>
-      {complete && <table><caption>{t('weather.tableCaption')}</caption><thead><tr><th>{t('weather.bar')}</th><th>{t('weather.range')}</th><th>{t('weather.nights')}</th></tr></thead><tbody>{buckets.map(b => <tr key={b.label}><th>{bucketLabel(factor, b, pair)}</th><td>{range(key, b)}</td><td>{b.days ?? '—'}</td></tr>)}</tbody></table>}
+      {complete && <table><caption>{t('weather.tableCaption')}</caption><thead><tr><th scope="col">{t('weather.bar')}</th><th scope="col" className="num">{t('weather.range')}</th><th scope="col" className="num">{t('weather.nights')}</th></tr></thead><tbody>{buckets.map(b => <tr key={b.label}><th scope="row">{bucketLabel(factor, b, pair)}</th><td className="num">{range(key, b)}</td><td className="num">{b.days != null ? fmtNumber(b.days) : '–'}</td></tr>)}</tbody></table>}
     </details>
   </article>
 }
@@ -202,22 +203,31 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
     const found = finding(driverFor(factor))
     return found ? [{ key: factor.key, text: t('weather.finding', { subject, more: more(factor, found) }) }] : []
   })
-  return <section className="insights-weather block" aria-labelledby="weather-heading">
+  return <section className="insights-weather insights-section" aria-labelledby="weather-heading">
     <h2 id="weather-heading" className="sect">{t('weather.title')}</h2>
-    <p className="page-intro">{t('weather.intro')}</p>
-    {error && <div className="status-panel" role="alert">{patterns ? t('weather.couldntUpdate') : t('weather.couldntLoad')}<button className="text-action" onClick={retry}>{t('common.retry')}</button></div>}
-    {loading && !patterns && <p role="status" className="page-intro">{t('weather.checking')}</p>}
+    <p className="weather-intro">{t('weather.intro')}</p>
+    {error && <div className="notice notice--danger" role="alert">
+      <WarningCircleIcon size={20} aria-hidden="true" />
+      <div className="notice-body">
+        <span className="notice-text">{patterns ? t('weather.couldntUpdate') : t('weather.couldntLoad')}</span>
+        <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={retry}>{t('common.retry')}</button></div>
+      </div>
+    </div>}
+    {loading && !patterns && <div role="status" aria-busy="true">
+      <span className="sr-only">{t('weather.checking')}</span>
+      <span className="skeleton skeleton--block weather-skel" />
+    </div>}
     {patterns && <>
-      {patterns.scopes.length > 0 && <div className="weather-scopes" role="group" aria-label={t('weather.chooseAnimals')}>{patterns.scopes.map(s => <button key={s.key} aria-pressed={s.key === selected?.key} onClick={() => onScope(s.key)}>{s.label}</button>)}</div>}
-      {!selected && <p className="weather-empty">{t('weather.noNights')}</p>}
-      {selected && findings.length === 0 && <p className="weather-empty">{t('weather.nothingStands', { subject })}</p>}
+      {patterns.scopes.length > 0 && <div className="chips weather-scopes" role="group" aria-label={t('weather.chooseAnimals')}>{patterns.scopes.map(s => <button key={s.key} type="button" className="chip" aria-pressed={s.key === selected?.key} onClick={() => onScope(s.key)}>{s.label}</button>)}</div>}
+      {!selected && <p className="group-note weather-empty">{t('weather.noNights')}</p>}
+      {selected && findings.length === 0 && <p className="group-note weather-empty">{t('weather.nothingStands', { subject })}</p>}
       {selected && findings.length > 0 && <>
-        <ul className="insights-findings" aria-label={t('weather.findingsFor', { subject: selected.label.toLocaleLowerCase() })}>
-          {findings.map(f => <li key={f.key}>{f.text}</li>)}
+        <ul className="group insights-findings" aria-label={t('weather.findingsFor', { subject: selected.label.toLocaleLowerCase() })}>
+          {findings.map(f => <li key={f.key} className="row"><span className="row-main"><span className="row-label">{f.text}</span></span></li>)}
         </ul>
-        <p className="weather-bar-caption">{t('weather.heldUp', { count: patterns.shuffles ?? 200 })}</p>
+        <p className="group-note">{t('weather.heldUp', { count: patterns.shuffles ?? 200 })}</p>
       </>}
-      {selected && <details className="weather-more" key={selected.key}>
+      {selected && <details className="fold weather-more" key={selected.key}>
         <summary>{t('weather.showNumbers')}</summary>
         <p className="weather-reading-guide">{t('weather.guide', { tested: patterns.tested ? t('weather.guideTested') : t('weather.guideUntested') })}</p>
         <div className="weather-grid">{FACTORS.map(factor => <FactorCard key={factor.key} factor={factor} driver={driverFor(factor)} status={selected.status?.[factor.key]} />)}</div>

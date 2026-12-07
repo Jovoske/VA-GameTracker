@@ -1,129 +1,103 @@
-.camera-name { min-width: 0; max-width: 100%; }
-.camera-name--editing { flex-basis: 100%; }
-.camera-name-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
-.camera-name-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
-/* Quiet: a name is renamed once a season, so the control should not compete
-   with the name. Padding keeps the touch target at 44px without the box. */
-.camera-name-action {
-  background: transparent;
-  color: var(--text-dim);
-  border: 0;
-  border-radius: var(--r-ctl);
-  position: relative;
-  padding: 4px 8px;
-  min-height: 28px;
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.camera-name-action::before { content: ''; position: absolute; inset: -8px 0; }
-.camera-name-buttons .camera-name-action { min-height: 44px; padding: 12px 8px; }
-.camera-name-action:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
-.camera-name-action:disabled { opacity: 0.6; cursor: default; }
-.camera-name-form { width: min(100%, 430px); margin-top: 8px; }
-.camera-name-form label { display: block; font-size: 13px; margin-bottom: 6px; }
-.camera-name-form .input { min-width: 0; }
-.camera-name-hint { margin: 8px 0; color: var(--text-dim); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.camera-name-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.camera-name-buttons .btn { width: auto; min-height: 44px; padding: 8px 14px; font-size: 13px; }
-.camera-name-error { color: var(--skip); font-size: 13px; line-height: 1.5; margin: 8px 0 0; overflow-wrap: anywhere; }
+/* Cameras: one card per camera, problems first. Built from the shared parts (card,
+   badge, notice, menu, fold, facts); what is here is only what a camera card needs
+   on top of them. */
 
-/* ── page ── */
-.cam-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-.cam-head-title { margin: 0; flex-shrink: 0; }
-.cam-sync-btn {
-  flex-shrink: 0;
-  min-height: 44px;
-  padding: 8px 14px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--go);
-  background: transparent;
-  border: 1px solid var(--go);
-  border-radius: var(--r-ctl);
-  cursor: pointer;
-}
-.cam-sync-btn:hover:not(:disabled) { background: var(--surface-2); }
-.cam-sync-btn:disabled { color: var(--text-dim); border-color: var(--border); cursor: default; }
-/* A viewer can't ask for a check: said where the button would be. */
-.cam-sync-note { font-size: 13px; color: var(--text-dim); text-align: right; }
-/* The result line: always present so the list never jumps, coloured by outcome. */
-.cam-sync-status { display: flex; align-items: center; gap: 8px; min-height: 22px; margin-bottom: 12px; font-size: 13px; color: var(--text-dim); }
-.cam-sync-status--ok { color: var(--go); }
-.cam-sync-status--error { color: var(--skip); }
-.cam-sync-status--warn { color: var(--marginal); }
-.cam-sync-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; display: inline-block; padding: 13px 0; margin: -13px 0; }
-.cam-sync-glyph { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid currentColor; font-size: 12px; font-weight: 700; line-height: 1; }
-.cam-sync-spinner { width: 14px; height: 14px; flex-shrink: 0; border: 2px solid var(--border); border-top-color: var(--go); border-radius: 50%; animation: cam-spin 0.8s linear infinite; }
-@keyframes cam-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .cam-sync-spinner { animation: none; border-top-color: var(--border); } }
-.cam-error { padding: 12px; margin-bottom: 12px; font-size: 13px; color: var(--skip); }
-.cam-list { display: flex; flex-direction: column; gap: 12px; }
+/* ── the check ── the page's one action, and one line under it that never jumps. */
+.cam-sync { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-5); }
+.cam-sync-btn { gap: var(--s-2); }
+.cam-sync-note { margin: 0; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
+.cam-sync-status { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+.cam-sync-status > svg { flex-shrink: 0; margin-top: 1px; }
+.cam-sync-status--ok > svg { color: var(--accent); }
+.cam-sync-status--warn > svg { color: var(--warn); }
+.cam-sync-status--error > svg { color: var(--danger); }
+.cam-sync-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cam-sync-spinner { margin-top: 3px; }
+
+.cam-msg { margin-bottom: var(--s-4); }
+.cam-list { display: flex; flex-direction: column; gap: var(--s-4); }
+.cam-skeleton { height: 300px; }
 
 /* ── one camera ── */
-.cam-card { padding: 10px 12px; }
-.cam-remove-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; font-size: 13px; line-height: 1.45; }
-.cam-remove-ask .btn { width: auto; min-height: 44px; padding: 8px 14px; font-size: 13px; }
-.cam-remove-ask .camera-name-action { min-height: 44px; padding: 12px 8px; }
-.cam-card-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
-/* Beside the name when it fits; on a line of its own, right-aligned, when it doesn't,
-   and wrapping there rather than widening the page ("Sin movimiento desde la noche
-   del miércoles" is wider than a 320 px card). */
-.cam-health { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-left: auto; min-width: 0; max-width: 100%; text-align: right; overflow-wrap: break-word; }
-.cam-health-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.cam-last-seen { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
-.cam-health-note { font-size: 13px; line-height: 1.45; color: var(--text-dim); margin: 6px 0 0; }
-.cam-health-note--warn { color: var(--skip); }
-.cam-health-note a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; display: inline-block; padding: 13px 0; margin: -13px 0; }
+.cam-card { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; padding: var(--s-4); }
+.cam-card-head { display: flex; align-items: flex-start; gap: var(--s-2); }
+.cam-card-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.camera-name-title { margin: 0; font-size: var(--fs-headline); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+/* A long "No photos since Wednesday night" in Spanish wraps inside the badge rather
+   than widening the card. */
+.cam-health { max-width: 100%; overflow-wrap: anywhere; }
+/* The "…" sits level with the name, its 48 px target reaching into the card's padding. */
+.cam-more { margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-2)) 0 0; }
+.cam-note { font-size: var(--fs-sub); }
 
-/* A thumb's height from the start, so the photos arriving don't push every card below
-   down (audit I-08: the page shifted as each camera's strip came). */
-.cam-strip { display: flex; align-items: center; gap: 6px; min-height: 74px; margin-top: 8px; transition: opacity 110ms var(--ease-out); }
-.cam-thumb-wrap { position: relative; flex-shrink: 0; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
-.cam-thumb { height: 74px; width: 100px; object-fit: cover; border-radius: var(--r-ctl); cursor: pointer; background: var(--surface-2); display: block; }
-.cam-thumb-tag {
-  position: absolute; bottom: 3px; left: 3px;
-  font-size: 9px; background: rgba(0,0,0,0.62); color: #fff;
-  padding: 1px 5px; border-radius: var(--r-chip);
-}
-.cam-thumb-tag--label { max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cam-flag {
-  position: absolute; top: 3px; right: 3px; width: 30px; height: 30px;
-  border-radius: var(--r-ctl); border: none; cursor: pointer;
-  font-size: 16px; line-height: 30px; padding: 0; font-weight: 700;
-}
-/* A glove's worth to hit (44px) around a button that leaves most of the photo showing. */
-.cam-flag::before { content: ''; position: absolute; inset: -7px; }
-.cam-strip-empty { font-size: 13px; color: var(--text-dim); }
+/* What the camera reports about itself: two figures to a line, each with a thin bar. */
+.cam-meters { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); }
+.cam-meter { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cam-meter dt { font-size: var(--fs-micro); color: var(--text-dim); }
+.cam-meter dd { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.cam-meter-value { font-size: var(--fs-sub); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cam-meter-bar { display: block; height: 4px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.cam-meter-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--text-dim); }
+.cam-meter--warn .cam-meter-value { color: var(--warn); }
+.cam-meter--warn .cam-meter-bar > span { background: var(--warn); }
 
-/* Each camera was half a phone screen: three 44 px controls stacked under the strip.
-   Now one quiet row; the pseudo-element keeps a glove-sized area to hit around each. */
-.cam-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 4px; }
-.cam-empties-toggle {
-  position: relative; background: none; border: 0; color: var(--text-dim);
-  border-radius: var(--r-ctl); padding: 6px 0; min-height: 32px; cursor: pointer; font-size: 12px;
-  text-decoration: underline; text-underline-offset: 3px;
-}
-.cam-empties-toggle::before { content: ''; position: absolute; inset: -6px 0; }
-.cam-empties-toggle[aria-pressed='true'] { color: var(--text); }
+.cam-last-seen { margin: 0; font-size: var(--fs-sub); color: var(--text-dim); overflow-wrap: anywhere; }
 
-/* ── the fold ── */
-.cam-details { font-size: 12px; color: var(--text-dim); }
-.cam-details[open] { flex-basis: 100%; }
-/* Closed, the fold is only as wide as its summary: what is in it takes no room. */
-.cam-details:not([open]) > :not(summary) { display: none; }
-.cam-details summary { position: relative; cursor: pointer; padding: 6px 0; min-height: 32px; display: flex; align-items: center; color: var(--text-dim); list-style: none; }
-.cam-details summary::-webkit-details-marker { display: none; }
-.cam-details summary::after { content: ''; position: absolute; inset: -6px 0; }
-.cam-details summary::before { content: '▸'; display: inline-block; width: 14px; font-size: 11px; transition: transform var(--d-fast) var(--ease-out); }
-.cam-details[open] summary::before { transform: rotate(90deg); }
-.cam-details summary:focus-visible { outline: 2px solid var(--go); outline-offset: 4px; border-radius: 4px; }
-.cam-details-list { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 16px; }
-.cam-details-list > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
-.cam-details-list dt { color: var(--text-dim); }
-.cam-details-list dd { margin: 0; color: var(--text); text-align: right; }
-.cam-retire { margin-top: 10px; }
-/* The team-notes marker sits top-left here: top-right is the review mode's hide button. */
-.cam-thumb-wrap .note-mark { top: 3px; right: auto; left: 3px; }
+/* ── the photos ── a strip that scrolls sideways to the card's edges, its height
+   held from the start so the cards below don't move as photos arrive (audit I-08). */
+.cam-strip {
+  display: flex; gap: var(--s-2); min-height: 84px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  margin: 0 calc(-1 * var(--s-4)); padding: 0 var(--s-4); scroll-padding: 0 var(--s-4);
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+.cam-strip::-webkit-scrollbar { display: none; }
+.cam-strip[data-swapping] { opacity: 0; }
+/* Going through the empty photos: a grid of three, every one with its Keep or Hide. */
+.cam-strip--all { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
+.cam-tile { position: relative; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; transition: opacity var(--d-base) var(--ease-out), transform var(--d-base) var(--ease-out); }
+.cam-tile[data-leaving] { opacity: 0; transform: scale(0.92); }
+.cam-thumb {
+  position: relative; display: block; width: 112px; height: 84px; padding: 0; overflow: hidden;
+  border: 0; border-radius: var(--r-ctl); background: var(--surface-2); cursor: pointer;
+}
+.cam-strip--all .cam-thumb { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.cam-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cam-thumb[data-empty] { opacity: 0.55; }
+.cam-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* What is in it, on the photo: a dark pill that reads on any picture. */
+.cam-tag {
+  position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px);
+  padding: 2px 6px; border-radius: var(--r-chip); background: var(--scrim); color: var(--text);
+  font-size: var(--fs-micro); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cam-tag[data-checking] { color: var(--text-dim); }
+.cam-reviewed {
+  position: absolute; right: 4px; top: 4px; display: inline-flex; padding: 3px; border-radius: var(--r-pill);
+  background: var(--scrim); color: var(--text);
+}
+.cam-thumb .note-mark { top: 4px; left: 4px; right: auto; }
+.cam-flag { width: 100%; }
+.cam-older {
+  flex-shrink: 0; width: 96px; height: 84px; padding: var(--s-2); border: 1px solid var(--border); border-radius: var(--r-ctl);
+  background: none; color: var(--accent); font: inherit; font-size: var(--fs-caption); font-weight: 500; cursor: pointer;
+}
+.cam-older:disabled { color: var(--text-dim); cursor: default; }
+.cam-older-all { margin-top: var(--s-1); }
+.cam-older-err { margin: 0; }
+.cam-thumb-skeleton { flex-shrink: 0; width: 112px; height: 84px; border-radius: var(--r-ctl); }
+.cam-strip-empty { margin: 0; align-self: center; font-size: var(--fs-sub); color: var(--text-dim); }
+
+.cam-review { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }
+.cam-review p { margin: 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+
+/* Renaming, in place of the name's line. */
+.cam-rename { display: flex; flex-direction: column; gap: var(--s-2); }
+.cam-rename .field { margin: 0; }
+
+/* The rest, one tap away. */
+.cam-details > summary { min-height: var(--tap); }
+.cam-details .facts { margin-bottom: var(--s-1); }
+
+/* Retired, for an admin: one row each, with the way back. */
+.cam-retired { margin-top: var(--s-4); }
+.cam-retired .row .btn { flex-shrink: 0; }

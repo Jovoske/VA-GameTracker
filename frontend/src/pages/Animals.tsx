@@ -1,13 +1,15 @@
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
+import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { type Failure, api, getFresh, peek, peekMe, thumbUrl, whoAmI } from '../api'
 import Overlay from '../components/Overlay'
 import type { PhotoFix } from '../components/PhotoFix'
-import PhotoLightbox, { morePhotosFailed } from '../components/PhotoLightbox'
+import PhotoLightbox, { type LightboxPhoto, morePhotosFailed } from '../components/PhotoLightbox'
 import { NoteMark } from '../components/WorthALook'
 import { useRefetchOnReturn } from '../hooks'
-import { type Key, cap, fmtDate, t, tn } from '../i18n'
+import { type Key, cap, fmtDate, fmtNumber, t } from '../i18n'
 import { nightBefore, nightOf, whenSeen } from '../night'
 import './animals.css'
 
@@ -55,7 +57,17 @@ type Animal = {
   thumb_image_id: string | null
 }
 
-const fmt = (s: string | null) => (s ? fmtDate(s, { month: 'short', day: 'numeric' }) : t('cameras.never'))
+/** One animal as GET /animals/{id} gives it: every sighting, newest first. */
+type Profile = {
+  id: string
+  label: string
+  species: string | null
+  first_seen: string | null
+  last_seen: string | null
+  sightings: { image_id: string; captured_at: string; camera: string; confirmed: boolean }[]
+}
+
+const day = (s: string) => fmtDate(s, { month: 'short', day: 'numeric' })
 
 /** "Seen last night", "Seen Tuesday night", "Last seen 3 Sep": nights as Photos files
  *  them, not 24-hour spans (audit C-14). */
@@ -64,9 +76,6 @@ function lastSeen(s: string | null): string {
   const thisWeek = nightOf(s) > nightBefore(nightOf(Date.now()), 7)
   return thisWeek ? t('animals.seen', { when: whenSeen(s) }) : t('animals.lastSeen', { when: whenSeen(s) })
 }
-
-/** "3 repeat visitors", the count in bold. */
-const tnRepeat = (n: number) => tn('animals.repeatVisitors', { n: <b className="an-strong">{n}</b> }, { count: n })
 
 /** "Wild boar #3": the name "Look for repeats" gives; anything else a hunter chose. */
 const autoName = (label: string) => /^.+ #\d+$/.test(label.trim())
@@ -398,274 +407,363 @@ export default function Animals() {
     }
   }
 
+  // ── one animal ──────────────────────────────────────────
+  // Its profile: what it is, how often and where it shows up, and its photos.
+  const [profile, setProfile] = useState<{ a: Animal; data: Profile | null; err: string } | null>(null)
+  const [profileZoom, setProfileZoom] = useState<number | null>(null)
+  const profileRequest = useRef(0)
+  const profileFixed = useRef(false)
+
+  async function openProfile(a: Animal) {
+    const request = ++profileRequest.current
+    setProfile({ a, data: null, err: '' })
+    try {
+      const data = await api<Profile>(`/animals/${a.id}`, { signal: signal(), timeoutMs: SLOW_MS })
+      if (request === profileRequest.current) setProfile({ a, data, err: '' })
+    } catch (e) {
+      if (request === profileRequest.current && (e as Error).name !== 'AbortError') setProfile({ a, data: null, err: t('animals.profileDidntLoad') })
+    }
+  }
+  function closeProfile() {
+    profileRequest.current++
+    setProfile(null)
+  }
+  function closeProfileViewer() {
+    setProfileZoom(null)
+    if (!profileFixed.current || !profile) return
+    // A photo said to be something else leaves this animal: ask for it again.
+    profileFixed.current = false
+    void openProfile(profile.a)
+    load()
+  }
+  /** Where it shows up: each camera, most visits first. */
+  const where = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const s of profile?.data?.sightings ?? []) n.set(s.camera, (n.get(s.camera) ?? 0) + 1)
+    return [...n.entries()].sort((x, y) => y[1] - x[1])
+  }, [profile?.data])
+  const profilePhotos: LightboxPhoto[] = (profile?.data?.sightings ?? []).map((s) => ({
+    id: s.image_id, file_url: `/api/images/${s.image_id}/file`, captured_at: s.captured_at, camera: s.camera, label: profile?.data?.label ?? '',
+  }))
+
+  const galleryCount = gallery
+    // The whole count, as the chip says it, not only what has loaded.
+    ? (gallery.label ? gallery.sp.classes.find((c) => c.label === gallery.label)?.count : gallery.sp.count)
+    : undefined
+
   return (
     <div className="an-page">
-      <h1 className="page-title">{t('nav.animals')}</h1>
+      <header className="page-head">
+        <div className="page-head-text">
+          <h1 className="page-title">{t('nav.animals')}</h1>
+          {species.length > 0 && <p className="page-sub">{t('animals.kinds', { count: species.length })}</p>}
+        </div>
+      </header>
 
-      {/* ── On your cameras ──────────────────────────────── */}
-      <div className="card an-species-card">
-        <h2 className="sect">{t('animals.onCameras')}</h2>
-        {spErr && <div role="alert" className="an-error">{t('animals.didntLoad', { why: spErr })}<button className="text-action" onClick={loadSpecies}>{t('common.tryAgain')}</button></div>}
-        {spLoading && <div role="status" className="an-dim">{t('common.loading')}</div>}
-        {!spLoading && !spErr && species.length === 0 && (
-          <div className="an-dim">{t('animals.none')}</div>
-        )}
-        {species.map((sp) => (
-          <div key={sp.id} className="an-species-row">
-            <div
-              className="pressable an-species-thumb"
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
-              onClick={() => openGallery(sp, null)}
-              title={t('animals.allPhotos', { name: sp.name })}
-            >
-              {sp.thumb_image_id && (
-                <img
-                  src={thumbUrl(sp.thumb_image_id)}
-                  loading="lazy"
-                  alt={sp.name}
-                />
-              )}
-            </div>
-            <div className="an-species-body">
-              <div
-                className="an-species-head"
-                onClick={() => openGallery(sp, null)}
-                title={t('animals.allPhotos', { name: sp.name })}
-              >
-                <span className="an-species-name">{sp.name}</span>
-                <span className="an-species-meta">
-                  {lastSeen(sp.last_seen)} · {t('common.photos', { count: sp.count })}
-                </span>
+      {/* ── On your cameras: one card per kind of animal ── */}
+      <section aria-labelledby="an-species-title">
+        <h2 className="sect an-sect" id="an-species-title">{t('animals.onCameras')}</h2>
+        {spErr && (
+          <div role="alert" className="notice notice--danger an-msg">
+            <WarningCircleIcon size={20} aria-hidden="true" />
+            <div className="notice-body">
+              {t('animals.didntLoad', { why: spErr })}
+              <div className="notice-actions">
+                <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={loadSpecies}>{t('common.tryAgain')}</button>
               </div>
-              {sp.classes.length > 1 && (
-                <div className="an-chips">
-                  {sp.classes.map((cl) => (
-                    <button
-                      key={cl.label}
-                      className="an-chip"
-                      onClick={() => openGallery(sp, cl.label, cl.key)}
-                      title={t('insights.classPhotos', { label: cl.label })}
-                    >
-                      {cl.label} <span className="an-dim">{cl.count}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-            <span
-              className="an-species-arrow"
-              onClick={() => openGallery(sp, null)}
-              aria-hidden="true"
-            >
-              ›
-            </span>
           </div>
-        ))}
-      </div>
+        )}
+        {spLoading && species.length === 0 && (
+          <div className="an-species-grid" role="status" aria-label={t('common.loading')}>
+            {[0, 1, 2, 3].map((i) => <span key={i} className="skeleton skeleton--block an-species-skeleton" />)}
+          </div>
+        )}
+        {!spLoading && !spErr && species.length === 0 && (
+          <div className="empty">
+            <PawPrintIcon size={40} aria-hidden="true" />
+            <h3 className="empty-title">{t('animals.none')}</h3>
+          </div>
+        )}
+        {species.length > 0 && (
+          <div className="an-species-grid">
+            {species.map((sp) => (
+              <button key={sp.id} type="button" className="an-species" onClick={() => openGallery(sp, null)} title={t('animals.allPhotos', { name: sp.name })}>
+                <span className="an-photo">
+                  {sp.thumb_image_id && <img src={thumbUrl(sp.thumb_image_id)} loading="lazy" decoding="async" alt="" />}
+                </span>
+                <span className="an-species-text">
+                  <span className="an-species-name">{sp.name}</span>
+                  <span className="an-species-meta">{cap(lastSeen(sp.last_seen))}</span>
+                  <span className="an-species-meta">{t('common.photos', { count: sp.count })}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
-      {/* ── Named animals (experimental) ─────────────────── */}
-      <details className="an-fold">
-        <summary>{t('animals.named')} <span className="an-dim">{t('animals.experimental')}</span></summary>
+      {/* ── Named animals: the individuals "Look for repeats" told apart ── */}
+      <details className="fold an-fold">
+        <summary>
+          <span className="an-fold-title">{t('animals.named')}</span>
+          <span className="badge badge--plain">{t('animals.badgeTrial')}</span>
+        </summary>
 
         <div className="an-fold-body">
-          <p className="an-fold-note">
-            {admin ? t('animals.roughAdmin') : t('animals.rough')}
-          </p>
+          <p className="an-fold-note">{admin ? t('animals.roughAdminNote') : t('animals.rough')}</p>
 
-          <div className="an-toolbar">
-            <span className="an-dim">
-              {tnRepeat(grouped.length)}
-            </span>
-            {items.length > 0 && (
-              <button onClick={() => setShowAll((v) => !v)} className="an-btn" aria-pressed={showAll}>
-                {showAll ? t('animals.repeatOnly') : t('animals.showAll', { n: items.length })}
-              </button>
-            )}
-            {admin && (
-              <button onClick={recompute} disabled={!!busy} className="an-btn an-btn--right" title={t('animals.scanTitle')}>
+          {/* The admin's tools, apart from what everyone reads. */}
+          {admin && (
+            <section className="an-admin" aria-labelledby="an-admin-title">
+              <h3 className="an-admin-title" id="an-admin-title">{t('animals.adminTitle')}</h3>
+              <p className="an-admin-text">{t('animals.adminText')}</p>
+              <button type="button" onClick={recompute} disabled={!!busy} aria-busy={busy === 'look'} className="btn btn--secondary btn--small btn--inline">
+                {busy === 'look' && <span className="spinner" aria-hidden="true" />}
                 {busy === 'look' ? t('animals.lookingShort') : t('animals.lookRepeats')}
               </button>
-            )}
-          </div>
+              {repeatMsg && <p className="an-admin-status" role="status" data-repeats>{repeatMsg}</p>}
+            </section>
+          )}
+          {!admin && repeatMsg && <p className="an-admin-status" role="status" data-repeats>{repeatMsg}</p>}
 
-          {repeatMsg && <div className="an-dim" role="status" data-repeats>{repeatMsg}</div>}
-          {err && <div className="an-error" role="alert">{err}</div>}
-
-          {admin && sel.size > 0 && (
-            <div className="card an-selbar">
-              <span>{t('animals.picked', { n: sel.size })}</span>
-              <button onClick={() => mergeSelected()} disabled={sel.size < 2 || !!busy} className="an-btn" style={{ opacity: sel.size < 2 ? 0.4 : 1 }}>
-                {t('animals.merge')}
-              </button>
-              <button onClick={confirmSelected} disabled={!!busy} className="an-btn">{t('animals.confirm')}</button>
-              {sel.size === 1 && (() => {
-                const one = items.find((a) => sel.has(a.id))
-                return one && (
-                  <button className="an-btn" disabled={!!busy || naming?.id === one.id}
-                    onClick={() => setNaming({ id: one.id, draft: one.label, saving: false, err: '' })}>
-                    {t('animals.name')}
-                  </button>
-                )
-              })()}
-              <button onClick={() => { setSel(new Set()); setAskName(null) }} className="an-btn an-btn--right">{t('animals.clear')}</button>
-              {askName && (
-                <div className="an-askname" role="group" aria-label={t('animals.whichName')}>
-                  <span>{t('animals.differentNames')}</span>
-                  {askName.map((n) => (
-                    <button key={n} className="an-btn" disabled={!!busy} onClick={() => mergeSelected(n)}>{n}</button>
-                  ))}
-                </div>
-              )}
+          {err && (
+            <div className="notice notice--danger an-msg" role="alert">
+              <WarningCircleIcon size={20} aria-hidden="true" />
+              <div className="notice-body">{err}</div>
             </div>
           )}
 
-          {loading ? (
-            <div className="an-dim">{t('common.loading')}</div>
+          {items.length > 0 && (
+            <div className="chips an-filter" role="group" aria-label={t('animals.named')}>
+              <button type="button" className="chip" aria-pressed={!showAll} onClick={() => setShowAll(false)}>
+                {t('animals.chipRepeat')} <span className="an-chip-n">{fmtNumber(grouped.length)}</span>
+              </button>
+              <button type="button" className="chip" aria-pressed={showAll} onClick={() => setShowAll(true)}>
+                {t('animals.chipAll')} <span className="an-chip-n">{fmtNumber(items.length)}</span>
+              </button>
+            </div>
+          )}
+
+          {loading && items.length === 0 ? (
+            <div className="an-grid" role="status" aria-label={t('common.loading')}>
+              {[0, 1].map((i) => <span key={i} className="skeleton skeleton--block an-species-skeleton" />)}
+            </div>
           ) : items.length === 0 ? (
-            <div className="card an-empty">
-              {admin ? tn('animals.nothingAdmin', { button: <b className="an-strong">{t('animals.lookRepeats')}</b> }) : t('animals.nothingMember')}
+            <div className="empty an-empty">
+              <PawPrintIcon size={40} aria-hidden="true" />
+              <h3 className="empty-title">{t('animals.noneNamed')}</h3>
+              <p className="empty-text">{admin ? t('animals.nothingAdminText') : t('animals.nothingMember')}</p>
             </div>
           ) : shown.length === 0 ? (
-            <div className="an-dim">
-              {admin ? t('animals.noRepeatsAdmin') : t('animals.noRepeats')}
-            </div>
+            <p className="an-none">{t('animals.noRepeatsYet')}</p>
           ) : (
             <div className="an-grid">
               {shown.map((a) => {
                 const on = sel.has(a.id)
                 return (
-                  <div
-                    key={a.id}
-                    onClick={admin ? () => toggle(a.id) : undefined}
-                    className={`card an-animal${admin ? ' pressable' : ''}`}
-                    style={{ outline: on ? '2px solid var(--teal)' : '2px solid transparent' }}
-                  >
-                    <div className="an-animal-photo">
-                      {a.thumb_image_id && (
-                        <img
-                          src={thumbUrl(a.thumb_image_id)}
-                          loading="lazy"
-                          alt={a.label}
-                        />
-                      )}
-                      {admin && <div className="an-animal-check" style={{ background: on ? 'var(--teal)' : 'rgba(0,0,0,.5)' }}>
-                        {on ? <CheckIcon size={13} weight="bold" /> : null}
-                      </div>}
-                      {a.confirmed && <div className="an-animal-confirmed">{t('animals.confirmed')}</div>}
-                      {a.sightings >= 2 && <div className="an-animal-count">{t('common.visits', { count: a.sightings })}</div>}
-                    </div>
-                    <div className="an-animal-body">
-                      {naming?.id === a.id ? (
-                        <form className="an-name-form" onClick={(e) => e.stopPropagation()} aria-busy={naming.saving}
-                          onSubmit={(e) => { e.preventDefault(); void saveName() }}
-                          onKeyDown={(e) => { if (e.key === 'Escape' && !naming.saving) { e.stopPropagation(); setNaming(null) } }}>
-                          <label className="sr-only" htmlFor={`name-${a.id}`}>{t('animals.nameThis')}</label>
-                          <input id={`name-${a.id}`} className="input" value={naming.draft} maxLength={60} autoFocus
+                  <article key={a.id} className="an-animal" data-picked={on || undefined}>
+                    <button type="button" className="an-animal-open" onClick={() => openProfile(a)}>
+                      <span className="an-photo">
+                        {a.thumb_image_id && <img src={thumbUrl(a.thumb_image_id)} loading="lazy" decoding="async" alt="" />}
+                      </span>
+                      <span className="an-species-text">
+                        {naming?.id !== a.id && <span className="an-species-name">{a.label}</span>}
+                        {a.species && a.species !== a.label && <span className="an-species-meta">{a.species}</span>}
+                        <span className="an-species-meta">{cap(lastSeen(a.last_seen))}</span>
+                        <span className="an-species-meta">{t('common.visits', { count: a.sightings })} · {t('animals.cameras', { count: a.cameras })}</span>
+                      </span>
+                    </button>
+                    {a.confirmed && <span className="badge badge--ok an-confirmed">{t('animals.badgeConfirmed')}</span>}
+                    {/* An admin picks animals to merge, confirm or name: a tick on the photo's corner. */}
+                    {admin && (
+                      <button type="button" className="an-pick" aria-pressed={on} aria-label={t('animals.pick', { name: a.label })} onClick={() => toggle(a.id)}>
+                        <span className="an-pick-box">{on && <CheckIcon size={16} weight="bold" aria-hidden="true" />}</span>
+                      </button>
+                    )}
+                    {naming?.id === a.id && (
+                      <form className="an-name-form" aria-busy={naming.saving}
+                        onSubmit={(e) => { e.preventDefault(); void saveName() }}
+                        onKeyDown={(e) => { if (e.key === 'Escape' && !naming.saving) { e.stopPropagation(); setNaming(null) } }}>
+                        <div className="field">
+                          <label className="field-label" htmlFor={`name-${a.id}`}>{t('animals.nameThis')}</label>
+                          <input id={`name-${a.id}`} className="input" value={naming.draft} maxLength={60} autoFocus autoComplete="off" enterKeyHint="done"
                             disabled={naming.saving} aria-invalid={!!naming.err}
                             onChange={(e) => setNaming({ ...naming, draft: e.target.value, err: '' })} />
-                          <div className="an-name-buttons">
-                            <button type="submit" className="an-btn" disabled={naming.saving}>{naming.saving ? t('common.saving') : t('common.save')}</button>
-                            <button type="button" className="an-btn" disabled={naming.saving} onClick={() => setNaming(null)}>{t('common.cancel')}</button>
-                          </div>
-                          {naming.err && <p className="an-error" role="alert">{naming.err}</p>}
-                        </form>
-                      ) : (
-                        // Plain text: a tap anywhere on the card picks it. The name used
-                        // to be its own button filling the card's lower half, so a gloved
-                        // tap meant to pick it asked for a name (audit C-24): "Name" is in
-                        // the bar above once one animal is picked.
-                        <div className="an-animal-name">{a.label}</div>
-                      )}
-                      <div className="an-animal-meta">
-                        {a.last_seen !== a.first_seen ? t('tonight.fromTo', { from: fmt(a.first_seen), to: fmt(a.last_seen) }) : fmt(a.first_seen)} · {t('animals.cameras', { count: a.cameras })}
-                      </div>
-                    </div>
-                  </div>
+                          {naming.err && <p className="field-error" role="alert">{naming.err}</p>}
+                        </div>
+                        <div className="btn-row">
+                          <button type="submit" className="btn btn--small" disabled={naming.saving}>{naming.saving ? t('common.saving') : t('common.save')}</button>
+                          <button type="button" className="btn btn--small btn--secondary" disabled={naming.saving} onClick={() => setNaming(null)}>{t('common.cancel')}</button>
+                        </div>
+                      </form>
+                    )}
+                  </article>
                 )
               })}
+            </div>
+          )}
+
+          {/* What to do with the picked ones, in thumb reach above the tab bar. */}
+          {admin && sel.size > 0 && (
+            <div className="an-selbar" role="region" aria-label={t('animals.picked', { n: sel.size })}>
+              <div className="an-selbar-head">
+                <span className="an-selbar-count">{t('animals.picked', { n: sel.size })}</span>
+                <button type="button" onClick={() => { setSel(new Set()); setAskName(null) }} className="btn btn--quiet btn--small btn--inline">{t('animals.clear')}</button>
+              </div>
+              <div className="an-selbar-actions">
+                <button type="button" onClick={() => mergeSelected()} disabled={sel.size < 2 || !!busy} className="btn btn--small">
+                  {t('animals.merge')}
+                </button>
+                <button type="button" onClick={confirmSelected} disabled={!!busy} className="btn btn--small btn--secondary">{t('animals.confirm')}</button>
+                {sel.size === 1 && (() => {
+                  const one = items.find((a) => sel.has(a.id))
+                  return one && (
+                    <button type="button" className="btn btn--small btn--secondary" disabled={!!busy || naming?.id === one.id}
+                      onClick={() => setNaming({ id: one.id, draft: one.label, saving: false, err: '' })}>
+                      {t('animals.name')}
+                    </button>
+                  )
+                })()}
+              </div>
+              {askName && (
+                <div className="an-askname" role="group" aria-label={t('animals.whichName')}>
+                  <span>{t('animals.differentNames')}</span>
+                  <div className="an-selbar-actions">
+                    {askName.map((n) => (
+                      <button key={n} type="button" className="btn btn--small btn--secondary" disabled={!!busy} onClick={() => mergeSelected(n)}>{n}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
       </details>
 
-      {/* ── Species photo gallery ─────────────────────────── */}
+      {/* ── One kind's photos ── */}
       {gallery && (
-        <Overlay onClose={closeGallery} label={t('insights.classPhotos', { label: gallery.sp.name })} backLabel={t('animals.back')}>{(close) => (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="card ov-panel an-gallery"
-          >
-            <div className="an-gallery-head">
-              <span className="an-gallery-title">{gallery.sp.name}</span>
-              <span className="an-dim">
-                {(() => {
-                  // The whole count, as the chip says it, not only what has loaded.
-                  const n = gallery.label ? gallery.sp.classes.find((c) => c.label === gallery.label)?.count : gallery.sp.count
-                  return n != null ? t('common.photos', { count: n }) : galleryImgs ? '' : t('insights.loadingLower')
-                })()}
-              </span>
-              <button onClick={close} className="an-btn an-btn--right">
-                {t('common.close')}
-              </button>
-              {gallery.sp.classes.length > 1 && (
-                <div className="an-chips an-chips--full">
-                  <button
-                    onClick={() => openGallery(gallery.sp, null)}
-                    className={`an-chip${gallery.label === null ? ' an-chip--on' : ''}`}
-                  >
-                    {t('animals.allN', { n: gallery.sp.count })}
+        <Overlay onClose={closeGallery} backdrop="var(--bg)" label={t('insights.classPhotos', { label: gallery.sp.name })} title={gallery.sp.name} backLabel={t('animals.back')}>{() => (
+          <div onClick={(e) => e.stopPropagation()} className="ov-panel an-sheet" ref={galleryBody}>
+            <p className="an-sheet-sub">
+              {[galleryCount != null ? t('common.photos', { count: galleryCount }) : '', cap(lastSeen(gallery.sp.last_seen))].filter(Boolean).join(' · ')}
+            </p>
+            {gallery.sp.classes.length > 1 && (
+              <div className="chips an-sheet-chips">
+                <button type="button" onClick={() => openGallery(gallery.sp, null)} className="chip" aria-pressed={gallery.label === null}>
+                  {t('animals.chipAll')} <span className="an-chip-n">{fmtNumber(gallery.sp.count)}</span>
+                </button>
+                {gallery.sp.classes.map((cl) => (
+                  <button type="button" key={cl.label} onClick={() => openGallery(gallery.sp, cl.label, cl.key)} className="chip" aria-pressed={gallery.label === cl.label}>
+                    {cl.label} <span className="an-chip-n">{fmtNumber(cl.count)}</span>
                   </button>
-                  {gallery.sp.classes.map((cl) => (
-                    <button
-                      key={cl.label}
-                      onClick={() => openGallery(gallery.sp, cl.label, cl.key)}
-                      className={`an-chip${gallery.label === cl.label ? ' an-chip--on' : ''}`}
-                    >
-                      {cl.label} {cl.count}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="an-gallery-body" ref={galleryBody}>
-              {galleryErr && <div className="status-panel" role="alert">{galleryErr}<button className="text-action" onClick={() => openGallery(gallery.sp, gallery.label, gallery.key)}>{t('common.tryAgain')}</button></div>}
-              {!galleryImgs && !galleryErr && <div role="status" className="an-dim an-gallery-status">{t('photos.loading')}</div>}
-              {galleryImgs && galleryImgs.length === 0 && (
-                <div className="an-dim an-gallery-status">{t('animals.noPhotos')}</div>
-              )}
-              <div className="an-gallery-grid">
-                {galleryImgs?.map((im, i) => (
-                  <div
-                    key={im.image_id}
-                    className="pressable an-gallery-item"
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
-                    onClick={() => setZoom(i)}
-                  >
-                    <img src={thumbUrl(im.image_id)} loading="lazy" alt={im.label} />
-                    <NoteMark count={im.notes_count} />
-                    <div className="an-gallery-caption">
-                      <span className="an-gallery-label">{im.label}</span>
-                      <span className="an-gallery-date">
-                        {fmtDate(im.captured_at, { month: 'short', day: 'numeric' })}
-                      </span>
-                    </div>
-                  </div>
                 ))}
               </div>
-              <div ref={galleryEnd} aria-hidden style={{ height: 1 }} />
-              {galleryMoreErr && galleryNext && !galleryMore && <div className="status-panel" role="alert">{galleryMoreErr}</div>}
-              {galleryNext && (
-                <button className="text-action an-gallery-more" onClick={moreGallery} disabled={galleryMore}>
-                  {galleryMore ? t('common.loading') : t('photos.older')}
-                </button>
-              )}
-            </div>
+            )}
+            {galleryErr && (
+              <div className="notice notice--danger" role="alert">
+                <WarningCircleIcon size={20} aria-hidden="true" />
+                <div className="notice-body">
+                  {galleryErr}
+                  <div className="notice-actions">
+                    <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={() => openGallery(gallery.sp, gallery.label, gallery.key)}>{t('common.tryAgain')}</button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {!galleryImgs && !galleryErr && (
+              <div className="an-photo-grid" role="status" aria-label={t('photos.loading')}>
+                {Array.from({ length: 9 }, (_, i) => <span key={i} className="skeleton an-tile-skeleton" />)}
+              </div>
+            )}
+            {galleryImgs && galleryImgs.length === 0 && <p className="an-none">{t('animals.noPhotos')}</p>}
+            {galleryImgs && galleryImgs.length > 0 && (
+              <div className="an-photo-grid">
+                {galleryImgs.map((im, i) => (
+                  <button type="button" key={im.image_id} className="an-tile" onClick={() => setZoom(i)}
+                    aria-label={`${im.label}, ${day(im.captured_at)}, ${im.camera}`}>
+                    <img src={thumbUrl(im.image_id)} loading="lazy" decoding="async" alt="" />
+                    <NoteMark count={im.notes_count} />
+                    <span className="an-tile-date">{day(im.captured_at)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div ref={galleryEnd} aria-hidden="true" className="an-sentinel" />
+            {galleryMoreErr && galleryNext && !galleryMore && <p className="field-error" role="alert">{galleryMoreErr}</p>}
+            {galleryNext && (
+              <button type="button" className="btn btn--secondary an-more" onClick={moreGallery} disabled={galleryMore}>
+                {galleryMore ? t('common.loading') : t('photos.older')}
+              </button>
+            )}
           </div>
         )}</Overlay>
+      )}
+
+      {/* ── One named animal: a profile ── */}
+      {profile && (
+        <Overlay onClose={closeProfile} backdrop="var(--bg)" label={profile.data?.label ?? profile.a.label} backLabel={t('animals.back')}>{() => {
+          const p = profile.data
+          return (
+            <div onClick={(e) => e.stopPropagation()} className="ov-panel an-sheet">
+              <div className="an-profile-head">
+                <span className="an-photo an-profile-photo">
+                  {profile.a.thumb_image_id && <img src={thumbUrl(profile.a.thumb_image_id)} alt="" />}
+                </span>
+                <div className="an-profile-text">
+                  <h2 className="an-profile-name">{p?.label ?? profile.a.label}</h2>
+                  {(p?.species ?? profile.a.species) && <p className="an-sheet-sub">{p?.species ?? profile.a.species}</p>}
+                  {profile.a.confirmed && <span className="badge badge--ok">{t('animals.badgeConfirmed')}</span>}
+                </div>
+              </div>
+              <div className="stat-grid an-profile-stats">
+                <div className="stat"><div className="stat-label">{t('animals.figVisits')}</div><div className="stat-value">{fmtNumber(p ? p.sightings.length : profile.a.sightings)}</div></div>
+                <div className="stat"><div className="stat-label">{t('animals.figCameras')}</div><div className="stat-value">{fmtNumber(p ? where.length : profile.a.cameras)}</div></div>
+                <div className="stat"><div className="stat-label">{t('animals.figFirst')}</div><div className="stat-value an-stat-date">{(p?.first_seen ?? profile.a.first_seen) ? day((p?.first_seen ?? profile.a.first_seen) as string) : t('animals.notSeen')}</div></div>
+                <div className="stat"><div className="stat-label">{t('animals.figLast')}</div><div className="stat-value an-stat-date">{(p?.last_seen ?? profile.a.last_seen) ? cap(whenSeen((p?.last_seen ?? profile.a.last_seen) as string)) : t('animals.notSeen')}</div></div>
+              </div>
+              {profile.err && (
+                <div className="notice notice--danger" role="alert">
+                  <WarningCircleIcon size={20} aria-hidden="true" />
+                  <div className="notice-body">
+                    {profile.err}
+                    <div className="notice-actions">
+                      <button type="button" className="btn btn--small btn--inline btn--secondary" onClick={() => openProfile(profile.a)}>{t('common.tryAgain')}</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {!p && !profile.err && <span className="skeleton skeleton--block an-where-skeleton" role="status" aria-label={t('common.loading')} />}
+              {p && where.length > 0 && (
+                <>
+                  <h3 className="group-title an-group-title">{t('animals.where')}</h3>
+                  <div className="group an-where">
+                    {where.map(([cam, n]) => (
+                      <div key={cam} className="row">
+                        <div className="row-main"><span className="row-label">{cam}</span></div>
+                        <span className="row-value">{t('common.visits', { count: n })}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+              {p && p.sightings.length > 0 && (
+                <>
+                  <h3 className="group-title an-group-title">{t('animals.photosHead')}</h3>
+                  <div className="an-photo-grid">
+                    {p.sightings.map((s, i) => (
+                      <button type="button" key={s.image_id} className="an-tile" onClick={() => setProfileZoom(i)}
+                        aria-label={`${p.label}, ${day(s.captured_at)}, ${s.camera}`}>
+                        <img src={thumbUrl(s.image_id)} loading="lazy" decoding="async" alt="" />
+                        <span className="an-tile-date">{day(s.captured_at)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )
+        }}</Overlay>
       )}
 
       {/* ── Fullscreen photo ──────────────────────────────── */}
@@ -684,6 +782,16 @@ export default function Animals() {
           hasMore={!!galleryNext}
           onNeedMore={moreGallery}
           moreError={galleryMoreErr}
+        />
+      )}
+      {profileZoom != null && profilePhotos.length > 0 && (
+        <PhotoLightbox
+          photos={profilePhotos}
+          start={profileZoom}
+          backLabel={t('animals.backProfile', { name: profile?.data?.label ?? '' })}
+          zIndex={60}
+          onClose={closeProfileViewer}
+          onFixed={() => { profileFixed.current = true }}
         />
       )}
     </div>

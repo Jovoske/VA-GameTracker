@@ -872,6 +872,23 @@ export default function Cameras() {
               )}
               <HealthNote c={c} />
               <ClockNote c={c} />
+              {/* What the camera reports about itself: a bar each, amber when it is why to go. */}
+              {meters && (
+                <dl className="cam-meters">
+                  {c.battery_pct != null && <Meter label={t('cameras.battery')} value={pct(c.battery_pct)} fill={c.battery_pct} warn={c.battery_pct < 20} />}
+                  {c.signal_pct != null && <Meter label={t('cameras.signal')} value={pct(c.signal_pct)} fill={c.signal_pct} />}
+                  {sdFull != null && <Meter label={t('cameras.sd')} value={t('cameras.sdFull', { pct: sdFull })} fill={sdFull} />}
+                  {c.photo_limit != null && (
+                    <Meter
+                      label={t('cameras.plan')}
+                      value={c.photo_count != null ? t('cameras.planUsed', { n: fmtNumber(c.photo_count), of: fmtNumber(c.photo_limit) }) : t('cameras.planLimit', { of: fmtNumber(c.photo_limit) })}
+                      fill={planFull ?? undefined}
+                      warn={planFull != null && planFull >= 80}
+                    />
+                  )}
+                </dl>
+              )}
+
 
               <p className="cam-last-seen">{lastSeenLine(c, imgs)}</p>
               {/* Empty photos on show: the strip is a grid to go through, with the way back on top. */}
@@ -935,23 +952,6 @@ export default function Cameras() {
                 <button type="button" className="btn btn--secondary cam-older-all" onClick={() => loadOlder(c.id)} disabled={olderBusy === c.id}>
                   {olderBusy === c.id ? t('common.loading') : t('photos.older')}
                 </button>
-              )}
-
-              {/* What the camera reports about itself: a bar each, amber when it is why to go. */}
-              {meters && (
-                <dl className="cam-meters">
-                  {c.battery_pct != null && <Meter label={t('cameras.battery')} value={pct(c.battery_pct)} fill={c.battery_pct} warn={c.battery_pct < 20} />}
-                  {c.signal_pct != null && <Meter label={t('cameras.signal')} value={pct(c.signal_pct)} fill={c.signal_pct} />}
-                  {sdFull != null && <Meter label={t('cameras.sd')} value={t('cameras.sdFull', { pct: sdFull })} fill={sdFull} />}
-                  {c.photo_limit != null && (
-                    <Meter
-                      label={t('cameras.plan')}
-                      value={c.photo_count != null ? t('cameras.planUsed', { n: fmtNumber(c.photo_count), of: fmtNumber(c.photo_limit) }) : t('cameras.planLimit', { of: fmtNumber(c.photo_limit) })}
-                      fill={planFull ?? undefined}
-                      warn={planFull != null && planFull >= 80}
-                    />
-                  )}
-                </dl>
               )}
 
               <details className="fold fold--quiet cam-details">

@@ -1,4 +1,7 @@
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, getFresh, peek, thumbUrl } from '../api'
@@ -30,6 +33,8 @@ type ClassPage = { items: ClassImg[]; next_before: string | null; next_before_id
 const dayName = (iso: string) => fmtWeekday(iso + 'T12:00:00')
 const dayNum = (iso: string) => new Date(iso + 'T12:00:00').getDate()
 const clock = (iso: string | null) => (iso ? fmtTime(iso) : '–')
+/** "10 Aug", with the year only when it is not this year's. */
+const dayOf = (iso: string) => fmtDate(`${iso}T12:00:00`, iso.slice(0, 4) === String(new Date().getFullYear()) ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 /** "Full Moon" as the server names the phase, in the language on screen. */
 // By the phase's key where the server sends one (its words are the reader's; an older
 // server sent the English name only).
@@ -68,8 +73,7 @@ export default function Insights() {
   const [patErr, setPatErr] = useState('')
   const [patLoading, setPatLoading] = useState(true)
   const patternRequest = useRef(0)
-  const [showBars, setShowBars] = useState(false)
-  // Bars grow from their baseline once the numbers land, then track the data
+    // Bars grow from their baseline once the numbers land, then track the data
   // from there: a refetch slides them to the new value rather than cutting.
   const grown = useReveal(!!d)
 
@@ -159,151 +163,175 @@ export default function Insights() {
   // During a rolling update the old API may still send untyped moon summaries.
   // Typed location summaries can legitimately include camera names like Moon Meadow.
   const findings = d?.correlations.filter(c => c.kind ? c.kind !== 'moon' : !/moon|bright nights|dark nights/i.test(c.statement)) || []
-  const maxCount = d ? Math.max(...d.composition.map((x) => x.count), 1) : 1
+  const visitsOf = (x: Insights['composition'][number]) => x.visits ?? x.count
+  const classes = d?.composition.slice(0, 8) ?? []
+  const maxCount = Math.max(...classes.map(visitsOf), 1)
+  const totalVisits = d?.composition.reduce((n, x) => n + visitsOf(x), 0) ?? 0
+  const top = classes.length ? classes.reduce((a, b) => (visitsOf(b) > visitsOf(a) ? b : a)) : null
+  // Nothing on the cameras yet: one honest empty state, not four empty sections.
+  const nothingYet = !!d && findings.length === 0 && d.composition.length === 0
+  const failed = (text: string, retry: () => void) => <div className="notice notice--danger" role="alert">
+    <WarningCircleIcon size={20} aria-hidden="true" />
+    <div className="notice-body">
+      <span className="notice-text">{text}</span>
+      <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={retry}>{t('common.retry')}</button></div>
+    </div>
+  </div>
 
   return (
     <div className="insights-page">
-      <div className="insights-header"><div><h1 className="page-title">{t('nav.insights')}</h1><p className="page-intro">{t('insights.intro')}</p></div><Link to="/" className="insights-tonight">{t('insights.planTonight')} <span aria-hidden="true">↗</span></Link></div>
-      {err && <div className="status-panel" role="alert">{d ? t('insights.couldntRefresh') : t('insights.couldntLoad')}<button className="text-action" onClick={load}>{t('common.retry')}</button></div>}
-      {!d && !err && <p role="status" className="page-intro">{t('insights.reading')}</p>}
+      <header className="page-head">
+        <div className="page-head-text">
+          <h1 className="page-title">{t('nav.insights')}</h1>
+          <p className="page-sub">{t('insights.intro')}</p>
+        </div>
+        <div className="page-head-actions">
+          <Link to="/" className="btn btn--secondary btn--small btn--inline">{t('insights.planTonight')}</Link>
+        </div>
+      </header>
+      {err && <div className="insights-error">{failed(d ? t('insights.couldntRefresh') : t('insights.couldntLoad'), load)}</div>}
 
-      {d && <div className="block insights-findings-block">
-        <h2 className="sect">{t('insights.seen')}</h2>
-        {findings.length === 0 && <p className="page-intro">{t('insights.notEnough')}</p>}
-        {findings.length > 0 && <>
-          <ul className="insights-findings">
-            {findings.map((c, i) => <li key={i}>{c.statement}</li>)}
-          </ul>
-          <details className="insights-numbers">
-            <summary>{t('weather.showNumbers')}</summary>
-            <ul>{findings.map((c, i) => <li key={i}><span>{c.statement}</span> {backing(c)}</li>)}</ul>
-          </details>
-        </>}
+      {/* The figures first, held at their size from the first paint so nothing below
+          moves when the numbers land. */}
+      {!nothingYet && (d || !err) && <div className="stat-grid insights-stats" aria-busy={!d || undefined}>
+        <div className="stat">
+          <span className="stat-label">{t('insights.statVisits')}</span>
+          <span className="stat-value">{d ? fmtNumber(totalVisits) : <span className="skeleton skeleton--text insights-stat-skel" />}</span>
+          <span className="stat-note">{pat?.range ? t('insights.statSince', { date: dayOf(pat.range[0]) }) : t('insights.statAll')}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">{t('insights.statNights')}</span>
+          <span className="stat-value">{pat ? fmtNumber(pat.nights) : '–'}</span>
+          <span className="stat-note">{t('insights.statNightsNote')}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">{t('insights.statTop')}</span>
+          <span className="stat-value insights-stat-word">{top ? top.label : d ? '–' : <span className="skeleton skeleton--text insights-stat-skel" />}</span>
+          <span className="stat-note">{top ? t('insights.visitsN', { count: visitsOf(top), n: fmtNumber(visitsOf(top)) }) : '\u00a0'}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">{t('insights.statKinds')}</span>
+          <span className="stat-value">{d ? fmtNumber(d.composition.length) : <span className="skeleton skeleton--text insights-stat-skel" />}</span>
+          <span className="stat-note">{t('insights.statKindsNote')}</span>
+        </div>
       </div>}
 
-      {d && d.composition && d.composition.length > 0 && (
-        <div className="block">
-          <h2 className="sect">{t('insights.who')}</h2>
-          <p className="page-intro">{t('insights.tapRow')}</p>
-          <div className="insights-classes">
-            {d.composition.slice(0, 8).map((x) => (
-              <div
-                key={x.label}
-                className="pressable insights-class"
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
-                onClick={() => openClassImages(x.label, x.key)}
-                title={t('insights.seePhotos', { label: x.label })}
-              >
-                <div className="insights-class-main">
-                  <span className="insights-class-label">{x.label}</span>
-                  <span className="insights-class-where">{x.top_camera
-                    ? t('insights.visitsMostly', { count: x.visits ?? x.count, n: fmtNumber(x.visits ?? x.count), camera: x.top_camera })
-                    : t('insights.visitsN', { count: x.visits ?? x.count, n: fmtNumber(x.visits ?? x.count) })}</span>
-                </div>
-                {showBars && <div className="insights-class-bar" aria-hidden="true">
-                  <div className="bar-x" style={{ transform: `scaleX(${grown ? x.count / maxCount : 0})` }} />
-                </div>}
-                {showBars && x.photos != null && <span className="insights-class-photos">{t('insights.photosN', { count: x.photos, n: fmtNumber(x.photos) })}</span>}
-                <span className="insights-class-chevron" aria-hidden="true">›</span>
+      {!d && !err && <div className="insights-loading" role="status" aria-busy="true">
+        <span className="sr-only">{t('insights.reading')}</span>
+        <div className="skeleton skeleton--block insights-skel" />
+      </div>}
+
+      {nothingYet && <div className="empty">
+        <ChartBarIcon size={40} aria-hidden="true" />
+        <h2 className="empty-title">{t('insights.emptyTitle')}</h2>
+        <p className="empty-text">{t('insights.notEnough')}</p>
+      </div>}
+
+      {d && !nothingYet && <section className="insights-section" aria-labelledby="insights-seen">
+        <h2 className="sect" id="insights-seen">{t('insights.seen')}</h2>
+        {findings.length === 0
+          ? <p className="group-note insights-none">{t('insights.notEnough')}</p>
+          : <ul className="group insights-findings">
+            {findings.map((c, i) => <li key={i} className="row">
+              <div className="row-main">
+                <span className="row-label">{c.statement}</span>
+                <span className="row-sub">{backing(c)}</span>
               </div>
-            ))}
-          </div>
-          <button type="button" className="insights-toggle" aria-pressed={showBars} onClick={() => setShowBars(v => !v)}>
-            {showBars ? t('insights.hideNumbers') : t('weather.showNumbers')}
-          </button>
+            </li>)}
+          </ul>}
+      </section>}
+
+      {classes.length > 0 && <section className="insights-section" aria-labelledby="insights-who">
+        <h2 className="sect" id="insights-who">{t('insights.who')}</h2>
+        {/* A bar chart as a list: each animal's visits printed and drawn, the most seen
+            in the accent and the rest in grey; a tap opens its photos. */}
+        <div className="group insights-classes">
+          {classes.map((x) => <button
+            key={x.label}
+            type="button"
+            className="row insights-class"
+            onClick={() => openClassImages(x.label, x.key)}
+            title={t('insights.seePhotos', { label: x.label })}
+          >
+            <span className="row-main">
+              <span className="insights-class-top">
+                <span className="row-label insights-class-label">{x.label}</span>
+                <span className="insights-class-n">{t('insights.visitsN', { count: visitsOf(x), n: fmtNumber(visitsOf(x)) })}</span>
+              </span>
+              <span className="insights-class-bar" aria-hidden="true">
+                <span className={`bar-x${x === top ? ' is-top' : ''}`} style={{ transform: `scaleX(${grown ? visitsOf(x) / maxCount : 0})` }} />
+              </span>
+              {(x.top_camera || x.photos != null) && <span className="row-sub insights-class-where">
+                {[x.top_camera && t('insights.mostlyAt', { camera: x.top_camera }), x.photos != null && t('insights.photosN', { count: x.photos, n: fmtNumber(x.photos) })].filter(Boolean).join(', ')}
+              </span>}
+            </span>
+            <CaretRightIcon size={18} aria-hidden="true" className="row-chevron" />
+          </button>)}
         </div>
-      )}
+        {top && <p className="group-note">{t('insights.whoSummary', { label: top.label, n: fmtNumber(visitsOf(top)), total: fmtNumber(totalVisits) })}</p>}
+      </section>}
 
       {/* After the findings, not before them: the weather is often back first, and the
           findings then pushed it (and the chip under a thumb) 547 px down (audit G-21). */}
-      {(d || err) && <WeatherPatterns patterns={pat} scope={patScope} onScope={setPatScope} error={patErr} loading={patLoading} retry={loadPatterns} />}
+      {(d || err) && !nothingYet && <WeatherPatterns patterns={pat} scope={patScope} onScope={setPatScope} error={patErr} loading={patLoading} retry={loadPatterns} />}
 
-      {d && <div className="block insights-calendar">
-        <h2 className="sect">{t('insights.moonWeek')}</h2>
-        <div className="moon-week">
-          {d.outlook.map((o) => (
-            <div
-              key={o.date}
-              className="moon-day"
-            >
-              <div className="moon-day-date">
-                {dayName(o.date)} {dayNum(o.date)}
-              </div>
-              <div className="moon-illustration" aria-hidden="true">
-                <MoonIcon size={26} weight={o.moon_illum > 65 ? 'fill' : 'regular'} />
-              </div>
-              <div className="moon-day-lit">
-                {t('insights.lit', { pct: Math.round(o.moon_illum) })}
-              </div>
-              <div className="moon-day-phase">{moonWords(o.moon_phase, o.moon_phase_key)}</div>
-              <div className="moon-last-light">
-                <span>{t('insights.lastLight')}</span><strong>{clock(o.civil_twilight_end)}</strong>
-              </div>
-            </div>
-          ))}
-        </div>
-        <p className="insights-fine-print">
-          {t('insights.lastLightNote')}
-        </p>
-      </div>}
+      {d && d.outlook.length > 0 && <section className="insights-section" aria-labelledby="insights-moon">
+        <h2 className="sect" id="insights-moon">{t('insights.moonWeek')}</h2>
+        <ul className="group insights-moon">
+          {d.outlook.map((o) => <li key={o.date} className="row">
+            <span className="row-icon"><MoonIcon size={20} aria-hidden="true" weight={o.moon_illum > 65 ? 'fill' : 'regular'} /></span>
+            <span className="row-main">
+              <span className="row-label">{dayName(o.date)} {dayNum(o.date)}</span>
+              <span className="row-sub insights-moon-phase">{moonWords(o.moon_phase, o.moon_phase_key)}, {t('insights.lit', { pct: Math.round(o.moon_illum) })}</span>
+            </span>
+            <span className="row-value insights-moon-light">
+              <span className="insights-moon-light-label">{t('insights.lastLight')}</span>
+              <span className="insights-moon-light-time">{clock(o.civil_twilight_end)}</span>
+            </span>
+          </li>)}
+        </ul>
+        <p className="group-note">{t('insights.lastLightNote')}</p>
+      </section>}
 
-      {d && <details className="block insights-how">
+      {d && <details className="fold fold--quiet insights-how">
         <summary>{t('insights.howToRead')}</summary>
         <p>{t('insights.howToReadText')}</p>
       </details>}
 
       {openClass && (
-        <Overlay onClose={closeClass} label={t('insights.classPhotos', { label: openClass })} backLabel={t('insights.back')}>{(close) => (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="card ov-panel"
-            style={{ padding: 0, maxWidth: 760, width: '100%', margin: 'auto', overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '90vh' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ fontWeight: 700, fontSize: 15 }}>{openClass}</span>
-              <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                {classImgs ? t('insights.classCount', { count: classImgs.length === 1 && !classNext ? 1 : 2, n: `${classImgs.length}${classNext ? '+' : ''}` }) : t('insights.loadingLower')}
-              </span>
-              <button
-                onClick={close}
-                style={{ marginLeft: 'auto', background: 'none', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 'var(--r-ctl)', padding: '8px 14px', minHeight: 44, cursor: 'pointer', fontSize: 14 }}
-              >
-                {t('common.close')}
-              </button>
-            </div>
-            <div style={{ overflowY: 'auto', padding: 12 }}>
-              {classErr && <div className="status-panel" role="alert">{classErr}<button className="text-action" onClick={() => openClassImages(openClass, openKey.current)}>{t('common.retry')}</button></div>}
-              {!classImgs && !classErr && <div role="status" style={{ color: 'var(--text-dim)', fontSize: 13, padding: 8 }}>{t('photos.loading')}</div>}
-              {classImgs && classImgs.length === 0 && (
-                <div style={{ color: 'var(--text-dim)', fontSize: 13, padding: 8 }}>{t('cameras.noPhotos')}</div>
-              )}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
-                {classImgs?.map((im, i) => (
-                  <div
-                    key={im.image_id}
-                    className="pressable"
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}
-                    onClick={() => setZoom(i)}
-                    style={{ background: 'var(--surface-2)', borderRadius: 'var(--r-ctl)', overflow: 'hidden', cursor: 'pointer' }}
-                  >
-                    <img src={thumbUrl(im.image_id)} loading="lazy" alt={openClass} style={{ width: '100%', height: 104, objectFit: 'cover', display: 'block' }} />
-                    <div style={{ padding: '4px 7px', fontSize: 11, color: 'var(--text-dim)', display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{im.camera}</span>
-                      <span>{fmtDate(im.captured_at, { month: 'short', day: 'numeric' })}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {classImgs && classNext && (
-                <button type="button" className="insights-more" onClick={() => void moreClassImages()} disabled={classMore} aria-busy={classMore}>
-                  {classMore ? t('lb.loadingOlder') : t('photos.older')}
+        <Overlay
+          onClose={closeClass}
+          className="insights-ov"
+          backdrop="var(--bg)"
+          label={t('insights.classPhotos', { label: openClass })}
+          title={openClass}
+          tools={<span className="insights-ov-count">{classImgs ? t('insights.classCount', { count: classImgs.length === 1 && !classNext ? 1 : 2, n: `${classImgs.length}${classNext ? '+' : ''}` }) : ''}</span>}
+          backLabel={t('insights.back')}
+        >{() => (
+          <div onClick={(e) => e.stopPropagation()} className="ov-panel insights-gallery">
+            {classErr && failed(classErr, () => (classImgs ? void moreClassImages() : void openClassImages(openClass, openKey.current)))}
+            {!classImgs && !classErr && <div className="insights-gallery-grid" role="status" aria-busy="true">
+              <span className="sr-only">{t('photos.loading')}</span>
+              {[0, 1, 2, 3].map((i) => <span key={i} className="skeleton skeleton--block insights-gallery-skel" />)}
+            </div>}
+            {classImgs && classImgs.length === 0 && <div className="empty"><p className="empty-text">{t('cameras.noPhotos')}</p></div>}
+            {classImgs && classImgs.length > 0 && <div className="insights-gallery-grid">
+              {classImgs.map((im, i) => (
+                <button key={im.image_id} type="button" className="insights-gallery-item" onClick={() => setZoom(i)}>
+                  <img src={thumbUrl(im.image_id)} loading="lazy" alt={openClass} />
+                  <span className="insights-gallery-caption">
+                    <span className="insights-gallery-cam">{im.camera}</span>
+                    <span>{fmtDate(im.captured_at, { month: 'short', day: 'numeric' })}</span>
+                  </span>
                 </button>
-              )}
-            </div>
+              ))}
+            </div>}
+            {classImgs && classNext && (
+              <button type="button" className="btn btn--secondary insights-more" onClick={() => void moreClassImages()} disabled={classMore} aria-busy={classMore}>
+                {classMore && <span className="spinner" aria-hidden="true" />}
+                {classMore ? t('lb.loadingOlder') : t('photos.older')}
+              </button>
+            )}
           </div>
         )}</Overlay>
       )}

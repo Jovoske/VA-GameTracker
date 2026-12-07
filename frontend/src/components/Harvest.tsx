@@ -1,3 +1,5 @@
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { useEffect, useRef, useState } from 'react'
 import { type Failure, type Got, HARVEST_DRAFT_KEY, api, getFresh, peek, peekMe, plainWords, whoAmI } from '../api'
 import { useRefetchOnReturn } from '../hooks'
@@ -238,97 +240,114 @@ export function HarvestForm({ ask, line, stands, onClose, onSaved, onDeleted }: 
   const where = ask ? `${ask.stand} · ${nightLabel(ask.night)}` : line?.stand ? line.stand : null
   const title = line ? t('harvest.changeTitle') : t('harvest.logTitle')
 
+  const hint = (id: string, text: string) => text ? <p className="field-hint" id={id}>{text}</p> : null
+
   return (
-    <Overlay label={title} backLabel={t('common.back')} onClose={onClose} backdrop="var(--bg)" zIndex={60}
-      style={{ flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' }}>
+    <Overlay label={title} backLabel={t('common.back')} onClose={onClose} backdrop="var(--bg)" zIndex={60} className="hv-ov">
       {(close) => { closeRef.current = close; return (
         <form className="hv-form" onSubmit={(e) => { e.preventDefault(); save() }} aria-busy={!!busy}>
-          <h2>{title}</h2>
           {where && <p className="hv-where">{where}</p>}
 
           <fieldset className="hv-set">
-            <legend>{t('harvest.whatWasIt')}</legend>
-            {!choices && !loadErr && <p className="hv-dim" role="status">{t('harvest.loadingAnimals')}</p>}
-            {loadErr && <p className="hv-err" role="alert">{loadErr} <button type="button" className="hv-link" onClick={loadList}>{t('common.tryAgain')}</button></p>}
-            <div className="hv-grid">
+            <legend className="field-label">{t('harvest.whatWasIt')}</legend>
+            {!choices && !loadErr && <div className="choices" role="status" aria-busy="true">
+              <span className="sr-only">{t('harvest.loadingAnimals')}</span>
+              {[0, 1, 2, 3].map((i) => <span key={i} className="skeleton skeleton--block hv-skel" />)}
+            </div>}
+            {loadErr && <div className="notice notice--danger" role="alert">
+              <WarningCircleIcon size={20} aria-hidden="true" />
+              <div className="notice-body">
+                <span className="notice-text">{loadErr}</span>
+                <div className="notice-actions"><button type="button" className="btn btn--secondary btn--small btn--inline" onClick={loadList}>{t('common.tryAgain')}</button></div>
+              </div>
+            </div>}
+            {choices && <div className="choices">
               {[...likely, ...(more ? rest : [])].map((c) => (
-                <button key={c.id} type="button" className="hv-choice" aria-pressed={d.species === c.id}
+                <button key={c.id} type="button" className="choice hv-choice" aria-pressed={d.species === c.id}
                   onClick={() => set({ species: c.id })}>{c.name}</button>
               ))}
-            </div>
+            </div>}
             {rest.length > 0 && (
-              <button type="button" className="hv-link hv-more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+              <button type="button" className="btn btn--quiet btn--small btn--inline hv-more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
                 {more ? t('harvest.fewer') : t('harvest.more')}
               </button>
             )}
           </fieldset>
 
           <fieldset className="hv-set">
-            <legend>{t('harvest.sex')}</legend>
-            <div className="hv-row">
+            <legend className="field-label">{t('harvest.sex')}</legend>
+            <div className="choices choices--3">
               {SEXES.map(([k, w]) => (
-                <button key={k} type="button" className="hv-choice" aria-pressed={d.sex === k} onClick={() => set({ sex: k })}>{t(w)}</button>
+                <button key={k} type="button" className="choice hv-choice" aria-pressed={d.sex === k} onClick={() => set({ sex: k })}>{t(w)}</button>
               ))}
             </div>
           </fieldset>
 
           <fieldset className="hv-set">
-            <legend>{t('harvest.age')}</legend>
-            <div className="hv-grid">
+            <legend className="field-label">{t('harvest.age')}</legend>
+            <div className="choices">
               {AGES.map(([k, w]) => (
-                <button key={k} type="button" className="hv-choice" aria-pressed={d.age === k} onClick={() => set({ age: k })}>{t(w)}</button>
+                <button key={k} type="button" className="choice hv-choice" aria-pressed={d.age === k} onClick={() => set({ age: k })}>{t(w)}</button>
               ))}
             </div>
           </fieldset>
 
           <div className="hv-pair">
-            <label className="hv-field">
-              <span>{t('harvest.sealNumber')} <small>{t('harvest.ifTagged')}</small></span>
-              <input className="input" value={d.seal} maxLength={40} autoComplete="off" autoCapitalize="characters"
-                onChange={(e) => set({ seal: e.target.value })} />
-            </label>
-            <label className="hv-field">
-              <span>{t('harvest.weight')} <small>{t('harvest.ifWeighed')}</small></span>
-              <input className="input" value={d.weight} inputMode="decimal" autoComplete="off"
-                onChange={(e) => set({ weight: e.target.value })} />
-            </label>
+            <div className="field">
+              <label className="field-label" htmlFor="hv-seal">{t('harvest.sealNumber')}</label>
+              <input id="hv-seal" className="input" value={d.seal} maxLength={40} autoComplete="off" autoCapitalize="characters" enterKeyHint="next"
+                aria-describedby="hv-seal-hint" onChange={(e) => set({ seal: e.target.value })} />
+              {hint('hv-seal-hint', t('harvest.ifTagged'))}
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="hv-weight">{t('harvest.weight')}</label>
+              <input id="hv-weight" className="input" value={d.weight} inputMode="decimal" autoComplete="off" enterKeyHint="next"
+                aria-describedby="hv-weight-hint" onChange={(e) => set({ weight: e.target.value })} />
+              {hint('hv-weight-hint', t('harvest.ifWeighed'))}
+            </div>
           </div>
-          <label className="hv-field">
-            <span>{t('harvest.when')} <small className="hv-when">{whenWords(d.when)}</small></span>
-            <input className="input" type="datetime-local" value={d.when} max={localInput(Date.now())}
-              onChange={(e) => set({ when: e.target.value })} />
-          </label>
+          <div className="field">
+            <label className="field-label" htmlFor="hv-when">{t('harvest.when')}</label>
+            <input id="hv-when" className="input" type="datetime-local" value={d.when} max={localInput(Date.now())}
+              aria-describedby="hv-when-words" onChange={(e) => set({ when: e.target.value })} />
+            <p className="field-hint hv-when" id="hv-when-words">{whenWords(d.when)}</p>
+          </div>
           {!ask && !line?.sit_id && stands && stands.length > 0 && (
-            <label className="hv-field">
-              <span>{t('harvest.where')}</span>
-              <select className="input" value={stand} onChange={(e) => setStand(e.target.value)}>
+            <div className="field">
+              <label className="field-label" htmlFor="hv-stand">{t('harvest.where')}</label>
+              <select id="hv-stand" className="select" value={stand} onChange={(e) => setStand(e.target.value)}>
                 <option value="">{t('harvest.notAtStand')}</option>
                 {stands.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
-            </label>
+            </div>
           )}
           {admin && (
-            <label className="hv-field">
-              <span>{t('harvest.whoShot')} <small>{line ? '' : t('harvest.whoShotHint')}</small></span>
-              <input className="input" value={d.hunter} maxLength={60} autoComplete="off"
-                onChange={(e) => set({ hunter: e.target.value })} />
-            </label>
+            <div className="field">
+              <label className="field-label" htmlFor="hv-hunter">{t('harvest.whoShot')}</label>
+              <input id="hv-hunter" className="input" value={d.hunter} maxLength={60} autoComplete="off" enterKeyHint="next"
+                aria-describedby={line ? undefined : 'hv-hunter-hint'} onChange={(e) => set({ hunter: e.target.value })} />
+              {!line && hint('hv-hunter-hint', t('harvest.whoShotHint'))}
+            </div>
           )}
-          <label className="hv-field">
-            <span>{t('harvest.notes')}</span>
-            <textarea className="input hv-notes" rows={3} value={d.notes} maxLength={500}
+          <div className="field">
+            <label className="field-label" htmlFor="hv-notes">{t('harvest.notes')}</label>
+            <textarea id="hv-notes" className="input hv-notes" rows={3} value={d.notes} maxLength={500}
               onChange={(e) => set({ notes: e.target.value })} />
-          </label>
+          </div>
 
-          {err && <p className="hv-err" role="alert">{err}</p>}
-          <button type="submit" className="btn hv-save" disabled={!!busy}>
-            {busy === 'save' ? t('common.saving') : line ? t('harvest.saveChange') : t('harvest.logIt')}
-          </button>
-          {line && onDeleted && (
-            <button type="button" className="hv-link hv-delete" onClick={remove} disabled={!!busy}>
-              {busy === 'delete' ? t('harvest.takingOut') : sure ? t('harvest.tapAgain') : t('harvest.mistake')}
+          {/* At the thumb, over the form as it scrolls: the one button, and what went wrong. */}
+          <div className="hv-actions">
+            {err && <p className="field-error hv-err" role="alert">{err}</p>}
+            <button type="submit" className="btn btn--main hv-save" disabled={!!busy}>
+              {busy === 'save' && <span className="spinner" aria-hidden="true" />}
+              {busy === 'save' ? t('common.saving') : line ? t('harvest.saveChange') : t('harvest.logIt')}
             </button>
-          )}
+            {line && onDeleted && (
+              <button type="button" className={`btn ${sure ? 'btn--danger-solid' : 'btn--danger'} hv-delete`} onClick={remove} disabled={!!busy}>
+                {busy === 'delete' ? t('harvest.takingOut') : sure ? t('harvest.tapAgain') : t('harvest.mistake')}
+              </button>
+            )}
+          </div>
         </form>
       ) }}
     </Overlay>
@@ -412,28 +431,30 @@ export default function HarvestPrompt() {
           <h2 id={`hv-ask-${ask.sit_id}`}>{t('harvest.youShot', { stand: ask.stand, when: whenShot(ask.night) })}</h2>
           {words ? (
             <>
-              <p className="hv-done" role="status">{words}</p>
+              <p className="hv-done" role="status"><CheckCircleIcon size={20} aria-hidden="true" /><span>{words}</span></p>
               <div className="hv-after">
                 {none ? (
-                  <button type="button" className="hv-link" disabled={!!busy} onClick={() => nothing(ask, false)}>{t('common.undo')}</button>
+                  <button type="button" className="btn btn--quiet btn--small btn--inline" disabled={!!busy} onClick={() => nothing(ask, false)}>{t('common.undo')}</button>
                 ) : (
                   <>
-                    {line && <button type="button" className="hv-link" onClick={() => setOpen({ ask, line })}>{t('harvest.changeIt')}</button>}
-                    <button type="button" className="hv-link" onClick={() => setOpen({ ask })}>{t('harvest.another')}</button>
+                    {line && <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={() => setOpen({ ask, line })}>{t('harvest.changeIt')}</button>}
+                    <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={() => setOpen({ ask })}>{t('harvest.another')}</button>
                   </>
                 )}
               </div>
             </>
           ) : (
             <>
-              <p className="hv-dim">{t('harvest.askHint')}</p>
-              <button type="button" className="hv-primary" disabled={!!busy} onClick={() => setOpen({ ask })}>{t('harvest.logAnimal')}</button>
-              <button type="button" className="hv-link hv-nothing" disabled={!!busy} onClick={() => nothing(ask, true)}>
-                {busy === ask.sit_id ? t('common.saving') : t('harvest.nothingToLog')}
-              </button>
+              <p className="hv-hint">{t('harvest.askHint')}</p>
+              <div className="hv-ask-actions">
+                <button type="button" className="btn btn--main" disabled={!!busy} onClick={() => setOpen({ ask })}>{t('harvest.logAnimal')}</button>
+                <button type="button" className="btn btn--quiet hv-nothing" disabled={!!busy} onClick={() => nothing(ask, true)}>
+                  {busy === ask.sit_id ? t('common.saving') : t('harvest.nothingToLog')}
+                </button>
+              </div>
             </>
           )}
-          {errs[ask.sit_id] && <p className="hv-err" role="alert">{errs[ask.sit_id]}</p>}
+          {errs[ask.sit_id] && <p className="field-error hv-err" role="alert">{errs[ask.sit_id]}</p>}
         </section>
       ))}
       {open && (

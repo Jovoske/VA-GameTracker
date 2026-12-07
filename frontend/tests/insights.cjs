@@ -144,8 +144,8 @@ const insights = {
   await page.getByText(/Could not (load|refresh) the findings/).waitFor();
   await weather.getByText('More animals when the wind is light than when it is windy.', { exact: true }).waitFor();
   failSummary = false;
-  await page.locator('.insights-page > .status-panel').getByRole('button', { name: 'Retry' }).click();
-  await page.locator('.insights-page > .status-panel').waitFor({ state: 'detached' });
+  await page.locator('.insights-page > .insights-error').getByRole('button', { name: 'Retry' }).click();
+  await page.locator('.insights-page > .insights-error').waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   await browser.close();
   console.log('PASS: findings only when they beat chance, ends compared not the middle, no percentages, species switching, keyboard fold, phone widths, failed loads with Retry, empty history.');

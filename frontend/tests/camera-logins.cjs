@@ -100,10 +100,10 @@ const assert=require('node:assert/strict');
  const card=name=>page.locator('.cam-card').filter({has:page.locator('.camera-name-title',{hasText:name})});
  await card('Charca').waitFor();
  assert.equal(await card('Charca').locator('.cam-health').innerText(),'Photos not coming in');
- assert.equal(await card('Charca').locator('.cam-health-note').innerText(),'Login needs attention (Main SPYPOINT login): SPYPOINT refused the password. Re-enter it. Camera logins');
+ assert.equal(await card('Charca').locator('.cam-health-note').innerText(),'Login needs attention (Main SPYPOINT login): SPYPOINT refused the password. Re-enter it.\nCamera logins');
  assert.match(await card('Suntek').locator('.cam-health').innerText(),/^No photos since /);
  assert.equal(await card('Viejo Pino').locator('.cam-health').innerText(),'Not connected');
- assert.equal(await card('Pinar').locator('.cam-health-note').innerText(),`The last fetch couldn’t get its photos. ${camError} Camera logins`);
+ assert.equal(await card('Pinar').locator('.cam-health-note').innerText(),`The last fetch couldn’t get its photos. ${camError}\nCamera logins`);
  assert.doesNotMatch(await page.locator('.cam-list').innerText(),/check battery|battery and signal|Quiet since|No check-in since/i);
 
  // Check while a fetch is running: it waits, gives the count while the detector looks,
@@ -112,14 +112,14 @@ const assert=require('node:assert/strict');
  await page.getByText('Already checking. Waiting for it to finish…').waitFor();
  await page.getByText(/^3 new photos came in\. Looking for animals in them…$/).waitFor({timeout:15000});
  await page.locator('.cam-sync-status--warn').waitFor({timeout:15000});
- assert.equal(await page.locator('.cam-sync-status').innerText(),'!\n3 new photos came in. Ana’s UBox: UBox refused the password. Re-enter it. Camera logins');
+ assert.equal(await page.locator('.cam-sync-status').innerText(),'3 new photos came in. Ana’s UBox: UBox refused the password. Re-enter it.\nCamera logins');
  assert.equal(await page.locator('.cam-sync-spinner').count(),0);
  assert.ok(await page.getByRole('button',{name:'Check for new photos'}).isEnabled());
  // Nothing new: the line is final straight away, never "… Looking for animals in them…".
  nothingNew=true;
  await page.getByRole('button',{name:'Check for new photos'}).click();
  await page.locator('.cam-sync-status--error').waitFor({timeout:15000});
- assert.equal(await page.locator('.cam-sync-status').innerText(),`!\nCouldn't fetch any photos. Leo’s cameras: ${unreachable} Camera logins`);
+ assert.equal(await page.locator('.cam-sync-status').innerText(),`Couldn't fetch any photos. Leo’s cameras: ${unreachable}\nCamera logins`);
  assert.equal(await page.locator('.cam-sync-spinner').count(),0);
  for(let i=0;i<60&&!(await page.getByRole('button',{name:'Check for new photos'}).isEnabled());i++)await page.waitForTimeout(250);
  assert.ok(await page.getByRole('button',{name:'Check for new photos'}).isEnabled(),'the check is over');
