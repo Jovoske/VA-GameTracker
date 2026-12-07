@@ -1,11 +1,6 @@
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
-import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
-import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise'
-import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
-import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
-import { SunHorizonIcon } from '@phosphor-icons/react/dist/csr/SunHorizon'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ageLabel, api } from '../api'
 import {
@@ -124,7 +119,6 @@ export default function NotificationSettings() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [feed, setFeed] = useState<Feed | null>(null)
-  const [said, setSaid] = useState<{ part: Part; text: string; err: boolean; done?: boolean } | null>(null)
   const support = pushSupport()
 
   // The save in the making: what changed since the last one went, whether one is on
@@ -132,7 +126,6 @@ export default function NotificationSettings() {
   const sRef = useRef(s)
   sRef.current = s
   const want = useRef<Changes>({})
-  const wantPart = useRef<Part>('species')
   const sending = useRef(false)
   const timer = useRef(0)
   const alive = useRef(true)
@@ -207,19 +200,11 @@ export default function NotificationSettings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // "Saved" is news for a few seconds; a failure stays until the next change.
-  useEffect(() => {
-    if (!said || said.err || !said.done) return
-    const t = window.setTimeout(() => setSaid(null), 6000)
-    return () => window.clearTimeout(t)
-  }, [said])
-
   /** Queue `changes` (each field whole, as the screen shows it now) and send them
    *  a moment after the last tap. */
-  function save(part: Part, changes: Changes) {
+  function save(changes: Changes) {
     Object.assign(want.current, changes)
-    wantPart.current = part
-    setSaid({ part, text: t('common.saving'), err: false })
+    say(t('common.saving'), 'busy')
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => void send(), SAVE_AFTER_MS)
   }
@@ -230,7 +215,6 @@ export default function NotificationSettings() {
     const body = want.current
     if (Object.keys(body).length === 0) return
     want.current = {}
-    const part = wantPart.current
     sending.current = true
     try {
       const saved = await api<Saved>('/notifications/settings', {
@@ -251,7 +235,7 @@ export default function NotificationSettings() {
         species: cur.species.map((x) => ({ ...x, selected: saved.species_ids.includes(x.id) })),
         quiet_start: saved.quiet_start, quiet_end: saved.quiet_end, plan_push: saved.plan_push,
       })
-      setSaid({ part, err: false, text: t('common.saved'), done: true })
+      say(t('common.saved'))
     } catch (e) {
       sending.current = false
       // What the server has wins over any tap still waiting: the screen shows it.
@@ -259,10 +243,7 @@ export default function NotificationSettings() {
       window.clearTimeout(timer.current)
       const asked = await showSaved()
       if (!alive.current) return
-      setSaid({
-        part, err: true,
-        text: `${failWords(e)} ${asked ? t('alertsSet.showSaved') : t('alertsSet.showSavedLast')}`,
-      })
+      say(`${failWords(e)} ${asked ? t('alertsSet.showSaved') : t('alertsSet.showSavedLast')}`, 'err')
     }
   }
 
@@ -276,17 +257,14 @@ export default function NotificationSettings() {
     setBusy(true)
     setMsg('')
     setS({ ...s, enabled: next, plan_push: withPlan || s.plan_push })
-    if (withPlan) setSaid({ part: 'plan', text: t('common.saving'), err: false })
+    if (withPlan) say(t('common.saving'), 'busy')
     let saved = false
     try {
       const changes = withPlan ? { enabled: next, plan_push: true } : { enabled: next }
       confirm(await api<Saved>('/notifications/settings', { method: 'PUT', body: JSON.stringify(changes), timeoutMs: 20_000 }))
       saved = true
       if (withPlan) {
-        setSaid({
-          part: 'plan', err: false,
-          text: t('alertsSet.planOn'),
-        })
+        say(t('alertsSet.planOn'))
       }
       if (next) {
         if (support.ok) {
@@ -299,7 +277,7 @@ export default function NotificationSettings() {
         setDevice('not_subscribed')
       }
     } catch (e) {
-      if (withPlan && !saved) setSaid({ part: 'plan', err: true, text: failWords(e) })
+      if (withPlan && !saved) say(failWords(e), 'err')
       else setMsg(saved ? (e as Error).message : failWords(e))
     }
     if (saved) await refreshSettings()
@@ -329,7 +307,7 @@ export default function NotificationSettings() {
     if (!cur) return
     const species = cur.species.map((x) => (x.id === sp.id ? { ...x, selected: !x.selected } : x))
     setS({ ...cur, species })
-    save('species', { species_ids: species.filter((x) => x.selected).map((x) => x.id) })
+    save({ species_ids: species.filter((x) => x.selected).map((x) => x.id) })
   }
 
   function setQuiet(start: string | null, end: string | null) {
@@ -337,10 +315,10 @@ export default function NotificationSettings() {
     if (!cur) return
     setS({ ...cur, quiet_start: start, quiet_end: end })
     if (start && end && start === end) {
-      setSaid({ part: 'quiet', err: true, text: t('alertsSet.quietSame') })
+      say(t('alertsSet.quietSame'), 'err')
       return
     }
-    save('quiet', start && end ? { quiet: true, quiet_start: start, quiet_end: end } : { quiet: false })
+    save(start && end ? { quiet: true, quiet_start: start, quiet_end: end } : { quiet: false })
   }
 
   function setPlan(on: boolean) {
@@ -349,7 +327,7 @@ export default function NotificationSettings() {
     // The plan is sent to people with Alerts on: turning it on turns Alerts on too.
     if (on && !cur.enabled) return void setEnabled(true, true)
     setS({ ...cur, plan_push: on })
-    save('plan', { plan_push: on })
+    save({ plan_push: on })
   }
 
   async function sendTest() {
@@ -382,154 +360,129 @@ export default function NotificationSettings() {
   else if (device === 'unconfirmed') deviceLine = t('alertsSet.unconfirmed')
   else deviceLine = t('alertsSet.notYet')
 
-  const saidUnder = (part: Part) => said?.part === part && (
-    <p className={`switch-said${said.err ? ' switch-said--err' : ''}`} role={said.err ? 'alert' : 'status'}>{said.text}</p>
-  )
+  const quietId = 'quiet-from'
+  const summary = !s ? undefined
+    : !s.enabled ? t('common.off')
+    : s.species.length > 0 ? t('alertsSet.summary', { n: selected, count: s.species.length }) : undefined
 
   return (
-    <SettingsSection id="notifications" title={t('alertsSet.title')}
-      summary={s && s.species.length > 0 ? t('alertsSet.summary', { n: selected, count: s.species.length }) : undefined}>
-      <p className="settings-hint">{rhythmHint()}</p>
+    <SettingsSection id="notifications" icon={<BellIcon size={20} />} title={t('alertsSet.title')} summary={summary}>
+      <p className="set-hint">{rhythmHint()}</p>
 
       {loadErr && !s ? (
-        <div role="alert" style={{ fontSize: 13, color: 'var(--skip)', padding: '8px 0' }}>
-          {t('alertsSet.couldnt', { why: loadErr })}
+        <div className="notice notice--danger" role="alert">
+          <WarningIcon size={20} aria-hidden="true" />
+          <div className="notice-body"><span className="notice-text">{t('alertsSet.couldnt', { why: loadErr })}</span></div>
         </div>
       ) : !s ? (
-        <div style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 0' }}>{t('common.loading')}</div>
+        <div className="set-wait" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></div>
       ) : (
         <>
-          {/* The same whole-row switch as the cameras below and the map's sheets. */}
-          <SwitchRow label={t('alertsSet.alerts')} note={deviceLine} on={s.enabled} disabled={busy} onChange={() => setEnabled(!s.enabled)} />
-
-          {s.enabled && support.ok && perm !== 'denied' && (device === 'not_subscribed' || device === 'unconfirmed') && (
-            <div style={{ padding: '4px 0 8px' }}>
-              {device === 'not_subscribed' ? (
-                <button onClick={subscribeHere} disabled={busy} style={smallBtn}>
-                  {t('alertsSet.getHere')}
-                </button>
-              ) : (
-                <button onClick={() => void checkDevice()} disabled={busy} style={smallBtn}>
-                  {t('alertsSet.checkAgain')}
-                </button>
-              )}
+          <div className="set-list">
+            {/* The same whole-row switch as the cameras below and the map's sheets. */}
+            <SwitchRow label={t('alertsSet.alerts')} note={deviceLine} on={s.enabled} disabled={busy} onChange={() => setEnabled(!s.enabled)} />
+            <div className="set-inline">
+              <div className="set-actions">
+                {s.enabled && support.ok && perm !== 'denied' && device === 'not_subscribed' && (
+                  <button type="button" className="btn btn--small btn--inline" onClick={subscribeHere} disabled={busy}>{t('alertsSet.getHere')}</button>
+                )}
+                {s.enabled && support.ok && perm !== 'denied' && device === 'unconfirmed' && (
+                  <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={() => void checkDevice()} disabled={busy}>{t('alertsSet.checkAgain')}</button>
+                )}
+                {device === 'subscribed' && (
+                  <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={sendTest} disabled={busy}
+                    title={t('alertsSet.testTitle')}>{t('alertsSet.test')}</button>
+                )}
+              </div>
+              {msg && <p className="set-note" role="status">{msg}</p>}
             </div>
-          )}
-
-          <SwitchRow label={t('alertsSet.plan')} on={s.enabled && s.plan_push} onChange={setPlan} disabled={busy}
-            note={s.enabled ? t('alertsSet.planNote') : t('alertsSet.planNoteOff')} />
-          {saidUnder('plan')}
-
-          <div className="sect" style={{ marginTop: 14, marginBottom: 4 }}>
-            {t('alertsSet.whichAnimals')}
+            <SwitchRow label={t('alertsSet.plan')} on={s.enabled && s.plan_push} onChange={setPlan} disabled={busy}
+              note={s.enabled ? t('alertsSet.planNote') : t('alertsSet.planNoteOff')} />
           </div>
+
+          <h4 className="set-sub">{t('alertsSet.whichAnimals')}</h4>
           {s.species.length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--text-dim)', padding: '8px 0' }}>
-              {t('alertsSet.noAnimals')}
-            </div>
+            <p className="set-hint">{t('alertsSet.noAnimals')}</p>
           ) : (
-            s.species.map((sp) => (
-              <SwitchRow key={sp.id} label={sp.common_name} on={sp.selected}
-                note={t('alertsSet.sightings', { count: sp.detections })} onChange={() => toggleSpecies(sp)} />
-            ))
+            <div className="set-list">
+              {s.species.map((sp) => (
+                <SwitchRow key={sp.id} label={sp.common_name} on={sp.selected}
+                  note={t('alertsSet.sightings', { count: sp.detections })} onChange={() => toggleSpecies(sp)} />
+              ))}
+            </div>
           )}
-          {saidUnder('species')}
 
           {s.cameras.length > 0 && (
             <>
-              <div className="sect" style={{ marginTop: 14, marginBottom: 4 }}>
-                {t('nav.cameras')}
+              <h4 className="set-sub">{t('nav.cameras')}</h4>
+              <p className="set-hint">{camerasHint(s.cameras)}</p>
+              <div className="set-list">
+                {s.cameras.map((c) => (
+                  <CameraAlertRow
+                    key={c.id}
+                    id={c.id}
+                    name={c.name}
+                    alerts={c.alerts}
+                    onSaid={(text, err) => say(text, err ? 'err' : 'ok')}
+                    onSaved={(r) => {
+                      const mark = (cur: Settings) => ({
+                        ...cur, cameras: cur.cameras.map((x) => (x.id === c.id ? { ...x, alerts: r.alerts } : x)),
+                      })
+                      if (confirmed.current) confirmed.current = mark(confirmed.current)
+                      setS((cur) => cur && mark(cur))
+                    }}
+                  />
+                ))}
               </div>
-              <p className="settings-hint">{camerasHint(s.cameras)}</p>
-              {s.cameras.map((c) => (
-                <CameraAlertRow
-                  key={c.id}
-                  id={c.id}
-                  name={c.name}
-                  alerts={c.alerts}
-                  onSaved={(r) => {
-                    const mark = (cur: Settings) => ({
-                      ...cur, cameras: cur.cameras.map((x) => (x.id === c.id ? { ...x, alerts: r.alerts } : x)),
-                    })
-                    if (confirmed.current) confirmed.current = mark(confirmed.current)
-                    setS((cur) => cur && mark(cur))
-                  }}
-                />
-              ))}
             </>
           )}
 
-          <div className="sect" style={{ marginTop: 14, marginBottom: 4 }}>
-            {t('alertsSet.when')}
+          <h4 className="set-sub">{t('alertsSet.when')}</h4>
+          <p className="set-hint">{t('alertsSet.whileSitting')}</p>
+          <div className="set-list">
+            <SwitchRow label={t('alertsSet.quiet')} on={quietOn}
+              onChange={(on) => (on ? setQuiet(QUIET_DEFAULT.start, QUIET_DEFAULT.end) : setQuiet(null, null))}
+              note={quietOn ? t('alertsSet.quietOn', { from: s.quiet_start, to: s.quiet_end }) : t('alertsSet.quietOff')} />
           </div>
-          <p className="settings-hint">{t('alertsSet.whileSitting')}</p>
-          <SwitchRow label={t('alertsSet.quiet')} on={quietOn}
-            onChange={(on) => (on ? setQuiet(QUIET_DEFAULT.start, QUIET_DEFAULT.end) : setQuiet(null, null))}
-            note={quietOn ? t('alertsSet.quietOn', { from: s.quiet_start, to: s.quiet_end }) : t('alertsSet.quietOff')} />
           {quietOn && (
             <div className="quiet-hours">
-              <label>
-                <span>{t('alertsSet.from')}</span>
-                <input className="input" type="time" required value={s.quiet_start ?? ''}
+              <div className="field">
+                <label className="field-label" htmlFor={quietId}>{t('alertsSet.from')}</label>
+                <input id={quietId} className="input" type="time" required value={s.quiet_start ?? ''}
                   onChange={(e) => e.target.value && setQuiet(e.target.value, s.quiet_end)} />
-              </label>
-              <label>
-                <span>{t('alertsSet.to')}</span>
-                <input className="input" type="time" required value={s.quiet_end ?? ''}
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="quiet-to">{t('alertsSet.to')}</label>
+                <input id="quiet-to" className="input" type="time" required value={s.quiet_end ?? ''}
                   onChange={(e) => e.target.value && setQuiet(s.quiet_start, e.target.value)} />
-              </label>
+              </div>
             </div>
           )}
-          {saidUnder('quiet')}
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-            <button
-              onClick={sendTest}
-              disabled={busy || device !== 'subscribed'}
-              style={{ ...smallBtn, opacity: device !== 'subscribed' ? 0.6 : 1 }}
-              title={device === 'subscribed' ? t('alertsSet.testTitle') : t('alertsSet.testFirst')}
-            >
-              {t('alertsSet.test')}
-            </button>
-            {msg && <div role="status" style={{ fontSize: 13, color: 'var(--text-dim)', flex: 1, minWidth: 0 }}>{msg}</div>}
-          </div>
 
           {feed && feed.items.length > 0 && (
             <>
-              <div className="sect" style={{ marginTop: 16, marginBottom: 4 }}>
-                {t('alertsSet.recent')}
-              </div>
-              {feed.items.map((n) => {
-                const how = n.updates
-                  ? {
-                      text: t('alertsSet.quietUpdates', { count: n.updates }),
-                      why: t('alertsSet.quietUpdatesWhy'),
-                      warn: false,
-                    }
-                  : n.push_status && DELIVERY[n.push_status]
-                    ? { ...DELIVERY[n.push_status], text: t(DELIVERY[n.push_status].text), why: t(DELIVERY[n.push_status].why) }
-                    : undefined
-                return (
-                  <div key={n.id} style={{ ...row, alignItems: 'flex-start' }}>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      {n.url ? (
-                        <Link to={n.url} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14, color: 'var(--text)', textDecoration: 'underline', textUnderlineOffset: 3 }}>{n.title}</Link>
-                      ) : (
-                        <div style={{ fontSize: 14 }}>{n.title}</div>
-                      )}
-                      <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.4 }}>{n.body}</div>
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <div>{ageLabel(n.updated_at || n.created_at)}</div>
-                      {how && (
-                        <div title={how.why} style={{ color: how.warn ? 'var(--marginal)' : undefined }}>
-                          {how.text}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+              <h4 className="set-sub">{t('alertsSet.recent')}</h4>
+              <ul className="set-list">
+                {feed.items.map((n) => {
+                  const how = n.updates
+                    ? { text: t('alertsSet.quietUpdates', { count: n.updates }), why: t('alertsSet.quietUpdatesWhy'), warn: false }
+                    : n.push_status && DELIVERY[n.push_status]
+                      ? { ...DELIVERY[n.push_status], text: t(DELIVERY[n.push_status].text), why: t(DELIVERY[n.push_status].why) }
+                      : undefined
+                  return (
+                    <li key={n.id} className="set-item alert-line">
+                      <div className="row-main">
+                        {n.url ? <Link className="row-label" to={n.url}>{n.title}</Link> : <span className="row-label">{n.title}</span>}
+                        <span className="row-sub">{n.body}</span>
+                      </div>
+                      <div className="alert-when">
+                        <span>{ageLabel(n.updated_at || n.created_at)}</span>
+                        {how && <span className={`badge badge--plain${how.warn ? ' badge--warn' : ''}`} title={how.why}>{how.text}</span>}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
             </>
           )}
         </>

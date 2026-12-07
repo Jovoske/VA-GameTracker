@@ -9,16 +9,26 @@ can read the last few in Settings without opening a log file.
 Anyone can post, signed in or not (the login screen can break too), so it is
 rate-limited per person and, for everyone not signed in, all together. A phone
 stuck in a crash loop costs a handful of rows, not a full disk.
+
+Only faults in the app are worth an owner's attention. The phone leaves out what is
+not one (src/crash.ts), and so does this end, for builds older than that: no
+signal, a request that timed out or was called off, the browser's own notices,
+extensions' scripts. The same fault again from the same phone within the hour is
+not kept twice, reports older than KEEP_DAYS are let go, and Settings reads them
+grouped: one line per fault, with how often and on how many phones (`groups`),
+cleared there once dealt with.
 """
 from __future__ import annotations
 
+import hashlib
+import re
 import threading
 import time
 from collections import deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ValidationError, field_validator
 from sqlalchemy import delete, func, select
@@ -44,6 +54,40 @@ MAX_BODY = 16_000  # bytes; a report is a message and a stack, never more
 # whose clock is far out is not believed: the report keeps its arrival time.
 OLDEST_CLAIM = timedelta(days=30)
 CLOCK_SLACK = timedelta(minutes=10)
+# Reports are let go after this long: what broke a month ago and never again is history.
+KEEP_DAYS = 30
+# The same fault from the same phone within this long is the same report.
+SAME_WITHIN = timedelta(hours=1)
+
+# Not faults in the app (src/crash.ts leaves these out too; older builds did not):
+# no answer from the network in each browser's words, a request the app called off,
+# the browser's own notices, another site's or an extension's script.
+_NOISE = re.compile(
+    r"^(TypeError: )?(Failed to fetch|Load failed|NetworkError when attempting to fetch"
+    r"|Network request failed|The network connection was lost|The Internet connection"
+    r" appears to be offline|cancelled$)"
+    r"|AbortError|The (operation|user|request) (was )?abort|signal is aborted"
+    r"|ResizeObserver loop|^Script error\.?$|^You were signed out",
+    re.IGNORECASE,
+)
+_CHUNK = re.compile(r"dynamically imported module|Importing a module script failed", re.I)
+_EXTENSION = re.compile(r"(chrome|moz|safari(-web)?)-extension:|webkit-masked-url:")
+
+
+def is_noise(message: str, stack: str | None) -> bool:
+    """Whether a report is a condition of the day (no signal, a timeout) or someone
+    else's script, and not a fault in the app."""
+    if _NOISE.search(message or "") and not _CHUNK.search(message or ""):
+        return True
+    return bool(_EXTENSION.search(stack or ""))
+
+
+def fault_key(kind: str, message: str) -> str:
+    """One fault, whatever numbers are in its message (an id, a size, a line): what
+    Settings groups by and clears by."""
+    kind = "error" if kind == "rejection" else kind
+    words = re.sub(r"[0-9a-f]{8,}|\d+", "#", message or "", flags=re.I)
+    return hashlib.sha1(f"{kind}|{words}".encode()).hexdigest()[:16]
 
 _hits: dict[str, deque[float]] = {}
 _lock = threading.Lock()
@@ -177,9 +221,14 @@ def report(
     if not _allow(key, PER_PERSON if user else ANONYMOUS):
         raise HTTPException(429, t("crash.too_many"))
 
+    if is_noise(body.message, body.stack):
+        return {"status": "ignored"}
     ua = (request.headers.get("user-agent") or "")[:300] or None
-    when = happened_at(body.at, datetime.now(UTC))
-    log.warning(
+    now = datetime.now(UTC)
+    when = happened_at(body.at, now)
+    # A fault on a phone is not the server's problem: INFO, not the service's
+    # warnings. It is kept for Settings below; the log has it for the record.
+    log.info(
         "client_error",
         kind=body.kind,
         happened_at=when.isoformat() if when else None,
@@ -193,18 +242,38 @@ def report(
     if user is None:
         return {"status": "logged"}
 
+    message = body.message or "(no message)"
+    again = db.execute(
+        select(ClientError.id).where(
+            ClientError.user_id == user.id, ClientError.kind == body.kind,
+            ClientError.message == message, ClientError.build == body.build,
+            ClientError.created_at > now - SAME_WITHIN,
+        ).limit(1)
+    ).first()
+    if again is not None:
+        return {"status": "seen"}
     db.add(ClientError(
-        user_id=user.id, kind=body.kind, message=body.message or "(no message)",
+        user_id=user.id, kind=body.kind, message=message,
         stack=body.stack, route=body.route, build=body.build, user_agent=ua,
         happened_at=when,
     ))
     db.flush()
+    _let_go(db, now)
+    db.commit()
+    return {"status": "saved"}
+
+
+def _let_go(db: Session, now: datetime) -> None:
+    """Keep the newest KEEP, none older than KEEP_DAYS."""
+    db.execute(delete(ClientError).where(ClientError.created_at < now - timedelta(days=KEEP_DAYS)))
     db.execute(delete(ClientError).where(ClientError.id.in_(
         select(ClientError.id).order_by(ClientError.created_at.desc(), ClientError.id)
         .offset(KEEP)
     )))
-    db.commit()
-    return {"status": "saved"}
+
+
+def _iso(at: datetime | None) -> str | None:
+    return at.isoformat() if isinstance(at, datetime) else None
 
 
 @router.get("/client-errors")
@@ -242,3 +311,62 @@ def recent(
         }
         for e, u in rows
     ]
+
+
+@router.get("/client-errors/groups")
+def groups(
+    _: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[dict]:
+    """What broke on phones, one entry per fault, the most recent first: how many
+    times it was reported and from how many phones, when first and last, the pages
+    and builds it was on, the people, and the newest report's detail. `key` clears
+    it (DELETE /client-errors?key=)."""
+    _let_go(db, datetime.now(UTC))
+    db.commit()
+    rows = db.execute(
+        select(ClientError, User).outerjoin(User, User.id == ClientError.user_id)
+        .order_by(func.coalesce(ClientError.happened_at, ClientError.created_at).desc(),
+                  ClientError.id)
+    ).all()
+    out: dict[str, dict] = {}
+    for e, u in rows:
+        key = fault_key(e.kind, e.message)
+        at = e.happened_at or e.created_at
+        g = out.get(key)
+        if g is None:
+            g = out[key] = {
+                "key": key, "kind": "error" if e.kind == "rejection" else e.kind,
+                "message": e.message, "stack": e.stack, "count": 0,
+                "first_at": _iso(at), "last_at": _iso(at), "reported_at": _iso(e.created_at),
+                "_phones": set(), "people": [], "devices": [], "routes": [], "builds": [],
+            }
+        g["count"] += 1
+        g["first_at"] = _iso(at)  # newest first: the last one seen is the first
+        g["_phones"].add((e.user_id, e.user_agent))
+        who = name_for(u) if u is not None else t("people.removed")
+        for field, value in (("people", who), ("devices", device_of(e.user_agent)),
+                             ("routes", e.route), ("builds", e.build)):
+            if value and value not in g[field]:
+                g[field].append(value)
+    for g in out.values():
+        g["phones"] = len(g.pop("_phones"))
+    return list(out.values())
+
+
+@router.delete("/client-errors", status_code=204)
+def clear(
+    _: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+    key: Annotated[str | None, Query(max_length=32)] = None,
+) -> Response:
+    """Clear what has been dealt with: one fault (`key`, from `groups`), or all."""
+    if key is None:
+        db.execute(delete(ClientError))
+    else:
+        rows = db.execute(select(ClientError.id, ClientError.kind, ClientError.message)).all()
+        ids = [e.id for e in rows if fault_key(e.kind, e.message) == key]
+        if ids:
+            db.execute(delete(ClientError).where(ClientError.id.in_(ids)))
+    db.commit()
+    return Response(status_code=204)

@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import routes_client_errors
+from app.core.logging import parse_line
 from app.core.security import create_access_token
 from app.frontend import FOREVER, FRESH, mount_frontend
 from app.models import Camera, ClientError, Detection, Estate, Image, Species, User
@@ -81,8 +82,9 @@ def test_a_signed_in_phone_report_is_logged_kept_and_listed_for_admins(client, p
                     headers={**_auth(people["member"]), "User-Agent": IPHONE})
     assert r.status_code == 202 and r.json() == {"status": "saved"}
 
-    logged = [json.loads(line) for line in capsys.readouterr().out.splitlines()
-              if '"client_error"' in line]
+    said = capsys.readouterr()
+    logged = [x for x in map(parse_line, (said.out + said.err).splitlines())
+              if x and x["event"] == "client_error"]
     assert logged and logged[-1]["route"] == "/map" and logged[-1]["device"] == "iPhone"
     assert logged[-1]["user"] == str(people["member"].id)
 
@@ -110,7 +112,9 @@ def test_a_report_without_a_good_token_is_logged_but_not_kept(client, people, db
     for headers in ({}, {"Authorization": "Bearer not-a-token"}):
         r = client.post("/api/client-errors", json=_report(route="/login"), headers=headers)
         assert r.status_code == 202 and r.json() == {"status": "logged"}
-    assert capsys.readouterr().out.count('"client_error"') == 2
+    said = capsys.readouterr()
+    assert sum(1 for x in map(parse_line, (said.out + said.err).splitlines())
+               if x and x["event"] == "client_error") == 2
     assert db_session.query(ClientError).count() == 0
 
 
@@ -166,7 +170,8 @@ def test_a_crash_loop_is_cut_off_per_person_and_strangers_share_a_limit(client, 
     anon = [client.post("/api/client-errors", json=_report()).status_code
             for _ in range(routes_client_errors.ANONYMOUS + 1)]
     assert anon[-1] == 429 and anon.count(202) == routes_client_errors.ANONYMOUS
-    assert db_session.query(ClientError).count() == routes_client_errors.PER_PERSON + 1
+    # The same fault from the same phone within the hour is one report, not twelve.
+    assert db_session.query(ClientError).count() == 2
 
 
 def test_the_window_slides():
@@ -344,3 +349,70 @@ def test_overview_counts_every_visible_photo_once_by_hour_and_camera(client, peo
         {"name": "Charca", "sightings": 3}, {"name": "Solana", "sightings": 1},
     ]
     assert d["totals"]["cameras"] == 2
+
+
+# ── only faults, once, grouped, and cleared once dealt with ─────────────────
+
+
+@requires_db
+def test_no_signal_and_other_peoples_scripts_are_not_kept(client, people, db_session):
+    member = _auth(people["member"])
+    for over in (
+        {"kind": "rejection", "message": "TypeError: Failed to fetch"},
+        {"kind": "rejection", "message": "Load failed"},
+        {"kind": "rejection", "message": "NetworkError when attempting to fetch resource."},
+        {"kind": "rejection", "message": "AbortError: The operation was aborted."},
+        {"kind": "error",
+         "message": "ResizeObserver loop completed with undelivered notifications."},
+        {"kind": "error", "message": "Script error."},
+        {"kind": "error", "message": "x is undefined",
+         "stack": "at chrome-extension://abc/inject.js:1"},
+    ):
+        r = client.post("/api/client-errors", json=_report(**over), headers=member)
+        assert r.status_code == 202 and r.json() == {"status": "ignored"}, over
+    assert db_session.query(ClientError).count() == 0
+    # A file of the app that did not arrive is not "no signal".
+    r = client.post("/api/client-errors", json=_report(), headers=member)
+    assert r.json() == {"status": "saved"}
+
+
+@requires_db
+def test_settings_reads_one_line_per_fault_and_clears_what_was_dealt_with(
+    client, people, db_session,
+):
+    admin = _auth(people["admin"])
+    undefined = "Cannot read properties of undefined (reading 'x') "
+    for who, message, ua in (("member", undefined + "12", IPHONE),
+                             ("viewer", undefined + "40", None),
+                             ("member", "Map broke", IPHONE)):
+        headers = {**_auth(people[who]), **({"User-Agent": ua} if ua else {})}
+        client.post("/api/client-errors", headers=headers,
+                    json=_report(kind="render", message=message, route="/stands"))
+    groups = client.get("/api/client-errors/groups", headers=admin).json()
+    assert [g["count"] for g in groups] == [1, 2]
+    two = groups[1]
+    assert two["phones"] == 2 and two["routes"] == ["/stands"] and two["builds"] == ["b1"]
+    assert sorted(two["people"]) == ["Ana", "Pedro"]
+    assert sorted(two["devices"]) == ["Unknown device", "iPhone"]
+    member = _auth(people["member"])
+    assert client.get("/api/client-errors/groups", headers=member).status_code == 403
+    assert client.delete(f"/api/client-errors?key={two['key']}",
+                         headers=member).status_code == 403
+
+    assert client.delete(f"/api/client-errors?key={two['key']}", headers=admin).status_code == 204
+    left = client.get("/api/client-errors/groups", headers=admin).json()
+    assert [g["message"] for g in left] == ["Map broke"]
+    assert client.delete("/api/client-errors", headers=admin).status_code == 204
+    assert client.get("/api/client-errors/groups", headers=admin).json() == []
+
+
+@requires_db
+def test_reports_older_than_a_month_are_let_go(client, people, db_session):
+    client.post("/api/client-errors", json=_report(message="long ago"),
+                headers=_auth(people["member"]))
+    old = db_session.query(ClientError).one()
+    old.created_at = datetime.now(UTC) - timedelta(days=routes_client_errors.KEEP_DAYS + 1)
+    db_session.commit()
+    admin = _auth(people["admin"])
+    assert client.get("/api/client-errors/groups", headers=admin).json() == []
+    assert db_session.query(ClientError).count() == 0

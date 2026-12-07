@@ -244,7 +244,7 @@ const assert=require('node:assert/strict');
  await add.dblclick();await page.getByText('Added maria@x.es. They sign in with that email and password.').waitFor();
  assert.equal(writes.filter(w=>w.path==='/api/users'&&w.method==='POST').length,1,'one add for a double tap');
  await openSection(page,/^Password/);
- await page.getByLabel('Current password').fill('old-password-1');await page.getByLabel('New password').fill('new-password-1');
+ await page.getByLabel('Current password').fill('old-password-1');await page.getByLabel('New password').fill('new-password-1');await page.getByLabel('Confirm password').fill('new-password-1');
  await page.getByRole('button',{name:'Change password'}).dblclick();
  await page.getByText('Changed. Other phones are signed out.').waitFor();
  assert.equal(writes.filter(w=>w.path==='/api/auth/change-password').length,1,'one change for a double tap');

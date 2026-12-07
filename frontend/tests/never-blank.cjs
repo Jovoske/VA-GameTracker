@@ -164,10 +164,12 @@ const server=http.createServer((req,res)=>{
  {
   const ctx=await context(),page=await open(ctx);
   await page.goto(base+'/');await page.locator('.tn-verdict').waitFor();
+  const before=reports.length;
   set({missing:/\/assets\/Map-.*\.js$/,missingOnce:true});
   await tab(page,'Map');await page.locator('.maplibregl-canvas').waitFor({timeout:30000});
   assert.ok(await page.evaluate(()=>sessionStorage.getItem('gs_reloaded_at')),'a map file deleted by a deploy: one reload by itself, then the map');
-  assert.ok(reports.some(r=>r.kind==='chunk'&&r.route==='/map'),'and it was reported');
+  await page.waitForTimeout(1000);
+  assert.ok(!reports.slice(before).some(r=>r.kind==='chunk'),'a file the reload brought back is no bug: not reported');
   await ctx.close();
  }
  {
@@ -176,6 +178,8 @@ const server=http.createServer((req,res)=>{
   set({missing:/\/assets\/Map-.*\.js$/});
   await tab(page,'Map');await page.locator('.crashed').waitFor({timeout:30000});
   await page.waitForFunction(()=>/still didn’t load/.test(document.querySelector('.crashed').textContent),null,{timeout:15000});
+  for(let i=0;i<20&&!reports.some(r=>r.kind==='chunk'&&r.route==='/map');i++)await page.waitForTimeout(250);
+  assert.ok(reports.some(r=>r.kind==='chunk'&&r.route==='/map'),'a file still missing after the reload is reported');
   assert.equal(await page.locator('nav.tabbar > a').count(),4,'a file that stays missing: a message, the tab bar kept');
   await tab(page,'Stands');await page.locator('.stand-entry').first().waitFor();
   assert.equal(await page.locator('.crashed').count(),0,'another tab clears it');

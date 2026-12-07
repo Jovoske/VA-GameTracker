@@ -234,11 +234,19 @@ def runner(monkeypatch):
 
 
 class _NullSession:
+    """A session that answers the run's "is the database there?" and nothing else."""
+
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
         return False
+
+    def execute(self, *_a, **_k):
+        return None
+
+    def rollback(self):
+        pass
 
 
 def test_plan_waits_for_a_running_sync_instead_of_skipping(runner):
@@ -288,7 +296,7 @@ def test_a_check_queued_behind_another_job_waits_once_and_runs_when_it_ends(
 def test_every_run_writes_its_log_to_a_file(runner):
     pipeline, ran = runner
     assert pipeline.main(["sync"]) == 0
-    assert ran[0] == ("log", {"log_file": jobs.log_dir() / "pipeline.log"})
+    assert ran[0] == ("log", {"log_file": jobs.log_dir() / "pipeline.log", "job": "sync"})
 
 
 def test_the_sex_pass_has_a_lock_of_its_own_and_never_blocks_a_sync(runner):
@@ -328,13 +336,15 @@ def test_a_crash_is_logged_and_the_lock_released(runner, monkeypatch):
 def test_log_file_gets_the_run_output(tmp_path):
     import structlog
 
-    from app.core.logging import configure_logging
+    from app.core.logging import configure_logging, parse_line
 
     path = tmp_path / "logs" / "pipeline.log"
     try:
         configure_logging(log_file=path)
         structlog.get_logger("fresh").info("pipeline.skip_locked", mode="plan")
-        assert '"pipeline.skip_locked"' in path.read_text()
+        lines = [parse_line(x) for x in path.read_text().splitlines()]
+        assert any(x and x["event"] == "pipeline.skip_locked" and x["mode"] == "plan"
+                   and x["level"] == "info" for x in lines)
     finally:
         configure_logging()
 

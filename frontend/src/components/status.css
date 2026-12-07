@@ -1,0 +1,55 @@
+/* Settings → System and Problems on phones (ServerStatus, PhoneProblems), and the
+   page that broke (ErrorBoundary). Built from ui.css's rows, badges, notices and
+   folds; only what those three need on top is here. */
+
+/* Lines of plain words under a section's heading. */
+.status-lines { display: grid; gap: var(--s-3); }
+.status-line { margin: 0; font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+.status-line--main { color: var(--text); }
+/* A notice whose whole message is one sentence: in the text colour, not dimmed. */
+.status-notice-text { color: var(--text); }
+.status-head { margin-bottom: var(--s-3); }
+
+/* Rows inside a Settings section run to its edges, so their hairlines line up
+   with the section's own. */
+.status-list { margin: 0 calc(-1 * var(--s-4)); }
+.status-list + .status-list > .row:first-child::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; border-top: 1px solid var(--border); }
+.status-row { align-items: flex-start; }
+.status-row > .badge, .status-row > .row-value { margin-top: 2px; flex-shrink: 0; }
+.status-row > .row-value { flex-shrink: 1; }
+/* What is wrong reads in the text colour; the badge beside it carries the alarm. */
+.row-sub.status-sub--warn, .row-sub.status-sub--danger { color: var(--text); }
+
+/* The technical detail behind a fold. */
+.status-fold > summary { min-height: 44px; font-size: var(--fs-caption); }
+.status-detail { margin: 0 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+.status-pre {
+  margin: var(--s-1) 0 0; padding: 10px 12px; max-height: 220px; overflow: auto; overscroll-behavior: contain;
+  background: var(--surface-2); border-radius: var(--r-ctl);
+  font-size: var(--fs-micro); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.status-fold .facts { margin-bottom: var(--s-2); }
+.status-fold .facts dt, .status-fold .facts dd { font-size: var(--fs-caption); }
+
+/* Problems on phones. */
+.phone-problem-head { font-weight: 600; }
+.phone-problem-actions { margin-top: var(--s-1); }
+.phone-problems-clear { margin-top: var(--s-2); }
+.phone-problem-skeleton { width: 70%; }
+.phone-problem-skeleton--short { width: 45%; }
+
+/* A page that broke: the message and a way on, never a black screen. */
+.crashed-page { max-width: 560px; margin: 0 auto; }
+.crashed {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: var(--s-2); padding: var(--s-8) var(--s-4) var(--s-6); margin: var(--s-2) 0 var(--s-4);
+  /* Mid-screen, so Reload is under the thumb and not at the top edge. */
+  min-height: 60dvh; justify-content: center;
+}
+.crashed-icon { color: var(--text-faint); margin-bottom: var(--s-1); }
+.crashed-spinner { width: 32px; height: 32px; border-width: 3px; margin-bottom: var(--s-2); }
+.crashed-title { margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: -0.01em; }
+.crashed-text { margin: 0; max-width: 40ch; font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+.crashed-actions { display: grid; gap: var(--s-2); width: 100%; max-width: 360px; margin-top: var(--s-4); }
+.crashed-home { text-decoration: none; }
+.crashed--busy { flex-direction: row; justify-content: center; padding: var(--s-6) var(--s-4); }

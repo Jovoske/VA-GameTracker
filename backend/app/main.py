@@ -1,4 +1,6 @@
 """FastAPI application entrypoint."""
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -32,7 +34,10 @@ from app.core.logging import configure_logging
 from app.i18n import LanguageMiddleware
 from app.version import __version__
 
-configure_logging()
+# Lines say "api"; the requests answered go to their own file when serve.py names
+# one (GAMESENSE_ACCESS_LOG), so the service's log is what happened and what went
+# wrong, not a line per photo shown.
+configure_logging(job="api", access_file=os.environ.get("GAMESENSE_ACCESS_LOG") or None)
 
 # The interactive docs are a map of every endpoint, admin ones included: off on the
 # public address unless ENABLE_API_DOCS is set (audit K-12).

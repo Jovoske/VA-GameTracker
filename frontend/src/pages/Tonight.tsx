@@ -127,7 +127,7 @@ type Alert = { type: string; severity: string; title: string; text: string; came
 type SpeciesOpt = { id: string; common_name: string; huntable: boolean; detections: number }
 
 const hh = (n: number) => String(n).padStart(2, '0') + ':00'
-const hours = (w: Window) => w ? t('tonight.hoursSpan', { from: w.start ?? hh(w.start_hour), to: w.end ?? hh(w.end_hour) }) : t('tonight.notSeenSit')
+const hours = (w: Window) => w ? t('tonight.fromTo', { from: w.start ?? hh(w.start_hour), to: w.end ?? hh(w.end_hour) }) : t('tonight.notSeenSit')
 /** Which stand and when the wind line is for: "Puente, for 20:41" or "Puente, now".
  *  Only a call has a time: "isn't on the map yet" is not a verdict for 20:41. */
 const windFor = (w: Wind) => [w.stand, isCall(w.status) && (w.now ? t('wind.now') : w.at_local && t('wind.forTime', { time: w.at_local }))].filter(Boolean).join(', ')

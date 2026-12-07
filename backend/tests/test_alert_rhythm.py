@@ -719,6 +719,9 @@ def test_the_notify_run_never_waits_behind_the_photo_check(monkeypatch):
         def rollback(self):
             pass
 
+        def execute(self, *_a, **_k):
+            return None
+
     monkeypatch.setattr(pipeline, "configure_logging", lambda **kw: None)
     monkeypatch.setattr(pipeline, "SessionLocal", lambda: _Null())
     monkeypatch.setattr("app.notifications.hold.deliver_held", lambda db: ran.append("held"))

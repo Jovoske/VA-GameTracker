@@ -179,6 +179,7 @@ Set-Svc $svcRecv AppStdout "$logs\ftp-receiver.log"
 Set-Svc $svcRecv AppStderr "$logs\ftp-receiver.log"
 Set-Svc $svcRecv AppRotateFiles 1
 Set-Svc $svcRecv AppRotateBytes 10485760
+Set-Svc $svcRecv AppRotateOnline 1
 Set-Svc $svcRecv AppExit Default Restart
 Set-Svc $svcRecv AppRestartDelay 5000
 Set-Svc $svcRecv Start SERVICE_AUTO_START
@@ -192,6 +193,7 @@ Set-Svc $svcImport AppStdout "$logs\ftp-importer.log"
 Set-Svc $svcImport AppStderr "$logs\ftp-importer.log"
 Set-Svc $svcImport AppRotateFiles 1
 Set-Svc $svcImport AppRotateBytes 10485760
+Set-Svc $svcImport AppRotateOnline 1
 Set-Svc $svcImport AppExit Default Restart
 Set-Svc $svcImport AppRestartDelay 5000
 Set-Svc $svcImport Start SERVICE_AUTO_START

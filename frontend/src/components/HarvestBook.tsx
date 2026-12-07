@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type Failure, api, getToken, peek, plainWords } from '../api'
 import { type Key, cap, fmtDate, fmtNumber, t } from '../i18n'
 import { HarvestForm, type HarvestLine, lineWords } from './Harvest'
@@ -64,7 +65,7 @@ async function downloadSeason(season: number): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
-export default function HarvestBook({ admin }: { admin: boolean }) {
+export default function HarvestBook({ admin, icon }: { admin: boolean; icon?: ReactNode }) {
   const [season, setSeason] = useState<number | null>(null)
   const path = season == null ? '/harvests' : `/harvests?season=${season}`
   const [book, setBook] = useState<Book | null>(() => peek<Book>('/harvests')?.data ?? null)
@@ -108,43 +109,55 @@ export default function HarvestBook({ admin }: { admin: boolean }) {
 
   const title = admin ? t('book.title') : t('book.yours')
   return (
-    <SettingsSection id="harvest" title={title} summary={book ? t('book.season', { season: book.label }) : undefined}>
-      <div className="hv-book-tools">
-        {book && book.seasons.length > 1 && (
-          <select className="input" aria-label={t('book.seasonLabel')} value={book.season}
-            onChange={(e) => setSeason(Number(e.target.value))}>
+    <SettingsSection id="harvest" icon={icon} title={title} summary={book ? t('book.season', { season: book.label }) : undefined}>
+      {book && book.seasons.length > 1 && (
+        <div className="field">
+          <label className="field-label" htmlFor="book-season">{t('book.seasonLabel')}</label>
+          <select id="book-season" className="select" value={book.season} onChange={(e) => setSeason(Number(e.target.value))}>
             {book.seasons.map((s) => <option key={s.season} value={s.season}>{s.label}</option>)}
           </select>
-        )}
-        <button type="button" className="hv-tool" onClick={() => setOpen({})}>{t('book.logOne')}</button>
-        {book?.can_export && (
-          <button type="button" className="hv-tool" onClick={exportCsv} disabled={busy}>
-            {busy ? t('book.downloadingShort') : t('book.download')}
-          </button>
-        )}
-      </div>
-      {note && <p className="hv-season-note" role="status">{note}</p>}
-      {err && <p className="hv-err" role="alert">{err} <button type="button" className="hv-link" onClick={load}>{t('common.tryAgain')}</button></p>}
-      {!book && !err && <p className="hv-dim" role="status">{t('common.loading')}</p>}
-      {book && book.items.length === 0 && (
-        <p className="hv-dim">{t('book.empty', { season: book.label })}</p>
+        </div>
       )}
+      {err && (
+        <div className="notice notice--danger" role="alert">
+          <div className="notice-body">
+            <span className="notice-text">{err}</span>
+            <div className="notice-actions">
+              <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={load}>{t('common.tryAgain')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {!book && !err && <div className="set-wait" role="status" aria-label={t('common.loading')}><span className="skeleton" /><span className="skeleton" /></div>}
+      {book && book.items.length === 0 && <p className="set-hint">{t('book.empty', { season: book.label })}</p>}
       {book && book.items.length > 0 && (
-        <ul className="hv-lines">
+        <ul className="set-list">
           {book.items.map((h) => (
             <li key={h.id}>
-              <button type="button" className="hv-line" disabled={!h.can_edit} onClick={() => setOpen({ line: h })}
+              <button type="button" className="set-item hv-line" disabled={!h.can_edit} onClick={() => setOpen({ line: h })}
                 aria-label={`${lineWords(h)}, ${when(h.taken_at)}${h.can_edit ? `. ${t('harvest.changeIt')}` : ''}`}>
-                <b>{lineWords(h)}</b>
-                <span>{[when(h.taken_at), admin || !h.yours ? h.hunter : null, h.stand, h.weight_kg != null ? `${fmtNumber(h.weight_kg)} kg` : null]
-                  .filter(Boolean).join(' · ')}</span>
+                <span className="row-main">
+                  <span className="row-label">{lineWords(h)}</span>
+                  <span className="row-sub">{[when(h.taken_at), admin || !h.yours ? h.hunter : null, h.stand, h.weight_kg != null ? `${fmtNumber(h.weight_kg)} kg` : null]
+                    .filter(Boolean).join(' · ')}</span>
+                </span>
+                {h.can_edit && <CaretRightIcon className="row-chevron" size={16} aria-hidden="true" />}
               </button>
             </li>
           ))}
         </ul>
       )}
+      <div className="set-actions">
+        <button type="button" className="btn btn--secondary btn--small btn--inline" onClick={() => setOpen({})}>{t('book.logOne')}</button>
+        {book?.can_export && (
+          <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={exportCsv} disabled={busy}>
+            {busy ? t('book.downloadingShort') : t('book.download')}
+          </button>
+        )}
+      </div>
+      {note && <p className="set-note" role="status">{note}</p>}
       {book && (
-        <p className="hv-season-note">
+        <p className="set-note">
           {t('book.runs', { season: book.label, from: day(book.from), to: day(book.to) })}
           {book.can_export ? ` ${t('book.excel')}` : ''}
         </p>

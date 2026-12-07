@@ -557,11 +557,19 @@ def runner(monkeypatch):
 
 
 class _NullSession:
+    """A session that answers the run's "is the database there?" and nothing else."""
+
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
         return False
+
+    def execute(self, *_a, **_k):
+        return None
+
+    def rollback(self):
+        pass
 
 
 def test_a_run_that_waited_through_a_deploy_starts_again_on_the_new_code(runner, monkeypatch):

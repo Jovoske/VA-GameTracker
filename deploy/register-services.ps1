@@ -59,6 +59,8 @@ if (-not (Read-EnvValue $envFile 'FRONTEND_DIST')) {
 if ($api) {
     Say "GameSenseAPI  present, $($api.Status), starts $($api.StartType)"
     if ($nssm) { Say ("              runs: {0} {1} (in {2})" -f (& $nssm get GameSenseAPI Application), (& $nssm get GameSenseAPI AppParameters), (& $nssm get GameSenseAPI AppDirectory)) }
+    # A service installed before api.log was rolled over while it runs gets that now.
+    if ($nssm -and $Apply) { & $nssm set GameSenseAPI AppRotateOnline 1 | Out-Null }
 } elseif (-not $nssm) {
     Say "GameSenseAPI  MISSING, and nssm.exe was not found (on PATH or under $Root\tools)"
 } elseif ($Apply) {
@@ -70,6 +72,9 @@ if ($api) {
     & $nssm set GameSenseAPI AppStderr "$logs\api.log"
     & $nssm set GameSenseAPI AppRotateFiles 1
     & $nssm set GameSenseAPI AppRotateBytes 5242880
+    # Without this NSSM only rolls api.log over when the service starts: a server
+    # that runs for months grew it without bound.
+    & $nssm set GameSenseAPI AppRotateOnline 1
     & $nssm set GameSenseAPI Start SERVICE_AUTO_START
     & $nssm set GameSenseAPI DependOnService GameSensePG
     Start-Service GameSenseAPI

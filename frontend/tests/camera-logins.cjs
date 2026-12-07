@@ -91,7 +91,7 @@ const assert=require('node:assert/strict');
  await row('ana').getByText('Password saved. Photos come in on the next fetch, within 15 minutes.').waitFor();
  assert.match(await row('ana').locator('.login-status').innerText(),/^Working\./);
  assert.equal(await row('ana').getByLabel(/UBox Pro password/).count(),0);
- await page.getByRole('button',{name:/System/}).click();
+ await page.getByRole('button',{name:/^Server/}).click();
  await page.getByText('2 waiting. 1 failed: ask whoever runs the server to retry them.').waitFor();
  await page.getByText(/^Partly worked, \d+ min ago$/).waitFor();
 

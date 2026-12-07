@@ -72,9 +72,10 @@ def _died(kind, value, trace) -> None:
 
 
 sys.excepthook = _died
-# Progress bars are drawn on stderr, which is a scheduled task's error file.
-os.environ.setdefault("TQDM_DISABLE", "1")
-os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+# Progress bars are drawn on stderr, which is a scheduled task's error file. Off,
+# unless the environment says otherwise.
+for _bar in ("TQDM_DISABLE", "HF_HUB_DISABLE_PROGRESS_BARS"):
+    os.environ[_bar] = os.environ.get(_bar, "1")
 
 # --- load .env into the process environment (same rationale and rules as serve.py) ---
 from dotenv import load_dotenv  # noqa: E402

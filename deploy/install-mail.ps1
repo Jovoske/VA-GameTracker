@@ -128,6 +128,7 @@ Set-Svc AppStdout "$logs\mail-receiver.log"
 Set-Svc AppStderr "$logs\mail-receiver.log"
 Set-Svc AppRotateFiles 1
 Set-Svc AppRotateBytes 10485760
+Set-Svc AppRotateOnline 1
 Set-Svc AppExit Default Restart
 Set-Svc AppRestartDelay 5000
 Set-Svc Start SERVICE_AUTO_START

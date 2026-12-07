@@ -169,3 +169,39 @@ button.set-item:focus-visible { outline-offset: -2px; }
 
 /* The app's name and version, last and quiet. */
 .set-foot { margin: var(--s-6) 0 0; text-align: center; font-size: var(--fs-caption); color: var(--text-faint); }
+
+/* A line under a switch that belongs to it (Alerts: get them here, send a test, and
+   what that did): part of the row above, so no hairline of its own. */
+.set-list > .set-inline { border-top: 0; }
+.set-inline .set-actions { margin: 0 0 var(--s-3); }
+.set-inline .set-actions:empty { display: none; }
+.set-inline .set-note { margin: 0 0 var(--s-3); }
+.set-note--err { color: var(--danger); }
+/* A block that leads with a sentence and has its button under it. */
+.set-block + *, * + .set-block { margin-top: var(--s-3); }
+.set-block .set-hint, .set-block .set-lead { margin: 0; }
+/* A path on the server, which can be long and has no spaces to wrap at. */
+.set-path { overflow-wrap: anywhere; }
+/* Who is signed in, before it is known: the shape of an email. */
+.set-name-wait { display: inline-block; width: 12em; max-width: 100%; }
+.settings-section-body > .notice.set-nudge { margin-bottom: var(--s-3); }
+.settings-section-body > .fold { margin-top: var(--s-2); }
+/* An access request: the email, then approve or decline under it. */
+.set-request { padding: var(--s-3) 0; }
+.set-request .set-actions { margin-top: var(--s-2); }
+/* A form under a login (re-enter its password, its photo limits). */
+.login-form { margin-top: var(--s-3); }
+.login-form .set-actions { margin-top: 0; }
+.login-meta > span { color: var(--text); }
+/* The add-a-login form starts its own part of the section. */
+.set-add { margin-top: var(--s-6); }
+.set-add > .set-sub { margin-top: 0; }
+/* Server: the figures, then the disk and the backups (components/ServerStatus). */
+.facts > div[data-tone='bad'] dd { color: var(--danger); }
+.set-server { margin-top: var(--s-2); border-top: 1px solid var(--border); padding-top: var(--s-2); }
+/* A line of the harvest book is a row of the list (its look in harvest.css is the
+   old one: this wins inside Settings). */
+.set-list .hv-line { flex-direction: row; align-items: center; min-height: 56px; padding: var(--s-2) 0; border-top: 0; }
+.set-list .hv-line .row-sub { font-size: var(--fs-caption); }
+/* A person: their email, then their role and whether it is you. */
+.set-person-sub { display: flex; align-items: center; gap: var(--s-2); margin-top: 2px; }

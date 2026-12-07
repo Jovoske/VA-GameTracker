@@ -143,6 +143,11 @@ async function replay(cache, req, reason) {
   return new Response(await hit.text(), { status: 200, headers })
 }
 
+// A copy that could not be stored (the phone's storage is full, or the browser
+// cleared it meanwhile) costs the copy, nothing more: it must not surface as an
+// unhandled error in the worker.
+const quiet = () => {}
+
 async function apiWithFallback(req) {
   const cache = await caches.open(API_CACHE)
   let res
@@ -169,7 +174,7 @@ async function apiWithFallback(req) {
         status: 200,
         headers: { 'Content-Type': 'application/json', 'X-GameSense-Cached-At': new Date().toISOString() },
       }),
-    )
+    ).catch(quiet)
     return res
   }
   if (serverDown(res)) return (await replay(cache, req, 'server')) || res
@@ -241,7 +246,7 @@ async function savedApi(req) {
       cache.put(req, new Response(body, {
         status: 200,
         headers: { 'Content-Type': 'application/json', 'X-GameSense-Cached-At': new Date().toISOString() },
-      }))
+      })).catch(quiet)
     }
     return res
   }
@@ -281,7 +286,7 @@ async function asset(req) {
     const res = await fetch(req)
     if (res.ok) {
       const copy = res.clone()
-      caches.open(SHELL_CACHE).then((c) => c.put(req, copy))
+      caches.open(SHELL_CACHE).then((c) => c.put(req, copy)).catch(quiet)
     }
     // A 404 goes through as a 404: the page then reloads once for the new build.
     return res
