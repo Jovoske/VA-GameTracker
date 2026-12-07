@@ -320,7 +320,8 @@ async function request<T>(path: string, options: Options = {}): Promise<{ data: 
       // The service worker's "nothing saved for this yet" is no signal, not a server fault.
       if (body?.offline) throw Object.assign(new Error(noSignal()), { offline: true, status: resp.status })
       const code = typeof body?.code === 'string' ? body.code : typeof body?.detail?.code === 'string' ? body.detail.code : undefined
-      throw Object.assign(new Error(detailText(body?.detail?.message ?? body?.detail, resp.status)), { status: resp.status, code })
+      const fault = code === 'server_fault' && typeof body?.error === 'string' ? body.error : undefined
+      throw Object.assign(new Error(fault ? t('api.serverFault', { error: fault }) : detailText(body?.detail?.message ?? body?.detail, resp.status)), { status: resp.status, code })
     }
     // DELETEs answer 204 with no body — resp.json() on that rejects and the caller
     // never gets to refresh, which reads as "the button did nothing".

@@ -69,6 +69,7 @@ const es: Dict = {
   'api.noAnswer': 'El servidor no responde.',
   'api.cantReach': 'No se llega al servidor.',
   'api.serverDown': 'El servidor no responde. Inténtalo en un minuto.',
+  'api.serverFault': 'Algo falló en el servidor ({error}). No se guardó nada. Está en el registro de errores del servidor.',
   'api.nonsense': 'La respuesta del servidor no tiene sentido. Recarga la app.',
   'api.signedOut': 'Se cerró tu sesión. Vuelve a entrar.',
   'api.notAccepted': 'No se aceptó: {why}',
