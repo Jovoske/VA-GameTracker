@@ -65,6 +65,7 @@ const PICK_KEY = 'gs.photos.pick'
 const PAGE = 60
 
 const TOP_ANIMALS = 5
+const TOP_CAMERAS = 5
 
 type Pick = { species: string[]; cameras: string[]; people?: boolean }
 
@@ -418,6 +419,12 @@ export default function Photos() {
   const bySeen = useMemo(() => [...(filters?.species ?? [])].sort((a, b) => b.count - a.count), [filters])
   const shownSpecies = allSpecies ? bySeen : bySeen.filter((s, i) => i < TOP_ANIMALS || pick.species.includes(s.id))
   const hiddenSpecies = bySeen.length - bySeen.filter((s, i) => i < TOP_ANIMALS || pick.species.includes(s.id)).length
+  // The same for the cameras: the ones with most photos, the rest behind one pill.
+  const [allCameras, setAllCameras] = useState(false)
+  const byPhotos = useMemo(() => [...(filters?.cameras ?? [])].sort((a, b) => b.count - a.count), [filters])
+  const keptCameras = byPhotos.filter((c, i) => i < TOP_CAMERAS || pick.cameras.includes(c.id))
+  const shownCameras = allCameras ? byPhotos : keptCameras
+  const hiddenCameras = byPhotos.length - keptCameras.length
   // Under the title: how many photos the choice holds, when the counts can say.
   const total = useMemo(() => {
     if (!filters) return null
@@ -466,12 +473,14 @@ export default function Photos() {
       <HighlightStrip refreshKey={notesTick} backLabel={t('photos.back')} onChange={notesChanged}
         onFixed={photoFixed} onClosed={closeViewer} />
 
-      {/* Everything to choose from in view, no sideways scrolling: the animals seen
-          most (the rest one tap away), then every camera, as tiles. "Everything" is
+      {/* Everything to choose from in view, no sideways scrolling, in about a third
+          of a phone's screen: the animals seen most and the cameras with most photos
+          (the rest one tap away), as small pills. "Everything" and "All cameras"
+          head their rows, so the rows need no titles. "Everything" is
           the reset. An animal chosen from the rest stays in view. */}
       <div className="photos-filters" role="group" aria-label={t('photos.filters')} aria-busy={pending}>
-        <h2 className="photos-filter-title">{t('nav.animals')}</h2>
-        <div className="choices choices--3 photos-filter-grid">
+        <h2 className="sr-only">{t('nav.animals')}</h2>
+        <div className="photos-filter-grid">
           <button type="button" className="choice photos-chip" aria-pressed={everything} onClick={() => choose({ species: [], cameras: [] })}>
             {t('photos.everything')}
           </button>
@@ -499,17 +508,23 @@ export default function Photos() {
         </div>
         {filters && filters.cameras.length > 1 && (
           <>
-            <h2 className="photos-filter-title">{t('nav.cameras')}</h2>
-            <div className="choices choices--3 photos-filter-grid photos-camera-choices">
+            <h2 className="sr-only">{t('nav.cameras')}</h2>
+            <div className="photos-filter-grid photos-camera-choices" role="group" aria-label={t('nav.cameras')}>
               <button type="button" className="choice" aria-pressed={pick.cameras.length === 0}
                 onClick={() => choose({ ...pick, cameras: [] })}>{t('photos.allCameras')}</button>
-              {filters.cameras.map((c) => (
+              {shownCameras.map((c) => (
                 <button key={c.id} type="button" className="choice" aria-pressed={pick.cameras.includes(c.id)}
                   title={t('common.photos', { count: c.count })}
                   onClick={() => choose({ ...pick, cameras: toggleIn(pick.cameras, c.id) })}>
                   {c.name}
                 </button>
               ))}
+              {hiddenCameras > 0 && (
+                <button type="button" className="choice photos-chip--more" aria-expanded={allCameras}
+                  onClick={() => setAllCameras((v) => !v)}>
+                  {allCameras ? t('photos.fewerAnimals') : t('photos.moreAnimals', { count: hiddenCameras })}
+                </button>
+              )}
             </div>
           </>
         )}
