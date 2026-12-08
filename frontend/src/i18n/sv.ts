@@ -160,6 +160,7 @@ const sv: Dict = {
   'problems.chunk': 'En sida laddades inte',
   'problems.render': 'En sida gick sönder',
   'problems.error': 'Något gick fel',
+  'problems.server': 'Servern fick ett fel',
   'problems.noSignal': 'Ingen täckning, så listan laddades inte.',
   'problems.couldnt': 'Kunde inte ladda listan. {why}',
   'problems.none': 'Inga',

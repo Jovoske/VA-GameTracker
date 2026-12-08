@@ -160,6 +160,7 @@ const es: Dict = {
   'problems.chunk': 'Una página no cargó',
   'problems.render': 'Una página se rompió',
   'problems.error': 'Algo salió mal',
+  'problems.server': 'Fallo en el servidor',
   'problems.noSignal': 'Sin cobertura, así que la lista no cargó.',
   'problems.couldnt': 'No se pudo cargar la lista. {why}',
   'problems.none': 'Ninguno',

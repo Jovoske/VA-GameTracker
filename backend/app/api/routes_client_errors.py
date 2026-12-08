@@ -386,6 +386,11 @@ def groups(
             }
         g["count"] += 1
         g["first_at"] = _iso(at)  # newest first: the last one seen is the first
+        if e.kind == "server":  # the API's own fault (api.refusal): no phone, no person
+            for field, value in (("routes", e.route), ("builds", e.build)):
+                if value and value not in g[field]:
+                    g[field].append(value)
+            continue
         g["_phones"].add((e.user_id, e.user_agent))
         who = name_for(u) if u is not None else t("people.removed")
         for field, value in (("people", who), ("devices", device_of(e.user_agent)),

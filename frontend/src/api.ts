@@ -341,7 +341,8 @@ function detailText(detail: unknown, status: number): string {
     const first = detail.find((d) => d && typeof d.msg === 'string')
     if (first) return t('api.notAccepted', { why: String(first.msg).replace(/^Value error, /, '') })
   }
-  if (status >= 500) return t('api.serverDown')
+  // The status says which: 502 the tunnel found no server, 524 it gave up waiting.
+  if (status >= 500) return `${t('api.serverDown')} [${status}]`
   if (status === 403) return t('api.adminOnly')
   if (status === 404) return t('api.gone')
   // The status rides along so a caller can say something specific about a 409.

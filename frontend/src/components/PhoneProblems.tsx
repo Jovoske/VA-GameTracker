@@ -45,6 +45,7 @@ const KIND: Record<string, Key> = {
   render: 'problems.render',
   error: 'problems.error',
   rejection: 'problems.error',
+  server: 'problems.server',
 }
 
 export default function PhoneProblems() {
@@ -121,14 +122,14 @@ export default function PhoneProblems() {
                     {f.routes.length > 0 && <> {t('problems.onPage', { page: f.routes.map(pageOf).filter((p, i, all) => all.indexOf(p) === i).join(', ') })}</>}
                   </span>
                   <span className="row-sub phone-problem-who">
-                    {t('problems.times', { count: f.count })} {t('problems.onPhones', { count: f.phones })}
+                    {t('problems.times', { count: f.count })}{f.kind !== 'server' && <> {t('problems.onPhones', { count: f.phones })}</>}
                     {f.last_at ? `, ${t('problems.last', { ago: ageLabel(f.last_at) })}` : ''}
                   </span>
                   <details className="fold fold--quiet status-fold phone-problem-more">
                     <summary>{t('problems.details')}</summary>
                     <dl className="facts">
-                      <div><dt>{t('problems.who')}</dt><dd>{f.people.join(', ')}</dd></div>
-                      <div><dt>{t('problems.phones')}</dt><dd>{f.devices.join(', ')}</dd></div>
+                      {f.kind !== 'server' && <div><dt>{t('problems.who')}</dt><dd>{f.people.join(', ')}</dd></div>}
+                      {f.kind !== 'server' && <div><dt>{t('problems.phones')}</dt><dd>{f.devices.join(', ')}</dd></div>}
                       {f.first_at && f.count > 1 && <div><dt>{t('problems.first')}</dt><dd>{whenLabel(f.first_at)}</dd></div>}
                       {f.builds.length > 0 && <div><dt>{t('problems.version')}</dt><dd>{f.builds.join(', ')}</dd></div>}
                     </dl>
