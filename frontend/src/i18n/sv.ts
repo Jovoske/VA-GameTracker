@@ -69,6 +69,7 @@ const sv: Dict = {
   'api.noAnswer': 'Inget svar från servern.',
   'api.cantReach': 'Når inte servern.',
   'api.serverDown': 'Servern svarar inte. Försök igen om en minut.',
+  'api.serverFault': 'Något gick fel på servern ({error}). Inget sparades. Felet finns i serverns fellogg.',
   'api.nonsense': 'Serverns svar gick inte att läsa. Ladda om appen.',
   'api.signedOut': 'Du loggades ut. Logga in igen.',
   'api.notAccepted': 'Det godtogs inte: {why}',

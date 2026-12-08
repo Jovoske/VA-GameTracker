@@ -69,6 +69,7 @@ const fi: Dict = {
   'api.noAnswer': 'Palvelin ei vastaa.',
   'api.cantReach': 'Palvelimeen ei saada yhteyttä.',
   'api.serverDown': 'Palvelin ei vastaa. Yritä hetken päästä uudelleen.',
+  'api.serverFault': 'Palvelimella tapahtui virhe ({error}). Mitään ei tallennettu. Virhe on palvelimen virhelokissa.',
   'api.nonsense': 'Palvelimen vastaus oli sekava. Lataa sovellus uudelleen.',
   'api.signedOut': 'Sinut kirjattiin ulos. Kirjaudu uudelleen.',
   'api.notAccepted': 'Ei kelpaa: {why}',

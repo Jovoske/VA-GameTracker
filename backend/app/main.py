@@ -28,7 +28,7 @@ from app.api import (
     routes_users,
     routes_zones,
 )
-from app.api.refusal import Refusal, refusal_handler
+from app.api.refusal import Refusal, fault_handler, refusal_handler
 from app.core.config import settings
 from app.core.logging import configure_logging
 from app.i18n import LanguageMiddleware
@@ -61,6 +61,8 @@ app.add_middleware(
 app.add_middleware(LanguageMiddleware)
 # A refusal the app acts on carries a code next to its words (api.refusal).
 app.add_exception_handler(Refusal, refusal_handler)
+# Anything else that fails says so, in place of a bare 500 (api.refusal.fault_handler).
+app.add_exception_handler(Exception, fault_handler)
 
 API_PREFIX = "/api"
 app.include_router(routes_health.router, prefix=API_PREFIX)

@@ -70,6 +70,7 @@ const en = {
   'api.noAnswer': 'No answer from the server.',
   'api.cantReach': 'Can’t reach the server.',
   'api.serverDown': 'The server isn’t answering. Try again in a minute.',
+  'api.serverFault': 'Something went wrong on the server ({error}). Nothing was saved. It is in the server’s error log.',
   'api.nonsense': 'The server’s answer didn’t make sense. Reload the app.',
   'api.signedOut': 'You were signed out. Sign in again.',
   'api.notAccepted': 'That wasn’t accepted: {why}',

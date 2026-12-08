@@ -69,6 +69,7 @@ const nb: Dict = {
   'api.noAnswer': 'Ikke noe svar fra serveren.',
   'api.cantReach': 'Får ikke kontakt med serveren.',
   'api.serverDown': 'Serveren svarer ikke. Prøv igjen om et minutt.',
+  'api.serverFault': 'Noe gikk galt på serveren ({error}). Ingenting ble lagret. Feilen står i serverens feillogg.',
   'api.nonsense': 'Svaret fra serveren ga ikke mening. Last inn appen på nytt.',
   'api.signedOut': 'Du ble logget ut. Logg inn igjen.',
   'api.notAccepted': 'Det ble ikke godtatt: {why}',
