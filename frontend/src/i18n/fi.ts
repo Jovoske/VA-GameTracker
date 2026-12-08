@@ -160,6 +160,7 @@ const fi: Dict = {
   'problems.chunk': 'Sivu ei latautunut',
   'problems.render': 'Sivu meni rikki',
   'problems.error': 'Jokin meni vikaan',
+  'problems.server': 'Palvelimella tapahtui virhe',
   'problems.noSignal': 'Ei kenttää, joten lista ei latautunut.',
   'problems.couldnt': 'Listaa ei saatu ladattua. {why}',
   'problems.none': 'Ei yhtään',

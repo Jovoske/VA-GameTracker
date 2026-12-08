@@ -160,6 +160,7 @@ const nb: Dict = {
   'problems.chunk': 'En side lastet ikke',
   'problems.render': 'En side gikk i stykker',
   'problems.error': 'Noe gikk galt',
+  'problems.server': 'Serveren fikk en feil',
   'problems.noSignal': 'Ingen dekning, så lista lastet ikke.',
   'problems.couldnt': 'Kunne ikke laste lista. {why}',
   'problems.none': 'Ingen',

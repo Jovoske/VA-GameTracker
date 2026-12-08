@@ -70,10 +70,18 @@
 
 /* The filters: every choice in view, as tiles three to a row (no sideways strip, no
    sheet). Smaller than a sit's answers, so the photos still start high on the screen. */
-.photos-filter-title { margin: 0 0 var(--s-2); font-size: var(--fs-caption); font-weight: 600; color: var(--text-dim); }
-.photos-filter-grid { margin-bottom: var(--s-4); }
-.photos-filter-grid .choice { min-height: var(--tap); padding: 6px 8px; font-size: var(--fs-sub); hyphens: manual; }
-.photos-filter-grid .skeleton.photos-chip-wait { width: auto; height: var(--tap); border-radius: var(--r-ctl); }
-.choice.photos-chip--more { background: transparent; border-color: var(--border-strong); color: var(--text-dim); }
-.choice.photos-chip--people { border-color: var(--people); color: var(--people); }
-.choice.photos-chip--people[aria-pressed='true'] { background: var(--people-soft); border-color: var(--people); color: var(--people); }
+/* Small pills that wrap, close together: every camera fits in about a third of the
+   screen. Smaller than the usual 44 px tap, by the owner's choice, for that. */
+.photos-filter-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.photos-filter-grid + .photos-filter-grid, .photos-filter-grid + h2 + .photos-filter-grid { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.photos-filters { margin-bottom: var(--s-3); }
+.photos-filter-grid .choice {
+  display: inline-block; max-width: 100%; height: 26px; min-height: 0; padding: 0 9px;
+  border-radius: 999px; font-size: 12.5px; font-weight: 500;
+  line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; hyphens: manual;
+}
+.photos-filter-grid .choice[aria-pressed='true'] { font-weight: 600; }
+.photos-filter-grid .skeleton.photos-chip-wait { width: 84px; height: 26px; border-radius: 999px; }
+.photos-filter-grid .choice.photos-chip--more { background: transparent; border-color: var(--border-strong); color: var(--text-dim); }
+.photos-filter-grid .choice.photos-chip--people { border-color: var(--people); color: var(--people); }
+.photos-filter-grid .choice.photos-chip--people[aria-pressed='true'] { background: var(--people-soft); }

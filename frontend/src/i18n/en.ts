@@ -161,6 +161,7 @@ const en = {
   'problems.chunk': 'A page didn’t load',
   'problems.render': 'A page broke',
   'problems.error': 'Something went wrong',
+  'problems.server': 'The server failed',
   'problems.noSignal': 'No signal, so the list didn’t load.',
   'problems.couldnt': 'Couldn’t load the list. {why}',
   'problems.none': 'None',

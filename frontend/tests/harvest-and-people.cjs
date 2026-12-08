@@ -139,7 +139,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  page=await newPage();
  await page.goto(base+'/photos');
  const chip=page.locator('.photos-chip--people');await chip.waitFor();
- assert.ok((await chip.boundingBox()).height>=44,'the People & vehicles chip is glove-sized');
+ // A small pill by the owner's choice (every camera in a third of the screen), not 44 px.
+ assert.ok((await chip.boundingBox()).height>=26,'the People & vehicles chip is a whole pill');
  await chip.click();
  await page.locator('.photos-people-note').waitFor();
  await page.waitForFunction(()=>document.querySelectorAll('.photos-tile').length===2);

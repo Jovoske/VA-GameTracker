@@ -466,12 +466,14 @@ export default function Photos() {
       <HighlightStrip refreshKey={notesTick} backLabel={t('photos.back')} onChange={notesChanged}
         onFixed={photoFixed} onClosed={closeViewer} />
 
-      {/* Everything to choose from in view, no sideways scrolling: the animals seen
-          most (the rest one tap away), then every camera, as tiles. "Everything" is
+      {/* Everything to choose from in view, no sideways scrolling, in about a third
+          of a phone's screen: the animals seen most (the rest one tap away) and
+          every camera, as small pills. "Everything" and "All cameras"
+          head their rows, so the rows need no titles. "Everything" is
           the reset. An animal chosen from the rest stays in view. */}
       <div className="photos-filters" role="group" aria-label={t('photos.filters')} aria-busy={pending}>
-        <h2 className="photos-filter-title">{t('nav.animals')}</h2>
-        <div className="choices choices--3 photos-filter-grid">
+        <h2 className="sr-only">{t('nav.animals')}</h2>
+        <div className="photos-filter-grid">
           <button type="button" className="choice photos-chip" aria-pressed={everything} onClick={() => choose({ species: [], cameras: [] })}>
             {t('photos.everything')}
           </button>
@@ -499,8 +501,8 @@ export default function Photos() {
         </div>
         {filters && filters.cameras.length > 1 && (
           <>
-            <h2 className="photos-filter-title">{t('nav.cameras')}</h2>
-            <div className="choices choices--3 photos-filter-grid photos-camera-choices">
+            <h2 className="sr-only">{t('nav.cameras')}</h2>
+            <div className="photos-filter-grid photos-camera-choices" role="group" aria-label={t('nav.cameras')}>
               <button type="button" className="choice" aria-pressed={pick.cameras.length === 0}
                 onClick={() => choose({ ...pick, cameras: [] })}>{t('photos.allCameras')}</button>
               {filters.cameras.map((c) => (
