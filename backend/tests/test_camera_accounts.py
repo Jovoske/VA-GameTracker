@@ -405,3 +405,26 @@ def test_an_unreadable_spypoint_answer_is_said_not_a_bare_500(monkeypatch):
     assert e.value.status_code == 502
     assert e.value.detail.startswith("SPYPOINT answered in a way the app can't read.")
     assert e.value.detail.endswith("[KeyError]")
+
+
+@requires_db
+def test_an_add_that_never_answers_leaves_its_last_step_for_settings(db_session, monkeypatch):
+    """The step an add reached stays in Settings > Problems when nothing answers, and
+    is gone when the add ends with an answer (a refusal or a saved login)."""
+    from sqlalchemy.orm import sessionmaker
+
+    from app.api import routes_camera_accounts as routes
+    from app.models import ClientError
+
+    monkeypatch.setattr("app.core.db.SessionLocal", sessionmaker(bind=db_session.get_bind()))
+
+    def left():
+        db_session.expire_all()
+        return [e.message for e in db_session.query(ClientError).filter(
+            ClientError.message.like(routes.TRAIL + "%"))]
+
+    routes._trail("signing in to SPYPOINT")
+    routes._trail("listing the SPYPOINT cameras")
+    assert left() == [routes.TRAIL + "listing the SPYPOINT cameras"]  # one, the last
+    routes._trail(None)
+    assert left() == []

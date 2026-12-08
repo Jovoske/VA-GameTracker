@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -35,7 +35,7 @@ from app.ingestion.inbox import verify as verify_inbox
 from app.ingestion.nordic import NordicAuthError, NordicClient, NordicError
 from app.ingestion.spypoint import SpypointAuthError, SpypointClient, SpypointError
 from app.ingestion.ubox import UboxClient, UboxError
-from app.models import Camera, CameraAccount, SyncLog, User
+from app.models import Camera, CameraAccount, ClientError, SyncLog, User
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/camera-accounts", tags=["camera-accounts"])
@@ -246,8 +246,14 @@ def add_account(
 
     # Verify before saving — a typo'd login should fail loudly now,
     # not silently every 15 minutes in the sync log.
-    n_cams = (_verify_inbox(body.provider, username, body.password, body.connection)
-              if body.connection else _verify(body.provider, username, body.password))
+    _trail(f"checking the {provider_label} login")
+    try:
+        n_cams = (_verify_inbox(body.provider, username, body.password, body.connection)
+                  if body.connection else _verify(body.provider, username, body.password))
+        _trail("saving the login")
+    except BaseException:
+        _trail(None)  # it answered, with its reason
+        raise
 
     acct = CameraAccount(
         estate_id=user.estate_id,
@@ -272,6 +278,7 @@ def add_account(
     except IntegrityError as e:
         db.rollback()
         # Most likely the same login, added a moment ago from another phone.
+        _trail(None)
         raise HTTPException(
             409, t("accounts.already_added_refresh", provider=provider_label)) from e
     account_id = str(acct.id)
@@ -282,7 +289,9 @@ def add_account(
     from app import jobs
     from app.api.routes_cameras import _pipeline_busy
 
+    _trail("starting the photo fetch")
     started = not _pipeline_busy() and jobs.spawn("login", account_id)
+    _trail(None)
     return {
         "id": account_id,
         "username": acct.username,
@@ -312,6 +321,30 @@ def _unreachable(name: str, detail: str | None = None) -> HTTPException:
 def _with_detail(text: str, detail: str | None) -> str:
     """The message, then which request failed and how ("[cameras 502]"), for support."""
     return f"{text} [{detail}]" if detail else text
+
+
+TRAIL = "Adding a camera login did not finish. It stopped at: "
+
+
+def _trail(step: str | None) -> None:
+    """Leave where an add has got to in Settings > Problems, or clear it with None.
+
+    An add that never answers (the service stopped, the request was dropped) leaves
+    no reason anywhere the owner can read. This is written and committed on its own
+    as each step starts and removed when the add ends with an answer, so a row still
+    there is the step it died in. Never a fault of its own."""
+    from app.core.db import SessionLocal
+
+    try:
+        with SessionLocal() as db:
+            db.execute(delete(ClientError).where(
+                ClientError.kind == "server", ClientError.message.like(TRAIL + "%")))
+            if step:
+                db.add(ClientError(kind="server", message=TRAIL + step,
+                                   route="/api/camera-accounts"))
+            db.commit()
+    except Exception:  # noqa: BLE001 - a note about the work must not stop the work
+        pass
 
 
 def _verify(provider: str, username: str, password: str) -> int:
@@ -348,7 +381,9 @@ def _verify(provider: str, username: str, password: str) -> int:
             raise _unreachable("UBox") from e
     client = SpypointClient(username, password, timeout=15.0, wait_when_busy=False)
     try:
+        _trail(f"signing in to {provider.upper()}")
         client.login()
+        _trail(f"listing the {provider.upper()} cameras")
         return len(client.list_cameras())
     except SpypointAuthError as e:
         raise HTTPException(400, t("accounts.spypoint_refused")) from e
@@ -393,10 +428,13 @@ def replace_password(
         raise HTTPException(403, t("accounts.password_forbidden"))
     if not body.password:
         raise HTTPException(400, t("accounts.enter_password"))
-    n_cams = (_verify_inbox(acct.provider, acct.username, body.password,
-                            InboxConfig.model_validate(acct.connection_config))
-              if acct.provider in INBOX_PROVIDERS
-              else _verify(acct.provider, acct.username, body.password))
+    try:
+        n_cams = (_verify_inbox(acct.provider, acct.username, body.password,
+                                InboxConfig.model_validate(acct.connection_config))
+                  if acct.provider in INBOX_PROVIDERS
+                  else _verify(acct.provider, acct.username, body.password))
+    finally:
+        _trail(None)  # the check's steps are for adding a login; this one ended
     acct.password_enc = encrypt(body.password)
     logins.keep_session(db, acct, None)  # the next fetch signs in with the new one
     logins.record(db, acct, cameras=n_cams)
