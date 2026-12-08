@@ -70,30 +70,18 @@
 
 /* The filters: every choice in view, as tiles three to a row (no sideways strip, no
    sheet). Smaller than a sit's answers, so the photos still start high on the screen. */
-/* Pills that wrap: a 44 px tap with a 32 px pill drawn inside it, so rows sit close. */
-.photos-filter-grid { display: flex; flex-wrap: wrap; column-gap: 6px; }
-.photos-filter-grid + .photos-filter-grid, .photos-filter-grid + h2 + .photos-filter-grid { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
-.photos-filters { margin-bottom: var(--s-2); }
+/* Small pills that wrap, close together: every camera fits in about a third of the
+   screen. Smaller than the usual 44 px tap, by the owner's choice, for that. */
+.photos-filter-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.photos-filter-grid + .photos-filter-grid, .photos-filter-grid + h2 + .photos-filter-grid { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.photos-filters { margin-bottom: var(--s-3); }
 .photos-filter-grid .choice {
-  position: relative; z-index: 0; display: inline-block; min-width: 44px; max-width: 100%; height: var(--tap); min-height: 0;
-  padding: 0 11px; background: none; border: 0; color: var(--text); font-size: var(--fs-caption); font-weight: 500;
-  line-height: var(--tap); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; hyphens: manual;
+  display: inline-block; max-width: 100%; height: 26px; min-height: 0; padding: 0 9px;
+  border-radius: 999px; font-size: 12.5px; font-weight: 500;
+  line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; hyphens: manual;
 }
-.photos-filter-grid .choice::before {
-  content: ''; position: absolute; z-index: -1; inset: 8px 0; border-radius: 999px;
-  background: var(--surface-2); border: 1px solid transparent;
-  transition: background-color var(--d-fast) var(--ease-out), border-color var(--d-fast) var(--ease-out);
-}
-.photos-filter-grid .choice[aria-pressed='true'] { background: none; color: var(--accent); font-weight: 600; }
-.photos-filter-grid .choice[aria-pressed='true']::before { background: var(--accent-soft); border-color: var(--accent); }
-@media (hover: hover) {
-  .photos-filter-grid .choice:hover:not(:disabled):not([aria-pressed='true']) { background: none; }
-  .photos-filter-grid .choice:hover:not(:disabled):not([aria-pressed='true'])::before { background: var(--surface-3); }
-}
-.photos-filter-grid .skeleton.photos-chip-wait { width: 84px; height: 28px; margin: 8px 0; border-radius: 999px; }
-.photos-filter-grid .choice.photos-chip--more { color: var(--text-dim); }
-.photos-filter-grid .choice.photos-chip--more::before { background: transparent; border-color: var(--border-strong); }
-.photos-filter-grid .choice.photos-chip--people { color: var(--people); }
-.photos-filter-grid .choice.photos-chip--people::before { border-color: var(--people); }
-.photos-filter-grid .choice.photos-chip--people[aria-pressed='true'] { color: var(--people); }
-.photos-filter-grid .choice.photos-chip--people[aria-pressed='true']::before { background: var(--people-soft); border-color: var(--people); }
+.photos-filter-grid .choice[aria-pressed='true'] { font-weight: 600; }
+.photos-filter-grid .skeleton.photos-chip-wait { width: 84px; height: 26px; border-radius: 999px; }
+.photos-filter-grid .choice.photos-chip--more { background: transparent; border-color: var(--border-strong); color: var(--text-dim); }
+.photos-filter-grid .choice.photos-chip--people { border-color: var(--people); color: var(--people); }
+.photos-filter-grid .choice.photos-chip--people[aria-pressed='true'] { background: var(--people-soft); }
