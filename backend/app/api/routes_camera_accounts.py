@@ -397,8 +397,11 @@ def _verify(provider: str, username: str, password: str) -> int:
         # An answer the app can't read: a bare 500 reached the phone as "the server
         # isn't answering", which sent the owner after the wrong thing. Said as what
         # it is, with the traceback in the API's error log for whoever fixes it.
+        # Never a 502 or 504: Cloudflare puts its own page in place of an origin's
+        # (the phone then reads "the server isn't answering" again), so it is a 424,
+        # the provider it depends on having failed.
         log.exception("accounts.verify_failed", provider="spypoint")
-        raise HTTPException(502, _with_detail(
+        raise HTTPException(424, _with_detail(
             t("accounts.provider_odd", provider="SPYPOINT"), type(e).__name__)) from e
     finally:
         client.close()
