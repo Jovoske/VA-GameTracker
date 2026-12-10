@@ -90,14 +90,28 @@ def _to_int(*values: Any) -> int | None:
         if isinstance(v, bool):
             continue
         if isinstance(v, (int, float)):
+            if v != v or v in (float("inf"), float("-inf")):  # NaN, which JSON can carry
+                continue
             return int(v)
     return None
 
 
+def _to_float(value: Any) -> float | None:
+    """A number SPYPOINT wrote as a number or as text ("57.1"); None for anything else
+    ("", "N/A", NaN), which a camera with no position fix sends."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return None
+    return out if out == out and out not in (float("inf"), float("-inf")) else None
+
+
 def _extract_signal(signal: Any) -> int | None:
     """SPYPOINT signal: int, {percentage}, or {bar, processed:{percentage}}."""
-    if isinstance(signal, (int, float)):
-        return int(signal)
+    if isinstance(signal, (int, float)) and not isinstance(signal, bool):
+        return _to_int(signal)
     if isinstance(signal, dict):
         processed = signal.get("processed")
         if isinstance(processed, dict):
@@ -182,11 +196,12 @@ def _extract_coords(cam: dict) -> tuple[float | None, float | None]:
         if isinstance(first, dict):
             pos = first.get("position")
             if isinstance(pos, list) and len(pos) == 2:
-                return float(pos[1]), float(pos[0])  # [lng, lat]
-            lat = first.get("latitude")
-            lng = first.get("longitude")
+                lat, lng = _to_float(pos[1]), _to_float(pos[0])  # [lng, lat]
+                if lat is not None and lng is not None:
+                    return lat, lng
+            lat, lng = _to_float(first.get("latitude")), _to_float(first.get("longitude"))
             if lat is not None and lng is not None:
-                return float(lat), float(lng)
+                return lat, lng
     return None, None
 
 
@@ -366,7 +381,24 @@ class SpypointClient:
             raise SpypointFormatError("camera list is not JSON", "cameras", resp.text) from e
         if not isinstance(data, list):
             data = data.get("cameras", []) if isinstance(data, dict) else []
-        return [self._parse_camera(c) for c in data]
+        cameras: list[SpypointCamera] = []
+        skipped: list[Any] = []
+        why = ""
+        for cam in data:
+            try:
+                cameras.append(self._parse_camera(cam))
+            except (ValueError, TypeError, AttributeError, KeyError, OverflowError) as e:
+                # One camera with a value no reader expects must not stop the others
+                # (nor the login that lists them): it is left out and said once.
+                log.warning("spypoint.camera_skipped", error=f"{type(e).__name__}: {e}",
+                            camera=str(cam.get("id") or cam.get("_id") or "")
+                            if isinstance(cam, dict) else "")
+                skipped.append(cam)
+                why = why or f"{type(e).__name__}: {e}"
+        if skipped and not cameras:  # none could be read: the format has changed
+            raise SpypointFormatError(
+                f"no camera in the list could be read ({why})", "cameras", skipped[0])
+        return cameras
 
     @staticmethod
     def _parse_camera(cam: dict) -> SpypointCamera:
