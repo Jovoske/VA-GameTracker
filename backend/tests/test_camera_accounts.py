@@ -385,7 +385,8 @@ def test_disconnect_keeps_cameras_and_photos(db_session, provider_clients):
 
 def test_an_unreadable_spypoint_answer_is_said_not_a_bare_500(monkeypatch):
     """A camera list the parser can't read used to escape as a 500 with no words, which
-    the phone shows as "the server isn't answering". It is a 502 that says what it is."""
+    the phone shows as "the server isn't answering". It is a 424 that says what it is:
+    Cloudflare replaces an origin's 502 with its own page, so it is never a 502."""
     class Odd:
         def __init__(self, *a, **k):
             assert k.get("wait_when_busy") is False, "a person waiting is not made to wait"
@@ -402,7 +403,7 @@ def test_an_unreadable_spypoint_answer_is_said_not_a_bare_500(monkeypatch):
     monkeypatch.setattr(accounts, "SpypointClient", Odd)
     with pytest.raises(accounts.HTTPException) as e:
         accounts._verify("spypoint", "cam@example.test", "secret")
-    assert e.value.status_code == 502
+    assert e.value.status_code == 424
     assert e.value.detail.startswith("SPYPOINT answered in a way the app can't read.")
     assert e.value.detail.endswith("[KeyError]")
 
