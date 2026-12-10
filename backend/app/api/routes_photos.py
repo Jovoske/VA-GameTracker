@@ -1,4 +1,4 @@
-"""One feed of every animal photo across every camera.
+"""One feed of every animal photo across every camera in use.
 
 The camera gallery answers "what did PL19 see", the species gallery "where were the
 boar". Most evenings the question is just "what came through last night", so this
@@ -16,12 +16,13 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select, tuple_
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.ai.checking import COULD_NOT_CHECK, NOT_CHECKED_YET, photo_states
 from app.api.deps import get_current_user
 from app.api.visibility import (
+    CAMERA_IN_USE,
     HAS_PERSON,
     HAS_VEHICLE,
     NO_PEOPLE,
@@ -55,7 +56,9 @@ def filters(user: User = Depends(get_current_user), db: Session = Depends(get_db
     shown = (
         select(Detection.image_id, Detection.species_id)
         .join(Image, Image.id == Detection.image_id)
-        .where(Image.original_path.isnot(None), Image.is_empty_frame.isnot(True), NO_PEOPLE)
+        .join(Camera, Camera.id == Image.camera_id)
+        .where(Image.original_path.isnot(None), Image.is_empty_frame.isnot(True), NO_PEOPLE,
+               CAMERA_IN_USE)
         .subquery()
     )
     n_photos = func.count(func.distinct(shown.c.image_id))
@@ -66,13 +69,13 @@ def filters(user: User = Depends(get_current_user), db: Session = Depends(get_db
         .group_by(Species.id, Species.common_name)
         .order_by(n_photos.desc(), Species.common_name)
     ).all()
-    # A camera no login fetches any more keeps its chip while it has photos: its
-    # history is still worth filtering to.
+    # Only cameras still in use: one whose login was removed, or that was retired,
+    # has no chip and none of its photos are in the feed (they are kept).
     cam_rows = db.execute(
         select(Camera.id, Camera.name, Camera.active, func.count(Image.id))
         .outerjoin(Image, (Image.camera_id == Camera.id) & VISIBLE_ANIMAL & team_sees(user))
+        .where(CAMERA_IN_USE)
         .group_by(Camera.id, Camera.name, Camera.active)
-        .having(or_(Camera.active.is_(True), func.count(Image.id) > 0))
         .order_by(Camera.name)
     ).all()
     people = None
@@ -80,7 +83,8 @@ def filters(user: User = Depends(get_current_user), db: Session = Depends(get_db
         people = db.scalar(
             select(func.count(Image.id))
             .join(Camera, Camera.id == Image.camera_id)
-            .where(Camera.estate_id == user.estate_id, Image.original_path.isnot(None), PEOPLE)
+            .where(Camera.estate_id == user.estate_id, Image.original_path.isnot(None), PEOPLE,
+                   CAMERA_IN_USE)
         ) or 0
     return {
         "people": people,
@@ -142,7 +146,7 @@ def feed(
         select(Image.id, Image.captured_at, Image.camera_id, Camera.name)
         .join(Camera, Camera.id == Image.camera_id)
         .where(Image.original_path.isnot(None), PEOPLE if people else VISIBLE_ANIMAL,
-               team_sees(user))
+               team_sees(user), CAMERA_IN_USE)
     )
     if people:
         q = q.where(Camera.estate_id == user.estate_id)
@@ -298,7 +302,7 @@ def highlights(
         .join(Camera, Camera.id == Image.camera_id)
         .where(
             Camera.estate_id == user.estate_id, Image.original_path.isnot(None), VISIBLE_ANIMAL,
-            team_sees(user),
+            team_sees(user), CAMERA_IN_USE,
         )
         .group_by(Image.id, Camera.id)
         .order_by(marked.desc(), Image.id.desc())

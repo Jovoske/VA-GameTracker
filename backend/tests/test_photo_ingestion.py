@@ -1026,15 +1026,22 @@ class _UnreachableUbox:
 
 
 @requires_db
-def test_a_disconnected_camera_keeps_its_photo_filter(db_session, spypoint):
+def test_a_disconnected_or_retired_camera_is_hidden_from_photos(db_session, spypoint):
+    from app.api.routes_photos import feed as feed_route
     from app.api.routes_photos import filters
     from app.models import Detection, Species
 
     user = _member(db_session, spypoint, "viewer")
+
+    def feed(u, db):
+        return feed_route(species=None, cameras=None, before=None, before_id=None, limit=60,
+                          checked=False, people=False, user=u, db=db)
+
     kept = Camera(estate_id=spypoint.id, spypoint_id="sp-1", name="Old feeder", active=False)
     bare = Camera(estate_id=spypoint.id, spypoint_id="sp-2", name="Never used", active=False)
     live = Camera(estate_id=spypoint.id, spypoint_id="sp-3", name="Charca")
-    db_session.add_all([kept, bare, live])
+    gone = Camera(estate_id=spypoint.id, spypoint_id="sp-4", name="Retired", retired_at=NOW)
+    db_session.add_all([kept, bare, live, gone])
     db_session.flush()
     if db_session.get(Species, "wild_boar") is None:
         db_session.add(Species(id="wild_boar", common_name="Wild boar"))
@@ -1043,11 +1050,28 @@ def test_a_disconnected_camera_keeps_its_photo_filter(db_session, spypoint):
     db_session.add(photo)
     db_session.flush()
     db_session.add(Detection(image_id=photo.id, species_id="wild_boar", species_conf=0.9))
+    shot = Image(camera_id=gone.id, captured_at=NOW, original_path="/y.jpg",
+                 processed_at=NOW, is_empty_frame=False)
+    db_session.add(shot)
+    db_session.flush()
+    db_session.add(Detection(image_id=shot.id, species_id="wild_boar", species_conf=0.9))
     db_session.commit()
-    chips = {c["name"]: c for c in filters(user, db_session)["cameras"]}
-    assert set(chips) == {"Old feeder", "Charca"}
-    assert chips["Old feeder"]["connected"] is False and chips["Old feeder"]["count"] == 1
-    assert chips["Charca"]["connected"] is True
+    # Photos shows only cameras still in use; the others' photos are kept but hidden.
+    filt = filters(user, db_session)
+    assert [c["name"] for c in filt["cameras"]] == ["Charca"]
+    assert all(s["count"] == 0 for s in filt["species"])
+    assert feed(user, db_session)["items"] == []
+    live_photo = Image(camera_id=live.id, captured_at=NOW, original_path="/z.jpg",
+                       processed_at=NOW, is_empty_frame=False)
+    db_session.add(live_photo)
+    db_session.flush()
+    db_session.add(Detection(image_id=live_photo.id, species_id="wild_boar", species_conf=0.9))
+    db_session.commit()
+    assert [i["image_id"] for i in feed(user, db_session)["items"]] == [str(live_photo.id)]
+    gone.retired_at = None
+    kept.active = True
+    db_session.commit()
+    assert len(feed(user, db_session)["items"]) == 3
 
 
 # ── E-23: a removed login's cameras are "not connected", not "check battery" ────
