@@ -30,14 +30,17 @@ def test_a_camera_with_no_position_fix_or_nan_numbers_is_listed(monkeypatch):
         {"id": "2", "config": {"name": "Text"},
          "coordinates": [{"position": ["N/A", "N/A"]}],
          "status": {"batteryPercentage": float("nan"), "signal": float("nan")}},
+        {"id": "4", "config": {"name": "Placeholder"},  # as a real MP3 sends it
+         "coordinates": [{"latitude": "N0 0.000000", "longitude": "E0 0.000000"}], "status": {}},
         {"id": "3", "config": {"name": "Good"},
          "coordinates": [{"latitude": "57.5", "longitude": 14}], "status": {}},
     ]
     cams = _client_listing(monkeypatch, odd).list_cameras()
-    assert [c.name for c in cams] == ["No fix", "Text", "Good"]
+    assert [c.name for c in cams] == ["No fix", "Text", "Placeholder", "Good"]
+    assert (cams[2].lat, cams[2].lng) == (None, None)
     assert (cams[0].lat, cams[0].lng) == (None, None)
     assert (cams[1].lat, cams[1].battery_pct, cams[1].signal_pct) == (None, None, None)
-    assert (cams[2].lat, cams[2].lng) == (57.5, 14.0)
+    assert (cams[3].lat, cams[3].lng) == (57.5, 14.0)
 
 
 def test_one_camera_that_cannot_be_read_is_left_out_not_the_whole_list(monkeypatch):
