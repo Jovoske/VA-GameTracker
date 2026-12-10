@@ -244,9 +244,9 @@ def test_retiring_a_camera_takes_it_out_of_the_plan_alerts_and_numbers(db_sessio
             assert listed["PL07"]["retired_at"]
             overview = client.get("/api/analytics/overview", headers=auth(member)).json()
             assert [c["name"] for c in overview["by_camera"]] == ["PL19"]
-            # Its photos stay in Photos.
+            # Its photos are kept but hidden from Photos.
             chips = client.get("/api/photos/filters", headers=auth(member)).json()["cameras"]
-            assert "PL07" in {c["name"] for c in chips}
+            assert "PL07" not in {c["name"] for c in chips}
     finally:
         app.dependency_overrides.clear()
 

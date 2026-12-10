@@ -18,7 +18,7 @@ so until the AI pass has, only an admin sees it too (team_sees, hidden_from).
 """
 from sqlalchemy import and_, exists, func, or_, true
 
-from app.models import Detection, Image, Species, User
+from app.models import Camera, Detection, Image, Species, User
 
 # How sure MegaDetector must be (Image.person_conf, vehicle_conf) before a frame is
 # one of people or vehicles. A person at a lower bar than a vehicle: a walker in the
@@ -111,3 +111,10 @@ VISIBLE_SIGHTING = and_(Species.hidden.is_(False), Image.is_empty_frame.isnot(Tr
 # SQL predicate on Image: a frame someone marked "nothing in it" or the detector found
 # empty, that the team may see (Cameras' "Show empty photos"): not one of people.
 SHOWN_EMPTY = and_(Image.is_empty_frame.is_(True), NO_PEOPLE)
+
+
+# A camera still in use: its login fetches it and it has not been retired. The photos of
+# one that is not are left out of the feed, its chips and the counts (Photos), though
+# they are kept: bring the camera back (a login that lists it again, or un-retire it)
+# and they are there again.
+CAMERA_IN_USE = and_(Camera.active.is_(True), Camera.retired_at.is_(None))
