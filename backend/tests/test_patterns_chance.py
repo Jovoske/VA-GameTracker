@@ -180,7 +180,41 @@ def test_every_condition_gets_bars_even_without_a_finding(seed):
     dates, counts, weather, moon = _season(seed, nights=90)
     s = _scope_drivers(dates, counts, weather, moon, "all")
     assert {d["key"] for d in s["drivers"]} == {
-        "moon_illum", "pressure", "pressure_trend", "temp", "wind", "rain", "cloud", "darkness"}
+        "moon_illum", "pressure", "pressure_trend", "temp", "temp_trend", "wind", "rain", "cloud",
+        "darkness"}
+
+
+def _nights(counts: list[float], temps: list[float], last: date) -> list[dict]:
+    first = last - timedelta(days=len(counts) - 1)
+    return [{"night": (first + timedelta(days=i)).isoformat(), "count": c, "temp": tp}
+            for i, (c, tp) in enumerate(zip(counts, temps, strict=True))]
+
+
+def test_lately_compares_the_last_week_with_the_four_before():
+    tonight = date(2026, 12, 11)
+    series = _nights([4.0] * 28 + [1.0] * 7, [12.0] * 28 + [3.0] * 7, tonight - timedelta(days=1))
+    out = patterns._lately(series, tonight)
+    assert (out["rate"], out["rate_before"], out["change_pct"]) == (1.0, 4.0, -75)
+    assert out["weather"]["temp"] == {"now": 3.0, "before": 12.0}
+    assert (out["nights"], out["nights_before"]) == (7, 28)
+
+
+def test_lately_says_nothing_on_too_few_nights_or_cameras_gone_silent():
+    tonight = date(2026, 12, 11)
+    few = _nights([2.0] * 12, [5.0] * 12, tonight - timedelta(days=1))
+    assert patterns._lately(few, tonight) is None
+    # The newest watched night is a week old: silence from the cameras, not from the animals.
+    stale = _nights([2.0] * 40, [5.0] * 40, tonight - timedelta(days=8))
+    assert patterns._lately(stale, tonight) is None
+
+
+def test_a_temperature_drop_is_the_change_since_the_night_before():
+    dates = ["2026-11-01", "2026-11-02", "2026-11-04"]
+    weather = {"2026-11-01": {"temp": 10.0}, "2026-11-02": {"temp": 4.0},
+               "2026-11-04": {"temp": 6.0}}
+    rows = patterns._series(dates, {}, weather, {}, "all")
+    # No night before the first, and a gap before the last: only the middle one has a change.
+    assert [r["temp_trend"] for r in rows] == [None, -6.0, None]
 
 
 # ── R3BE-3: a season that drifts is not a finding ───────────────────────────
