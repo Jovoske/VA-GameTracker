@@ -187,7 +187,7 @@ def test_every_condition_gets_bars_even_without_a_finding(seed):
 def _nights(counts: list[float], temps: list[float], last: date) -> list[dict]:
     first = last - timedelta(days=len(counts) - 1)
     return [{"night": (first + timedelta(days=i)).isoformat(), "count": c, "temp": tp}
-            for i, (c, tp) in enumerate(zip(counts, temps))]
+            for i, (c, tp) in enumerate(zip(counts, temps, strict=True))]
 
 
 def test_lately_compares_the_last_week_with_the_four_before():
