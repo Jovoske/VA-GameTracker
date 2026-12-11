@@ -45,12 +45,16 @@
 .photos-grid--wait { margin-top: var(--s-3); }
 /* What is in it and when, on a band across the foot of the photo. */
 .photos-tile-meta {
-  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: baseline; gap: var(--s-1);
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-1);
   padding: 3px 6px 4px; background: var(--scrim); font-size: var(--fs-micro); line-height: 1.3;
 }
 .photos-tile-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .photos-tile-n { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .photos-tile-n::before { content: '\00d7'; }
+/* Which camera, tiny, on its own line under the animal. */
+.photos-tile-cam { flex: 0 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 1.2; color: var(--text-dim); text-align: left; }
+.photos-refresh[aria-busy='true'] svg { animation: spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .photos-refresh[aria-busy='true'] svg { animation: none; } }
 .photos-tile-when { flex-shrink: 0; margin-left: auto; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 /* A frame of people: an orange edge and its name in orange. */
 .photos-tile--people::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--people); pointer-events: none; }

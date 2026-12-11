@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { ImagesIcon } from '@phosphor-icons/react/dist/csr/Images'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
@@ -130,6 +131,7 @@ const DayGroup = memo(function DayGroup({ label, start, items, onOpen }: {
               <span className="photos-tile-label">{p.label}</span>
               {p.group_size && p.group_size > 1 ? <span className="photos-tile-n">{p.group_size}</span> : null}
               <span className="photos-tile-when">{timeOf(p.captured_at)}</span>
+              <span className="photos-tile-cam">{p.camera}</span>
             </span>
           </button>
         ))}
@@ -298,6 +300,38 @@ export default function Photos() {
   }, [load, loadFilters, query])
 
   useEffect(load, [load])
+
+  // The button at the top: ask the cameras for new photos (a member or an admin;
+  // a viewer's are fetched every 15 minutes) and put what came in into the list.
+  // It follows the fetch to its end and never spins for ever.
+  const [refreshing, setRefreshing] = useState(false)
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const refresh = useCallback(async () => {
+    setRefreshing(true)
+    const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
+    try {
+      if (peekMe()?.role !== 'viewer') {
+        await api('/cameras/sync', { method: 'POST' })
+        const began = Date.now()
+        let seen = false
+        while (alive.current && Date.now() - began < 3 * 60_000) {
+          await wait(2500)
+          let st: { status: string }
+          try { st = await api<{ status: string }>('/cameras/sync/status') } catch { continue }
+          if (st.status === 'running') { seen = true; continue }
+          // Photos are in and being looked at: show them as they are named.
+          if (st.status === 'identifying') { seen = true; loadNewer(); continue }
+          if (seen || Date.now() - began > 15_000) break
+        }
+      }
+    } catch (e) {
+      if (alive.current) setNotice(t('cameras.couldntStart', { why: (e as Error).message }))
+    }
+    if (!alive.current) return
+    loadNewer()
+    setRefreshing(false)
+  }, [loadNewer])
   useEffect(loadFilters, [loadFilters])
   useRefetchOnReturn(() => { if (!viewing.current) loadNewer() }, 120_000)
   // Each photo's animal is named by the server in the person's language: a new one
@@ -451,6 +485,12 @@ export default function Photos() {
           {/* The count written as the language writes numbers ("1,809 photos"); a grouped
               number is never 1, so the plural form still comes out right. */}
           <p className="page-sub photos-sub">{total != null ? t('common.photos', { count: fmtNumber(total) }) : '\u00a0'}</p>
+        </div>
+        <div className="page-head-actions">
+          <button type="button" className="icon-btn photos-refresh" onClick={() => void refresh()} disabled={refreshing}
+            aria-label={refreshing ? t('common.checking') : t('cameras.check')} aria-busy={refreshing}>
+            <ArrowsClockwiseIcon size={22} aria-hidden="true" />
+          </button>
         </div>
       </header>
 
