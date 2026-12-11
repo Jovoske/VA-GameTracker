@@ -1,6 +1,7 @@
 import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
 import { GaugeIcon } from '@phosphor-icons/react/dist/csr/Gauge'
 import { TrendUpIcon } from '@phosphor-icons/react/dist/csr/TrendUp'
+import { TrendDownIcon } from '@phosphor-icons/react/dist/csr/TrendDown'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { CloudIcon } from '@phosphor-icons/react/dist/csr/Cloud'
 import { DropIcon } from '@phosphor-icons/react/dist/csr/Drop'
@@ -38,6 +39,12 @@ type VarStatus = 'ok' | 'insufficient' | 'no_spread' | 'unavailable'
 export type PatternScope = {
   key: string; label: string; drivers: Driver[]; total_nights: number; sightings: number
   status?: Record<string, VarStatus>
+  // The last week against the four before it (an older server sends none).
+  lately?: Lately | null
+}
+type Lately = {
+  nights: number; nights_before: number; rate: number; rate_before: number; change_pct: number | null
+  weather?: { temp?: { now: number | null; before: number | null } }
 }
 export type Patterns = {
   scopes: PatternScope[]; nights: number; range?: [string, string]
@@ -60,6 +67,8 @@ const FACTORS: { key: string; title: Key; Icon: Icon; labels: [Key, Key, Key]; p
     phrases: ['weather.moon.whenLow', 'weather.moon.whenHigh'], flat: 'weather.tooFew', meaning: 'weather.moon.meaning' },
   { key: 'temp', title: 'weather.temp', Icon: ThermometerIcon, labels: ['weather.temp.low', 'weather.between', 'weather.temp.high'],
     phrases: ['weather.temp.whenLow', 'weather.temp.whenHigh'], flat: 'weather.temp.flat', meaning: 'weather.temp.meaning' },
+  { key: 'temp_trend', title: 'weather.tt', Icon: ThermometerIcon, labels: ['weather.tt.low', 'weather.between', 'weather.tt.high'],
+    phrases: ['weather.tt.whenLow', 'weather.tt.whenHigh'], flat: 'weather.tt.flat', meaning: 'weather.tt.meaning' },
   { key: 'rain', title: 'weather.rain', Icon: DropIcon, labels: ['weather.rain.low', 'weather.between', 'weather.rain.high'], pair: ['weather.rain.low', 'weather.rain.high'],
     phrases: ['weather.rain.whenLow', 'weather.rain.whenHigh'], flat: 'weather.rain.flat', meaning: 'weather.rain.meaning' },
   { key: 'cloud', title: 'weather.cloud', Icon: CloudIcon, labels: ['weather.cloud.low', 'weather.between', 'weather.cloud.high'], pair: ['weather.cloud.low', 'weather.cloud.pairHigh'],
@@ -93,7 +102,7 @@ const oneDecimal = (n: number) => fmtNumber(n, { minimumFractionDigits: 1, maxim
 function range(key: string, bucket: Bucket) {
   if (bucket.min == null || bucket.max == null) return t('weather.noRange')
   const divisor = key === 'darkness' ? 60 : 1
-  const unit = key === 'darkness' ? t('weather.hours') : ['moon_illum', 'cloud'].includes(key) ? '%' : key === 'temp' ? '°C' : key === 'wind' ? 'km/h' : key === 'rain' ? 'mm' : 'hPa'
+  const unit = key === 'darkness' ? t('weather.hours') : ['moon_illum', 'cloud'].includes(key) ? '%' : key === 'temp' || key === 'temp_trend' ? '°C' : key === 'wind' ? 'km/h' : key === 'rain' ? 'mm' : 'hPa'
   const number = (n: number) => fmtNumber(n / divisor, { maximumFractionDigits: 1 })
   return `${number(bucket.min)}–${number(bucket.max)} ${unit}`
 }
@@ -193,6 +202,30 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
   </article>
 }
 
+/** "Is it slow lately?": the last week's visits against the four weeks before, and
+ *  how the nights' temperature moved. Said as a comparison, never as a cause. */
+function LatelyCard({ lately }: { lately: Lately }) {
+  const pct = lately.change_pct
+  const now = oneDecimal(lately.rate)
+  const before = oneDecimal(lately.rate_before)
+  const visits = pct == null || Math.abs(pct) < 10 ? t('lately.same', { now })
+    : t(pct < 0 ? 'lately.fewer' : 'lately.more', { pct: fmtNumber(Math.abs(pct)), now, before })
+  const temp = lately.weather?.temp
+  let warmth = ''
+  if (temp?.now != null && temp.before != null) {
+    const d = temp.now - temp.before
+    const args = { deg: oneDecimal(Math.abs(d)), now: oneDecimal(temp.now), before: oneDecimal(temp.before) }
+    warmth = Math.abs(d) < 1 ? t('lately.tempSame', args) : t(d < 0 ? 'lately.colder' : 'lately.warmer', args)
+  }
+  const down = pct != null && pct <= -10
+  return <div className="lately" role="group" aria-label={t('lately.title', { count: lately.nights })}>
+    <h3 className="lately-title">{down ? <TrendDownIcon size={18} aria-hidden="true" /> : <TrendUpIcon size={18} aria-hidden="true" />}{t('lately.title', { count: lately.nights })}</h3>
+    <p className="lately-line">{visits}</p>
+    {warmth && <p className="lately-line">{warmth}</p>}
+    <p className="lately-note">{t('lately.note')}</p>
+  </div>
+}
+
 export default function WeatherPatterns({ patterns, scope, onScope, error, loading, retry }: { patterns: Patterns | null; scope: string; onScope: (key: string) => void; error: string; loading: boolean; retry: () => void }) {
   const selected = patterns?.scopes.find(s => s.key === scope) || patterns?.scopes[0]
   const driverFor = (factor: Factor) => selected?.drivers.find(d => keyOf(d) === factor.key)
@@ -219,6 +252,7 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
     </div>}
     {patterns && <>
       {patterns.scopes.length > 0 && <div className="chips weather-scopes" role="group" aria-label={t('weather.chooseAnimals')}>{patterns.scopes.map(s => <button key={s.key} type="button" className="chip" aria-pressed={s.key === selected?.key} onClick={() => onScope(s.key)}>{s.label}</button>)}</div>}
+      {selected?.lately && <LatelyCard lately={selected.lately} />}
       {!selected && <p className="group-note weather-empty">{t('weather.noNights')}</p>}
       {selected && findings.length === 0 && <p className="group-note weather-empty">{t('weather.nothingStands', { subject })}</p>}
       {selected && findings.length > 0 && <>

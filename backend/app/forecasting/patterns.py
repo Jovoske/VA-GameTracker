@@ -7,7 +7,7 @@ not checked yet) is left out, never counted as a quiet night, and the count is o
 visits, not photos, of species nobody hid. That night's overnight weather comes from
 Open-Meteo in one bulk call, paired with the moon.
 
-Then the honest part. Splitting the nights into thirds by each of eight conditions
+Then the honest part. Splitting the nights into thirds by each of nine conditions
 and comparing the busiest third with the quietest finds a "pattern" in almost every
 season of pure noise (86-99% of simulated runs, audit G-04). So nothing is stated as
 a finding unless it beats a shuffle test: the same nights' counts reshuffled in
@@ -75,10 +75,16 @@ WATCHED = ("CONFIRMED", "PRESUMED_UP")
 # called, said in the reader's language (patterns.<key>.label / .high / .low).
 _VARS = [
     (key, f"patterns.{key}.label", f"patterns.{key}.high", f"patterns.{key}.low")
-    for key in ("moon_illum", "pressure", "pressure_trend", "temp", "wind", "rain", "cloud",
-                "darkness")
+    for key in ("moon_illum", "pressure", "pressure_trend", "temp", "temp_trend", "wind",
+                "rain", "cloud", "darkness")
 ]
-_WEATHER_VARS = {"pressure", "pressure_trend", "temp", "wind", "rain", "cloud"}
+_WEATHER_VARS = {"pressure", "pressure_trend", "temp", "temp_trend", "wind", "rain", "cloud"}
+# "Lately": the last LATELY_NIGHTS watched nights against the LATELY_BEFORE before
+# them, when there are at least LATELY_MIN of the one and LATELY_BEFORE_MIN of the
+# other and the newest is no older than LATELY_FRESH nights.
+LATELY_NIGHTS, LATELY_MIN = 7, 4
+LATELY_BEFORE, LATELY_BEFORE_MIN = 28, 10
+LATELY_FRESH = 3
 
 
 def _at(h: dict, field: str, i: int):
@@ -392,28 +398,63 @@ def _detrended(series: list[dict]) -> list[float]:
 def _series(dates: list[str], counts: dict, weather: dict, moon: dict, scope: str) -> list[dict]:
     """One row per watched night: the scope's visits per camera, and the conditions."""
     series = []
-    prev_pressure = None
+    prev_pressure = prev_temp = None
     prev_day = None
     for ds in dates:
         w = weather.get(ds, {})
         m = moon.get(ds, {})
-        pressure = w.get("pressure")
+        pressure, temp = w.get("pressure"), w.get("temp")
         day = date.fromisoformat(ds)
         # A change since the night before, so only when that night is in the series.
+        after = prev_day is not None and (day - prev_day).days == 1
         trend = (
             pressure - prev_pressure
-            if pressure is not None and prev_pressure is not None
-            and prev_day is not None and (day - prev_day).days == 1 else None
+            if pressure is not None and prev_pressure is not None and after else None
         )
-        prev_pressure, prev_day = pressure, day
+        # Below zero: colder than the night before (a temperature drop).
+        temp_trend = (
+            temp - prev_temp if temp is not None and prev_temp is not None and after else None
+        )
+        prev_pressure, prev_temp, prev_day = pressure, temp, day
         series.append({
             "night": ds,
             "count": counts.get(ds, {}).get(scope, 0),
             "moon_illum": m.get("illum"), "darkness": m.get("darkness"),
-            "temp": w.get("temp"), "pressure": pressure, "pressure_trend": trend,
+            "temp": temp, "temp_trend": temp_trend, "pressure": pressure, "pressure_trend": trend,
             "wind": w.get("wind"), "rain": w.get("rain"), "cloud": w.get("cloud"),
         })
     return series
+
+
+def _lately(series: list[dict], tonight: date | None = None) -> dict | None:
+    """The last week against the four before it: how many visits a camera a night,
+    and what the nights were like. A comparison, never a cause: what holds up
+    against chance is in the drivers. None with too few nights either side, or when
+    the newest night is days old (cameras not sending is not a quiet week)."""
+    if not series:
+        return None
+    tonight = tonight or current_night()
+    if (tonight - date.fromisoformat(series[-1]["night"])).days > LATELY_FRESH:
+        return None
+    recent = series[-LATELY_NIGHTS:]
+    before = series[-(LATELY_NIGHTS + LATELY_BEFORE):-LATELY_NIGHTS]
+    if len(recent) < LATELY_MIN or len(before) < LATELY_BEFORE_MIN:
+        return None
+
+    def avg(rows: list[dict], key: str) -> float | None:
+        vals = [r[key] for r in rows if r.get(key) is not None]
+        return round(_mean(vals), 1) if vals else None
+
+    now, was = _mean([r["count"] for r in recent]), _mean([r["count"] for r in before])
+    return {
+        "nights": len(recent), "nights_before": len(before),
+        "rate": round(now, 1), "rate_before": round(was, 1),
+        "change_pct": round((now - was) / was * 100) if was > 0 else None,
+        "weather": {
+            key: {"now": avg(recent, key), "before": avg(before, key)}
+            for key in ("temp", "wind", "rain", "moon_illum")
+        },
+    }
 
 
 def _scope_drivers(dates: list[str], counts: dict, weather: dict, moon: dict, scope: str) -> dict:
@@ -437,6 +478,7 @@ def _scope_drivers(dates: list[str], counts: dict, weather: dict, moon: dict, sc
         "drivers": drivers,
         "status": status,
         "series": series,
+        "lately": _lately(series),
         "active_nights": active,
         "total_nights": len(series),
         "avg_per_night": round(_mean([row["count"] for row in series]), 1) if series else 0,
@@ -457,7 +499,7 @@ def _shuffle_test(scopes: list[dict]) -> float | None:
     Each shuffle moves whole weeks of those to other weeks' conditions (so a busy
     week stays together, as busy weeks do), then notes the biggest difference between
     the ends that ANY condition in ANY scope shows. Doing that SHUFFLES times says how
-    big a difference chance alone makes when eight conditions and three groups of
+    big a difference chance alone makes when nine conditions and three groups of
     animals are all looked at; a real one has to beat 95% of them, and point the same
     way as the bars. Seeded, so the page says the same thing on every visit."""
     tests = []  # (driver, order of its nights, low end, high end, values, scale)

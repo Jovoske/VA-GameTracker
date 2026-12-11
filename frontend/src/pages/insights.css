@@ -92,3 +92,9 @@
 @media (prefers-reduced-motion: reduce) {
   .weather-bar-fill, .insights-class-bar .bar-x { transition: none; }
 }
+
+/* "The last 7 nights": the week against the four before it, above the findings. */
+.lately { margin: 0 0 var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: var(--surface); }
+.lately-title { display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-1); font-size: var(--fs-body); font-weight: 600; }
+.lately-line { margin: 0 0 2px; font-size: var(--fs-sub); line-height: 1.45; }
+.lately-note { margin: var(--s-1) 0 0; font-size: var(--fs-micro); color: var(--text-dim); }
