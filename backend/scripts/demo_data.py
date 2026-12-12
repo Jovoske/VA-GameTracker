@@ -117,10 +117,13 @@ with SessionLocal() as db:
             db.add(Species(id=sid, common_name=name, is_priority=prio, huntable=hunt))
     db.flush()
     admin = db.scalar(select(User).where(User.role == "admin"))
+    # The demo's people have used the app before: none of them is given the welcome a
+    # first sign-in gets, which would sit over every page the UI scripts open.
+    admin.welcomed_at = admin.welcomed_at or now
     for email, role in [("member@gamesense.local", "member"), ("viewer@gamesense.local", "viewer")]:
         if db.scalar(select(User).where(User.email == email)) is None:
             db.add(User(estate_id=estate.id, email=email, password_hash=hash_password("changeme"),
-                        role=role))
+                        role=role, welcomed_at=now))
     cams = []
     for name, spid, lat, lon, rep, cnt, lim, bat in CAMERAS:
         c = db.scalar(select(Camera).where(Camera.name == name))

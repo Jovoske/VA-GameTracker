@@ -10,7 +10,7 @@ import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { signOut, whoAmI } from '../api'
+import { needsWelcome, signOut, whoAmI } from '../api'
 import { useRefetchOnReturn } from '../hooks'
 import { type Key, t } from '../i18n'
 import { confirmLeave } from '../map/draftGuard'
@@ -20,6 +20,7 @@ import { useNewerBuild } from '../serviceWorker'
 import { confirmSignOut } from '../sits'
 import BrandMark from './BrandMark'
 import { PageBoundary } from './ErrorBoundary'
+import Welcome, { hideWelcome, showWelcome, useWelcomeOpen } from './Welcome'
 
 /**
  * Every page of the app, in the order a desktop's sidebar lists them.
@@ -102,11 +103,21 @@ export default function Layout() {
   // a few hours counts as opening it.
   useEffect(() => {
     void checkThisDevice()
-    // Who is signed in, which also brings the language they chose on another phone.
-    whoAmI().catch(() => {})
-    return listenForNewSubscriptions()
+    // Who is signed in, which also brings the language they chose on another phone,
+    // and whether they are new here: a first sign-in is given the welcome.
+    whoAmI().then((me) => { if (needsWelcome(me)) showWelcome() }).catch(() => {})
+    const stop = listenForNewSubscriptions()
+    return () => { stop(); hideWelcome() }
   }, [])
   useRefetchOnReturn(() => void checkThisDevice(), RECHECK_MS)
+
+  // While the welcome is up, the app behind it is there to be looked at, not used:
+  // no tap, no Tab and no screen reader reaches it.
+  const welcome = useWelcomeOpen()
+  const frame = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (frame.current) frame.current.inert = welcome
+  }, [welcome])
 
   // The map fills the screen down to the tab bar, so it needs the bar's real height:
   // it changes with the home-indicator inset and with the text size.
@@ -130,7 +141,8 @@ export default function Layout() {
   const newerBuild = useNewerBuild()
 
   return (
-    <div className={['layout', onMap ? 'layout--map' : '', here?.wide ? 'layout--wide' : ''].filter(Boolean).join(' ')}>
+    <>
+    <div ref={frame} className={['layout', onMap ? 'layout--map' : '', here?.wide ? 'layout--wide' : ''].filter(Boolean).join(' ')}>
       <a className="skip-link" href="#main-content">{t('nav.skip')}</a>
       <header className="appbar">
         <div className="brand"><BrandMark className="brand-mark" />GameSense</div>
@@ -204,5 +216,7 @@ export default function Layout() {
         </div>
       </nav>
     </div>
+    {welcome && <Welcome />}
+    </>
   )
 }

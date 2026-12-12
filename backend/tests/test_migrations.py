@@ -113,6 +113,7 @@ def test_fresh_upgrade_head_succeeds(fresh_db):
         assert _index(eng, "harvests", "ix_harvests_taken_at") == ["taken_at"]
         assert {"person_conf", "vehicle_conf", "people_cleared"} <= set(images)
         assert _columns(eng, "sits")["no_harvest_at"] == "timestamp with time zone"
+        assert _columns(eng, "users")["welcomed_at"] == "timestamp with time zone"
     finally:
         eng.dispose()
 
@@ -190,6 +191,7 @@ def test_new_revisions_are_idempotent(fresh_db):
         assert "people_cleared" in _columns(eng, "images")
         assert "no_harvest_at" in _columns(eng, "sits")
         assert "language" in _columns(eng, "users")
+        assert "welcomed_at" in _columns(eng, "users")
     finally:
         eng.dispose()
 
@@ -1461,6 +1463,68 @@ def test_harvest_and_people_upgrade_down_and_up_again(fresh_db):
         command.upgrade(cfg, "head")  # and again: a no-op, not an error
         assert "people_cleared" in _columns(eng, "images")
         assert _index(eng, "harvests", "ix_harvests_sit_id") == ["sit_id"]
+    finally:
+        eng.dispose()
+
+
+@requires_db
+def test_user_welcomed_upgrade_down_and_up_again(fresh_db):
+    """0038 on a real 0037 database: everyone already there has had the welcome (they
+    used the app before it had one), people added afterwards have not; going down
+    takes the column and keeps the people; run again, it marks nobody."""
+    cfg = alembic_config(fresh_db)
+    command.upgrade(cfg, "0037_access_requests")
+    eng = create_engine(fresh_db)
+
+    def add(c, email):
+        c.execute(text(
+            "INSERT INTO users (id,estate_id,email,password_hash,role) SELECT "
+            "gen_random_uuid(),id,:m,'x','member' FROM estates LIMIT 1"), {"m": email})
+
+    def welcomed(c):
+        return dict(c.execute(text(
+            "SELECT email, welcomed_at IS NOT NULL FROM users ORDER BY email")).all())
+
+    try:
+        with eng.begin() as c:
+            # 0001 builds today's ORM; restore the 0037 shape first.
+            c.execute(text("ALTER TABLE users DROP COLUMN welcomed_at"))
+            c.execute(text(
+                "INSERT INTO estates (id,name,timezone) VALUES (gen_random_uuid(),'E',"
+                "'Europe/Madrid')"))
+            add(c, "owner@e.local")
+            add(c, "pedro@e.local")
+        assert "welcomed_at" not in _columns(eng, "users")
+
+        command.upgrade(cfg, "0038_user_welcomed")
+        with eng.connect() as c:
+            assert welcomed(c) == {"owner@e.local": True, "pedro@e.local": True}
+            from alembic.autogenerate import compare_metadata
+            from alembic.migration import MigrationContext
+
+            from app.core.db import Base
+
+            diff = compare_metadata(MigrationContext.configure(c), Base.metadata)
+            assert [d for d in diff if "alembic_version" not in repr(d)] == []
+        with eng.begin() as c:
+            add(c, "new@e.local")
+        with eng.connect() as c:
+            assert welcomed(c)["new@e.local"] is False
+
+        # Run again over a database that has it: the new person is still to be welcomed.
+        command.stamp(cfg, "0037_access_requests")
+        command.upgrade(cfg, "head")
+        with eng.connect() as c:
+            assert welcomed(c) == {
+                "new@e.local": False, "owner@e.local": True, "pedro@e.local": True}
+
+        command.downgrade(cfg, "0037_access_requests")
+        assert "welcomed_at" not in _columns(eng, "users")
+        with eng.connect() as c:
+            assert c.execute(text("SELECT count(*) FROM users")).scalar_one() == 3
+        command.upgrade(cfg, "head")
+        with eng.connect() as c:
+            assert set(welcomed(c).values()) == {True}
     finally:
         eng.dispose()
 

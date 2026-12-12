@@ -29,3 +29,6 @@ class UserOut(BaseModel):
     role: str
     # en, fi, sv, nb or es: what the app and the server speak to this person (app.i18n).
     language: str = "en"
+    # False until they have been through the welcome a first sign-in gives; the app
+    # shows it while this is false.
+    welcomed: bool = False

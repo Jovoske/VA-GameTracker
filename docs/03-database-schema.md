@@ -46,6 +46,7 @@ CREATE TABLE users (
   role          text NOT NULL DEFAULT 'admin'  CHECK (role IN ('admin','member','viewer')),
   language      text NOT NULL DEFAULT 'en'     -- 0033: what the server says to them
                 CHECK (language IN ('en','fi','sv','nb','es')),
+  welcomed_at   timestamptz,                   -- 0038: finished or skipped the welcome; NULL = show it
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 

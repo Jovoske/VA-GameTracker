@@ -1,0 +1,100 @@
+/* ── the welcome ── a first sign-in's three questions and a look round (Welcome.tsx).
+   A card docked at the bottom, over a dimmed app nobody can tap. For the questions
+   the dim is deep and the card covers the tab bar; for the look round it is light
+   and stops at the bar, so the page behind and the tab that opens it both show. */
+.welcome { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+.welcome-scrim {
+  position: absolute; inset: 0; pointer-events: auto; touch-action: none;
+  background: rgb(0 0 0 / 0.72);
+  transition: background-color var(--d-base) var(--ease-out);
+  animation: sheet-dim var(--d-base) var(--ease-out);
+}
+.welcome[data-tour] .welcome-scrim { background: rgb(0 0 0 / 0.32); }
+
+.welcome-card {
+  position: absolute; left: 0; right: 0; bottom: 0; pointer-events: auto;
+  display: flex; flex-direction: column;
+  max-width: 520px; max-height: calc(100vh - var(--s-6)); max-height: calc(100dvh - var(--s-6)); margin: 0 auto;
+  background: var(--surface); color: var(--text);
+  border-radius: var(--r-card) var(--r-card) 0 0; box-shadow: var(--shadow-float);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: sheet-up var(--d-base) var(--ease-out);
+}
+
+/* A phone: the look round leaves the app's own bar in view, lit at the page shown. */
+@media (max-width: 640px) {
+  .welcome[data-tour] .welcome-scrim { bottom: var(--tabbar-h, 64px); }
+  .welcome[data-tour] .welcome-card {
+    bottom: var(--tabbar-h, 64px); padding-bottom: 0;
+    max-height: calc(100vh - var(--tabbar-h, 64px) - var(--s-6)); max-height: calc(100dvh - var(--tabbar-h, 64px) - var(--s-6));
+  }
+}
+/* Wider than a phone: a floating card, clear of the screen's edge. */
+@media (min-width: 641px) {
+  .welcome-card { bottom: var(--s-6); border-radius: var(--r-card); max-height: calc(100vh - var(--s-8) * 2); max-height: calc(100dvh - var(--s-8) * 2); }
+}
+
+.welcome-bar { flex-shrink: 0; display: flex; align-items: center; gap: var(--s-2); min-height: 52px; padding: var(--s-1) var(--s-2) 0; }
+.welcome-bar-gap { width: var(--tap); flex-shrink: 0; }
+.welcome-skip { flex-shrink: 0; }
+/* Where in the welcome this is: a dot a step, the one in hand drawn long. */
+.welcome-dots { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.welcome-dots i {
+  width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--surface-3);
+  transition: width var(--d-base) var(--ease-out), background-color var(--d-base) var(--ease-out);
+}
+.welcome-dots i[data-done] { background: var(--border-strong); }
+.welcome-dots i[data-on] { width: 20px; background: var(--accent); }
+
+.welcome-body {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--s-1) var(--s-5) var(--s-2);
+  animation: welcome-in var(--d-base) var(--ease-out);
+}
+@keyframes welcome-in { from { opacity: 0; transform: translateX(8px); } }
+.welcome-title {
+  display: flex; align-items: center; gap: var(--s-3); margin: 0 0 var(--s-2);
+  font-size: var(--fs-title); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; outline: none;
+}
+.welcome-icon {
+  flex-shrink: 0; display: inline-grid; place-items: center; width: 40px; height: 40px;
+  border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent);
+}
+.welcome-text { margin: 0 0 var(--s-3); font-size: var(--fs-body); line-height: 1.5; color: var(--text); }
+.welcome-note { margin: 0 0 var(--s-3); font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+.welcome-sub { margin: var(--s-4) 0 var(--s-2); font-size: var(--fs-sub); line-height: 1.4; font-weight: 600; color: var(--text-dim); }
+.welcome-body > .notice { margin-bottom: var(--s-3); }
+.welcome-later { display: block; margin-top: var(--s-1); }
+.welcome-install { margin-bottom: var(--s-3); }
+.welcome-body .lang-rows { margin-top: 0; }
+.welcome-body .lang-picker { margin-bottom: var(--s-1); }
+
+/* The steps on the phone, numbered: each number in a disc, its words beside it. */
+.welcome-steps { list-style: none; margin: 0 0 var(--s-3); padding: 0; counter-reset: welcome-step; display: grid; gap: var(--s-2); }
+.welcome-steps > li {
+  counter-increment: welcome-step; position: relative; min-height: 28px; padding: 2px 0 2px 40px;
+  font-size: var(--fs-body); line-height: 1.5;
+}
+.welcome-steps > li::before {
+  content: counter(welcome-step); position: absolute; left: 0; top: 0;
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface-3); color: var(--text); font-size: var(--fs-sub); font-weight: 600;
+}
+/* The phone's own button, drawn in the sentence that names it. */
+.welcome-glyph { display: inline-block; vertical-align: -3px; margin: 0 2px; color: var(--accent); }
+
+/* The rest of the app, a line each. */
+.welcome-list { list-style: none; margin: 0 0 var(--s-2); padding: 0; }
+.welcome-list > li { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-2) 0; }
+.welcome-list > li + li { border-top: 1px solid var(--border); }
+.welcome-list .row-icon { margin-top: 2px; }
+
+.welcome-actions { flex-shrink: 0; display: flex; gap: var(--s-2); padding: var(--s-2) var(--s-5) var(--s-4); }
+.welcome-actions > .btn { flex: 1 1 0; min-width: 0; }
+.welcome-actions .spinner { border-color: color-mix(in srgb, var(--on-accent) 25%, transparent); border-top-color: var(--on-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-card { animation-name: sheet-dim; }
+  .welcome-body { animation: none; }
+  .welcome-dots i, .welcome-scrim { transition: none; }
+}

@@ -568,8 +568,10 @@ export function whenLabel(iso: string, inSentence = false): string {
   return `${inSentence && near ? whenSeen(iso) : photoHeading(iso).label} ${fmtTime(iso)}`
 }
 
-/** `language`: what the person chose, on any phone; null before anyone chose. */
-export type Me = { id: string; email: string; role: 'admin' | 'member' | 'viewer'; language?: string | null }
+/** `language`: what the person chose, on any phone; null before anyone chose.
+ *  `welcomed`: false until they have been through the welcome a first sign-in gives
+ *  (a server from before it says nothing, and then nobody is given one). */
+export type Me = { id: string; email: string; role: 'admin' | 'member' | 'viewer'; language?: string | null; welcomed?: boolean }
 let meCache: { token: string | null; at: number; p: Promise<Me> } | null = null
 let meKnown: { token: string | null; me: Me } | null = null
 
@@ -590,6 +592,7 @@ export function whoAmI(): Promise<Me> {
       try { localStorage.setItem(ME_KEY, JSON.stringify({ token, me })) } catch { /* private mode */ }
       // A slow answer asked for before a language was chosen here says the old one.
       if (asked === choices) followLanguage(me)
+      followWelcome(me)
       return me
     },
     (e) => {
@@ -618,6 +621,71 @@ function savedMe(token: string | null): Me | null {
   } catch {
     return null
   }
+}
+
+/**
+ * The welcome a first sign-in gives (components/Welcome.tsx): the language, putting
+ * the app on the home screen, alerts, a look round the pages. The server keeps
+ * whether a person has had it, so it is given once, on whichever phone they sign in
+ * on first, and never again on the next. A phone that finished it with no signal
+ * remembers that itself and tells the server when it next answers.
+ */
+const WELCOMED_KEY = 'gs_welcomed'
+
+function welcomedHere(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(WELCOMED_KEY) || '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function markWelcomedHere(id: string, done: boolean): void {
+  try {
+    const rest = welcomedHere().filter((x) => x !== id)
+    // A phone passed round a party: the last few people, not a list for good.
+    const next = done ? [...rest, id].slice(-8) : rest
+    if (next.length) localStorage.setItem(WELCOMED_KEY, JSON.stringify(next))
+    else localStorage.removeItem(WELCOMED_KEY)
+  } catch {
+    /* private mode: the server's word is all there is */
+  }
+}
+
+/** Whether `me` is to be given the welcome now. */
+export function needsWelcome(me: Me | null): boolean {
+  return !!me && me.welcomed === false && !welcomedHere().includes(me.id)
+}
+
+/** The welcome is done, or skipped: never again for this person, on any phone. */
+export function finishWelcome(): void {
+  const me = peekMe()
+  if (!me || me.welcomed !== false) return
+  markWelcomedHere(me.id, true)
+  void sendWelcomed(me.id)
+}
+
+async function sendWelcomed(id: string): Promise<void> {
+  const token = getToken()
+  try {
+    const me = await api<Me>('/auth/me', { method: 'PATCH', body: JSON.stringify({ welcomed: true }), timeoutMs: 15_000 })
+    if (me.welcomed !== true || getToken() !== token) return
+    markWelcomedHere(id, false)
+    if (meKnown?.token === token) meKnown = { token, me: { ...meKnown.me, welcomed: true } }
+    const saved = savedMe(token)
+    if (saved) localStorage.setItem(ME_KEY, JSON.stringify({ token, me: { ...saved, welcomed: true } }))
+  } catch {
+    // No signal: this phone remembers, and says so the next time it asks who is signed in.
+  }
+}
+
+/** Who is signed in said whether they have had the welcome: a phone that finished it
+ *  with no signal tells the server now; one the server already knows about forgets. */
+function followWelcome(me: Me): void {
+  if (!welcomedHere().includes(me.id)) return
+  if (me.welcomed === false) void sendWelcomed(me.id)
+  else markWelcomedHere(me.id, false)
 }
 
 /**

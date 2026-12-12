@@ -55,11 +55,19 @@ class User(Base):
     language: Mapped[str] = mapped_column(
         String, nullable=False, default="en", server_default=text("'en'")
     )
+    # When this person finished (or skipped) the welcome the app gives on a first
+    # sign-in: their language, installing it, alerts, a look round the pages. Empty
+    # until then, so it is offered on whichever phone they sign in on first.
+    welcomed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         CheckConstraint("role IN ('admin','member','viewer')", name="role_valid"),
         CheckConstraint("language IN ('en','fi','sv','nb','es')", name="language_valid"),
     )
+
+    @property
+    def welcomed(self) -> bool:
+        return self.welcomed_at is not None
 
 
 class AccessRequest(Base):

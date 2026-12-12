@@ -1,5 +1,6 @@
 import { api } from './api'
 import { t } from './i18n'
+import { installed, iosDevice } from './install'
 
 /**
  * Web Push, browser side.
@@ -23,10 +24,6 @@ import { t } from './i18n'
  */
 export type Support = { ok: true } | { ok: false; reason: string }
 
-function iosDevice(): boolean {
-  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-}
-
 /**
  * Pushes to this device go through Apple's push service (an iPhone or iPad, or
  * Safari on a Mac). It sounds every push as a new banner, so the server doesn't send
@@ -45,11 +42,7 @@ export function pushSupport(): Support {
       reason: t('push.needHttps'),
     }
   }
-  const ios = iosDevice()
-  const standalone =
-    window.matchMedia?.('(display-mode: standalone)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  if (ios && !standalone) {
+  if (iosDevice() && !installed()) {
     return {
       ok: false,
       reason: t('push.iphone'),
