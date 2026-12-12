@@ -1,7 +1,7 @@
 import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
 import { GaugeIcon } from '@phosphor-icons/react/dist/csr/Gauge'
 import { TrendUpIcon } from '@phosphor-icons/react/dist/csr/TrendUp'
-import { TrendDownIcon } from '@phosphor-icons/react/dist/csr/TrendDown'
+import { CloudMoonIcon } from '@phosphor-icons/react/dist/csr/CloudMoon'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { CloudIcon } from '@phosphor-icons/react/dist/csr/Cloud'
 import { DropIcon } from '@phosphor-icons/react/dist/csr/Drop'
@@ -202,25 +202,30 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
   </article>
 }
 
-/** "Is it slow lately?": one verdict, one big number, then now against before in
- *  two short rows. A week is the unit (visits per camera a week), because "0.2 a
- *  camera a night" is not a number anyone pictures. A comparison, never a cause. */
-function LatelyCard({ lately }: { lately: Lately }) {
+/** "Is it slow lately?": the change as the headline, then one table, the last week
+ *  against the four before it. A comparison, never a cause. `subject` names the
+ *  animal ("wild boar"); empty for all animals. */
+function LatelyCard({ lately, subject }: { lately: Lately; subject: string }) {
   const pct = lately.change_pct
   const tone = pct == null || Math.abs(pct) < 10 ? 'same' : pct < 0 ? 'down' : 'up'
-  const verdict = t(tone === 'down' ? 'lately.quieter' : tone === 'up' ? 'lately.busier' : 'lately.usual')
-  const week = (rate: number) => oneDecimal(rate * 7)
+  const args = { pct: fmtNumber(Math.abs(pct ?? 0)), subject }
+  const headline = tone === 'same' ? t(subject ? 'lately.sameOf' : 'lately.usual', args)
+    : tone === 'down' ? t(subject ? 'lately.fewerOf' : 'lately.pctFewer', args)
+    : t(subject ? 'lately.moreOf' : 'lately.pctMore', args)
   const temp = lately.weather?.temp
   const degrees = (n: number) => `${oneDecimal(n)} °C`
-  return <div className="lately" data-tone={tone} role="group" aria-label={t('lately.title', { count: lately.nights })}>
-    <p className="lately-kicker">{t('lately.title', { count: lately.nights })}</p>
-    <h3 className="lately-verdict">{tone === 'down' ? <TrendDownIcon size={22} aria-hidden="true" /> : tone === 'up' ? <TrendUpIcon size={22} aria-hidden="true" /> : null}{verdict}</h3>
-    {tone !== 'same' && pct != null && <p className="lately-pct">{t(tone === 'down' ? 'lately.pctFewer' : 'lately.pctMore', { pct: fmtNumber(Math.abs(pct)) })}</p>}
-    <dl className="lately-rows">
-      <div><dt>{t('lately.visitsRow')}</dt><dd><strong>{week(lately.rate)}</strong> {t('lately.now')}<span>{t('lately.was', { value: week(lately.rate_before) })}</span></dd></div>
-      {temp?.now != null && temp.before != null && <div><dt>{t('lately.tempRow')}</dt><dd><strong>{degrees(temp.now)}</strong> {t('lately.now')}<span>{t('lately.was', { value: degrees(temp.before) })}</span></dd></div>}
-    </dl>
-    <p className="lately-note">{t('lately.note')}</p>
+  const title = t('lately.title', { count: lately.nights })
+  return <div className="lately" role="group" aria-label={title}>
+    <p className="lately-kicker">{title}</p>
+    <h3 className="lately-headline">{headline}</h3>
+    <p className="lately-sub">{t('lately.sub')}</p>
+    <table className="lately-table">
+      <thead><tr><th scope="col">{t('lately.metric')}</th><th scope="col">{title}</th><th scope="col">{t('lately.prev')}</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">{t('lately.visitsRow')}</th><td>{oneDecimal(lately.rate)}</td><td>{oneDecimal(lately.rate_before)}</td></tr>
+        {temp?.now != null && temp.before != null && <tr><th scope="row">{t('lately.tempRow')}</th><td>{degrees(temp.now)}</td><td>{degrees(temp.before)}</td></tr>}
+      </tbody>
+    </table>
   </div>
 }
 
@@ -250,9 +255,12 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
     </div>}
     {patterns && <>
       {patterns.scopes.length > 0 && <div className="chips weather-scopes" role="group" aria-label={t('weather.chooseAnimals')}>{patterns.scopes.map(s => <button key={s.key} type="button" className="chip" aria-pressed={s.key === selected?.key} onClick={() => onScope(s.key)}>{s.label}</button>)}</div>}
-      {selected?.lately && <LatelyCard lately={selected.lately} />}
+      {selected?.lately && <LatelyCard lately={selected.lately} subject={selected.key !== 'all' ? selected.label.toLocaleLowerCase() : ''} />}
       {!selected && <p className="group-note weather-empty">{t('weather.noNights')}</p>}
-      {selected && findings.length === 0 && <p className="group-note weather-empty">{t('weather.nothingStands', { subject })}</p>}
+      {selected && findings.length === 0 && <div className="weather-none">
+        <CloudMoonIcon size={36} aria-hidden="true" />
+        <div><h3>{t('weather.patternsTitle')}</h3><p>{t('weather.nothingStands', { subject })}</p></div>
+      </div>}
       {selected && findings.length > 0 && <>
         <ul className="group insights-findings" aria-label={t('weather.findingsFor', { subject: selected.label.toLocaleLowerCase() })}>
           {findings.map(f => <li key={f.key} className="row"><span className="row-main"><span className="row-label">{f.text}</span></span></li>)}
