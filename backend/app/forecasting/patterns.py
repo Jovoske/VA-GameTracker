@@ -449,7 +449,7 @@ def _alike(recent: list[dict], before: list[dict], key: str) -> dict | None:
     this_week = _mean([r["count"] for r in recent])
     like_rate, rest_rate = _mean([r["count"] for r in like]), _mean([r["count"] for r in rest])
     return {
-        "nights": len(like), "rate": round(like_rate, 1),
+        "nights": len(like), "rate": round(like_rate, 2),
         "fits": abs(like_rate - this_week) < abs(like_rate - rest_rate),
     }
 
@@ -494,7 +494,8 @@ def _lately(series: list[dict], tonight: date | None = None) -> dict | None:
     now, was = _mean([r["count"] for r in recent]), _mean([r["count"] for r in before])
     return {
         "nights": len(recent), "nights_before": len(before),
-        "rate": round(now, 1), "rate_before": round(was, 1),
+        # Two decimals: a quiet animal's 0.17 against 0.5 is not "0.2 against 0.5".
+        "rate": round(now, 2), "rate_before": round(was, 2),
         "change_pct": round((now - was) / was * 100) if was > 0 else None,
         "beyond": _beyond(recent, before),
         "weather": {

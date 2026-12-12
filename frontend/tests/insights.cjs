@@ -40,7 +40,7 @@ const data = {
     ] },
     // Every night quieter, the nights colder than any before; the dark moon of four
     // weeks ago had the usual visits.
-    { key: 'wild_boar', label: 'Wild boar', total_nights: 30, sightings: 220, lately: week(0.2, 0.5, -66, 7, {
+    { key: 'wild_boar', label: 'Wild boar', total_nights: 30, sightings: 220, lately: week(0.17, 0.5, -66, 7, {
       temp: { now: 4.5, before: 9.1, alike: null }, wind: { now: 9.0, before: 10.2, alike: null },
       moon_illum: { now: 5, before: 50, alike: { nights: 9, rate: 0.5, fits: false } } }), drivers: [
       driver('wind', [[0, 5], [6, 12], [13, 25]], [2.1, 4.3, 7.6], { beats: true }),
@@ -107,6 +107,7 @@ const insights = {
   await lately.getByRole('heading', { name: '40% fewer visits', exact: true }).waitFor();
   await lately.getByText('Likely cause: more wind or a brighter moon', { exact: true }).waitFor();
   await lately.getByText('It matches a pattern that beat chance over all the watched nights.', { exact: true }).waitFor();
+  await lately.getByRole('row', { name: /^Visits per camera-night\s*6\.0\s*10\.0$/ }).waitFor();
   // The numbers are behind a fold, opened from the keyboard.
   assert.equal(await weather.locator('.weather-more').getAttribute('open'), null);
   await numbers().focus(); await page.keyboard.press('Enter');
@@ -145,6 +146,8 @@ const insights = {
   await lately.getByRole('heading', { name: '66% fewer wild boar visits', exact: true }).waitFor();
   await lately.getByText('Likely cause: colder nights', { exact: true }).waitFor();
   await lately.getByText('Nothing else in the table explains it.', { exact: true }).waitFor();
+  // Under one visit a night the rates keep two decimals, so they add up to the 66%.
+  await lately.getByRole('row', { name: /^Visits per camera-night\s*0\.17\s*0\.50$/ }).waitFor();
   await lately.getByRole('rowheader', { name: /^Night temperature\s*likely cause$/ }).waitFor();
   await lately.getByRole('rowheader', { name: /^Moon\s*changed, ruled out$/ }).waitFor();
   await lately.getByRole('rowheader', { name: 'Wind', exact: true }).waitFor();
@@ -157,7 +160,7 @@ const insights = {
   await lately.locator('.lately-how > summary').click();
   await lately.getByText('7 of the last 7 nights were quieter than a usual night in the 4 weeks before.', { exact: true }).waitFor();
   await lately.getByText('Night temperature: no similar nights in the previous 4 weeks to check against.', { exact: true }).waitFor();
-  await lately.getByText('Moon: the 9 similar nights in the previous 4 weeks had 0.5 visits per camera-night, closer to the other nights than to this week. Ruled out.', { exact: true }).waitFor();
+  await lately.getByText('Moon: the 9 similar nights in the previous 4 weeks had 0.50 visits per camera-night, closer to the other nights than to this week. Ruled out.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Red deer', exact: true }).click();
   // Red deer: a third down, but on too few of the nights. No cause is named, the colder
   // nights are only marked as changed, and there is nothing to unfold.

@@ -202,6 +202,17 @@ def test_lately_compares_the_last_week_with_the_four_before():
     assert out["beyond"] == 7
 
 
+def test_lately_keeps_two_decimals_so_a_quiet_animals_rates_match_the_percentage():
+    tonight = date(2026, 12, 11)
+    last = tonight - timedelta(days=1)
+    # One visit in the week against one every other night before: 0.14 against 0.5.
+    series = _nights([0.0, 1.0] * 14 + [0.0] * 6 + [1.0], [8.0] * 35, last)
+    out = patterns._lately(series, tonight)
+    assert (out["rate"], out["rate_before"], out["change_pct"]) == (0.14, 0.5, -71)
+    # To one decimal the same week read "0.1 against 0.5", which is 80% fewer.
+    assert round((out["rate"] - out["rate_before"]) / out["rate_before"] * 100) in (-72, -71)
+
+
 def test_lately_counts_the_nights_on_the_weeks_own_side_of_a_usual_night():
     tonight = date(2026, 12, 11)
     last = tonight - timedelta(days=1)

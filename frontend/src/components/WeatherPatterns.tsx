@@ -226,6 +226,10 @@ function LatelyCard({ lately, subject, proven, unproven }: { lately: Lately; sub
     : tone === 'down' ? t(subject ? 'lately.fewerOf' : 'lately.pctFewer', args)
     : t(subject ? 'lately.moreOf' : 'lately.pctMore', args)
   const title = t('lately.title', { count: lately.nights })
+  // Visits a camera a night: two decimals when both are under one, where one decimal
+  // would not add up to the percentage above (0.17 against 0.5 is not "0.2").
+  const places = Math.max(lately.rate, lately.rate_before) < 1 ? 2 : 1
+  const visits = (n: number) => fmtNumber(n, { minimumFractionDigits: places, maximumFractionDigits: places })
   const changed = rows.filter(r => r.changed)
   const counted = { k: fmtNumber(lately.beyond ?? 0), count: lately.nights }
   // What the page makes of the week, said in one box above the table.
@@ -244,7 +248,7 @@ function LatelyCard({ lately, subject, proven, unproven }: { lately: Lately; sub
     : r.verdict === 'changed' ? t('lately.tagChanged')
     : ''
   const how = (r: Row) => {
-    const of = { metric: t(SHOWN[r.key].label), nights: fmtNumber(r.alike?.nights ?? 0), rate: oneDecimal(r.alike?.rate ?? 0) }
+    const of = { metric: t(SHOWN[r.key].label), nights: fmtNumber(r.alike?.nights ?? 0), rate: visits(r.alike?.rate ?? 0) }
     return r.basis === 'proven' ? t('lately.howProven', of)
       : r.basis === 'against' ? t('lately.howAgainst', of)
       : r.basis === 'fits' ? t('lately.howFit', of)
@@ -272,7 +276,7 @@ function LatelyCard({ lately, subject, proven, unproven }: { lately: Lately; sub
     <table className="lately-table">
       <thead><tr><th scope="col">{t('lately.metric')}</th><th scope="col">{title}</th><th scope="col">{t('lately.prev')}</th></tr></thead>
       <tbody>
-        <tr className={tone === 'same' ? 'is-same' : steady === 'all' || steady === 'most' ? 'is-effect' : undefined}><th scope="row">{t('lately.visitsRow')}</th><td>{oneDecimal(lately.rate)}</td><td>{oneDecimal(lately.rate_before)}</td></tr>
+        <tr className={tone === 'same' ? 'is-same' : steady === 'all' || steady === 'most' ? 'is-effect' : undefined}><th scope="row">{t('lately.visitsRow')}</th><td>{visits(lately.rate)}</td><td>{visits(lately.rate_before)}</td></tr>
         {rows.map((r) => <tr key={r.key} className={`is-${r.verdict}`}>
           <th scope="row">{t(SHOWN[r.key].label)}{r.verdict !== 'same' && <span className="lately-tag">{tag(r)}</span>}</th>
           <td>{shown(r.key, r.now)}</td><td>{shown(r.key, r.before)}</td>
