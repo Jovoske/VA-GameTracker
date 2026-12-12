@@ -2,7 +2,11 @@
 // same nights shuffled is said as a finding; the rest is "Could be chance", "Too close to
 // call" or "No difference" behind "Show the numbers"; the middle bar is never a finding;
 // no percentage or confidence reaches the page; switching animals, a failed load and its
-// Try again, an empty history and phone widths. Run against Vite (BASE_URL, PW_CHANNEL; see
+// Try again, an empty history and phone widths. And "Last 7 nights": the week against
+// the four before it says what it makes of the change in one line (a likely cause, or
+// an ordinary swing with no cause named), marks the row it means in the table, and
+// keeps how it got there behind a fold (the rules themselves: tests/lately-verdict.cjs).
+// Run against Vite (BASE_URL, PW_CHANNEL; see
 // tests/run.sh). PLAYWRIGHT_MODULE points at an existing Playwright installation.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
@@ -14,10 +18,17 @@ const driver = (key, ranges, rates, { days = [10, 10, 10], beats = false } = {})
   effect_pct: 900, confidence: 0.85, beats_chance: beats,
   buckets: ['low', 'mid', 'high'].map((label, i) => ({ label, min: ranges[i][0], max: ranges[i][1], rate: rates[i], days: days[i] })),
 });
+// The last week against the four before it. `beyond`: how many of its nights were on
+// its own side of a usual earlier night. `alike`: the earlier nights like this week.
+const steady = { rain: { now: 0.4, before: 0.6, alike: null }, pressure: { now: 1012, before: 1015, alike: null }, cloud: { now: 62, before: 55, alike: null } };
+const week = (rate, before, pct, beyond, weather) => ({ nights: 7, nights_before: 28, rate, rate_before: before, change_pct: pct, beyond, weather: { ...steady, ...weather } });
 const data = {
   tested: true, shuffles: 200, nights: 30, range: ['2026-08-10', '2026-09-08'],
   scopes: [
-    { key: 'all', label: 'All animals', total_nights: 30, sightings: 300, drivers: [
+    // Windier and brighter, fewer animals: both agree with what beat chance below.
+    { key: 'all', label: 'All animals', total_nights: 30, sightings: 300, lately: week(6.0, 10.0, -40, 6, {
+      temp: { now: 8.5, before: 9.1, alike: null }, wind: { now: 16.0, before: 9.5, alike: null },
+      moon_illum: { now: 92, before: 50, alike: { nights: 9, rate: 9.8, fits: false } } }), drivers: [
       // Held up against chance: the one finding for all animals.
       driver('wind', [[0, 5], [6, 12], [13, 25]], [8.2, 5.1, 3.4], { days: [10, 14, 6], beats: true }),
       // A difference that turns up in shuffled nights too: not a finding.
@@ -27,11 +38,18 @@ const data = {
       // The middle bar is the tallest, and only the ends are ever compared: dark beats bright.
       driver('moon_illum', [[0, 25], [26, 65], [66, 100]], [5.5, 8.6, 3.9], { beats: true }),
     ] },
-    { key: 'wild_boar', label: 'Wild boar', total_nights: 30, sightings: 220, drivers: [
+    // Every night quieter, the nights colder than any before; the dark moon of four
+    // weeks ago had the usual visits.
+    { key: 'wild_boar', label: 'Wild boar', total_nights: 30, sightings: 220, lately: week(0.17, 0.5, -66, 7, {
+      temp: { now: 4.5, before: 9.1, alike: null }, wind: { now: 9.0, before: 10.2, alike: null },
+      moon_illum: { now: 5, before: 50, alike: { nights: 9, rate: 0.5, fits: false } } }), drivers: [
       driver('wind', [[0, 5], [6, 12], [13, 25]], [2.1, 4.3, 7.6], { beats: true }),
       driver('pressure_trend', [[-8, -5], [-4, -3], [-2, -1]], [7.2, 5.1, 2.1]),
     ] },
-    { key: 'red_deer', label: 'Red deer', total_nights: 30, sightings: 80, drivers: [
+    // A third down on average, but only four of the seven nights quieter than usual.
+    { key: 'red_deer', label: 'Red deer', total_nights: 30, sightings: 80, lately: week(0.35, 0.5, -30, 4, {
+      temp: { now: 4.5, before: 9.1, alike: null }, wind: { now: 9.0, before: 10.2, alike: null },
+      moon_illum: { now: 45, before: 50, alike: null } }), drivers: [
       driver('wind', [[0, 5], [6, 12], [13, 25]], [2, 2, 2]),
       driver('rain', [[0, 0], [0, 0], [0, 5]], [1, 3, 2]),
       driver('pressure_trend', [[-5, 0], [0, 0], [0, 5]], [1, 2, 3]),
@@ -69,6 +87,7 @@ const insights = {
   const card = title => page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
   const weather = page.locator('.insights-weather');
   const numbers = () => weather.locator('.weather-more > summary');
+  const lately = weather.locator('.lately');
   await page.goto(base + '/insights');
 
   // The findings: said once, in words; moon summaries of old are not among them.
@@ -83,6 +102,12 @@ const insights = {
   assert.equal(await found.getByText(/in between/i).count(), 0, 'the middle bar is never a finding');
   await weather.getByText('These held up when the same nights were shuffled 200 times.').waitFor();
   assert.equal(await page.getByText(/900%|90% more activity|Lower third|Higher third|confidence/i).count(), 0);
+  // The last 7 nights, all animals: a pattern that beat chance agrees with the week, so
+  // the cause is "likely" even on six nights of seven, and both suspects are named.
+  await lately.getByRole('heading', { name: '40% fewer visits', exact: true }).waitFor();
+  await lately.getByText('Likely cause: more wind or a brighter moon', { exact: true }).waitFor();
+  await lately.getByText('It matches a pattern that beat chance over all the watched nights.', { exact: true }).waitFor();
+  await lately.getByRole('row', { name: /^Visits per camera-night\s*6\.0\s*10\.0$/ }).waitFor();
   // The numbers are behind a fold, opened from the keyboard.
   assert.equal(await weather.locator('.weather-more').getAttribute('open'), null);
   await numbers().focus(); await page.keyboard.press('Enter');
@@ -116,7 +141,40 @@ const insights = {
   await numbers().click();
   await card('Pressure change').locator('.weather-bar-label').getByText('Bigger falls', { exact: true }).waitFor();
   await card('Moon').getByText('Not enough nights to compare yet', { exact: true }).waitFor();
+  // The last 7 nights, wild boar: the change, then the cause in one line, and the same
+  // said on its row of the table. What else changed is ruled out, the rest is not marked.
+  await lately.getByRole('heading', { name: '66% fewer wild boar visits', exact: true }).waitFor();
+  await lately.getByText('Likely cause: colder nights', { exact: true }).waitFor();
+  await lately.getByText('Nothing else in the table explains it.', { exact: true }).waitFor();
+  // Under one visit a night the rates keep two decimals, so they add up to the 66%.
+  await lately.getByRole('row', { name: /^Visits per camera-night\s*0\.17\s*0\.50$/ }).waitFor();
+  await lately.getByRole('rowheader', { name: /^Night temperature\s*likely cause$/ }).waitFor();
+  await lately.getByRole('rowheader', { name: /^Moon\s*changed, ruled out$/ }).waitFor();
+  await lately.getByRole('rowheader', { name: 'Wind', exact: true }).waitFor();
+  assert.equal(await lately.locator('tr.is-cause').count(), 1, 'one row is marked as the cause');
+  await lately.getByText('The rest stayed about the same.', { exact: true }).waitFor();
+  // Likely is not proven, and the page says what the table cannot see.
+  await lately.getByText('Not proven: it is one week against four, and food, disturbance and hunting are not in the table.', { exact: true }).waitFor();
+  // How it got there is behind a fold of its own.
+  assert.equal(await lately.locator('.lately-how').getAttribute('open'), null);
+  await lately.locator('.lately-how > summary').click();
+  await lately.getByText('7 of the last 7 nights were quieter than a usual night in the 4 weeks before.', { exact: true }).waitFor();
+  await lately.getByText('Night temperature: no similar nights in the previous 4 weeks to check against.', { exact: true }).waitFor();
+  await lately.getByText('Moon: the 9 similar nights in the previous 4 weeks had 0.50 visits per camera-night, closer to the other nights than to this week. Ruled out.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Red deer', exact: true }).click();
+  // Red deer: a third down, but on too few of the nights. No cause is named, the colder
+  // nights are only marked as changed, and there is nothing to unfold.
+  await lately.getByRole('heading', { name: '30% fewer red deer visits', exact: true }).waitFor();
+  await lately.getByText('Could be an ordinary swing', { exact: true }).waitFor();
+  await lately.getByText('4 of the last 7 nights were quieter than a usual night in the 4 weeks before: too few to name a cause.', { exact: true }).waitFor();
+  assert.equal(await lately.getByText(/cause:/i).count(), 0, 'no cause for an ordinary swing');
+  await lately.getByRole('rowheader', { name: /^Night temperature\s*changed$/ }).waitFor();
+  assert.equal(await lately.locator('tr.is-cause, .lately-how').count(), 0);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `the last 7 nights overflow at ${width}px`);
+  }
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await weather.getByText('No weather or moon pattern stands out from chance for red deer yet. Keep the cameras running.').waitFor();
   await numbers().click();
   await card('Wind').getByText('No difference', { exact: true }).waitFor();
@@ -148,5 +206,5 @@ const insights = {
   await page.locator('.insights-page > .insights-error').waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   await browser.close();
-  console.log('PASS: findings only when they beat chance, ends compared not the middle, no percentages, species switching, keyboard fold, phone widths, failed loads with Try again, empty history.');
+  console.log('PASS: findings only when they beat chance, ends compared not the middle, no percentages, species switching, keyboard fold, phone widths, failed loads with Try again, empty history, and the last 7 nights naming a cause or an ordinary swing.');
 })().catch(e => { console.error(e); process.exit(1); });

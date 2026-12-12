@@ -28,6 +28,7 @@ import threading
 import time
 from bisect import bisect_left, bisect_right
 from datetime import UTC, date, datetime, timedelta, timezone
+from statistics import median
 
 import httpx
 from sqlalchemy import select
@@ -426,11 +427,56 @@ def _series(dates: list[str], counts: dict, weather: dict, moon: dict, scope: st
     return series
 
 
+def _alike(recent: list[dict], before: list[dict], key: str) -> dict | None:
+    """One condition's own check before the page may call it a likely cause: the
+    earlier nights that were more like this week than like the weeks they sit in
+    (the cold ones, when this week was colder), and whether their visits were
+    nearer this week's than the other earlier nights'. Cold nights that were as
+    busy as any say the cold is not it. None with too few such nights, or too few
+    others, to say either way."""
+    rows = [r for r in before if r.get(key) is not None]
+    now_vals = [r[key] for r in recent if r.get(key) is not None]
+    if not rows or not now_vals:
+        return None
+    now, was = _mean(now_vals), _mean([r[key] for r in rows])
+    if now == was:
+        return None
+    middle = (now + was) / 2
+    like = [r for r in rows if (r[key] < middle) == (now < was)]
+    rest = [r for r in rows if (r[key] < middle) != (now < was)]
+    if len(like) < LATELY_MIN or len(rest) < LATELY_MIN:
+        return None
+    this_week = _mean([r["count"] for r in recent])
+    like_rate, rest_rate = _mean([r["count"] for r in like]), _mean([r["count"] for r in rest])
+    return {
+        "nights": len(like), "rate": round(like_rate, 2),
+        "fits": abs(like_rate - this_week) < abs(like_rate - rest_rate),
+    }
+
+
+def _beyond(recent: list[dict], before: list[dict]) -> int | None:
+    """How many of the last nights were on the week's own side of a usual earlier
+    night (the median one): quieter when the week was quieter, busier when it was
+    busier. A week's average moves a fifth on chance alone about every other week;
+    nearly every night on one side is far rarer, so that is what the page asks for
+    before it names a cause. One huge night cannot fake it either. None when it
+    cannot be told: no change, or a quieter week when the usual night had no visits
+    to begin with."""
+    now, was = _mean([r["count"] for r in recent]), _mean([r["count"] for r in before])
+    usual = median(r["count"] for r in before)
+    if now == was or (now < was and usual <= 0):
+        return None
+    return sum((r["count"] < usual) if now < was else (r["count"] > usual) for r in recent)
+
+
 def _lately(series: list[dict], tonight: date | None = None) -> dict | None:
     """The last week against the four before it: how many visits a camera a night,
-    and what the nights were like. A comparison, never a cause: what holds up
-    against chance is in the drivers. None with too few nights either side, or when
-    the newest night is days old (cameras not sending is not a quiet week)."""
+    how many of the nights were on that side of a usual one (_beyond), and what the
+    nights were like, with each condition's earlier nights of the same kind
+    (_alike). A comparison: what holds up against chance over the whole history is
+    in the drivers, and the page says so when it names a likely cause. None with
+    too few nights either side, or when the newest night is days old (cameras not
+    sending is not a quiet week)."""
     if not series:
         return None
     tonight = tonight or current_night()
@@ -448,11 +494,14 @@ def _lately(series: list[dict], tonight: date | None = None) -> dict | None:
     now, was = _mean([r["count"] for r in recent]), _mean([r["count"] for r in before])
     return {
         "nights": len(recent), "nights_before": len(before),
-        "rate": round(now, 1), "rate_before": round(was, 1),
+        # Two decimals: a quiet animal's 0.17 against 0.5 is not "0.2 against 0.5".
+        "rate": round(now, 2), "rate_before": round(was, 2),
         "change_pct": round((now - was) / was * 100) if was > 0 else None,
+        "beyond": _beyond(recent, before),
         "weather": {
-            key: {"now": avg(recent, key), "before": avg(before, key)}
-            for key in ("temp", "wind", "rain", "moon_illum")
+            key: {"now": avg(recent, key), "before": avg(before, key),
+                  "alike": _alike(recent, before, key)}
+            for key in ("temp", "wind", "rain", "pressure", "cloud", "moon_illum")
         },
     }
 

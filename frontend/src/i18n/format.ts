@@ -77,6 +77,12 @@ export function fmtList(items: string[]): string {
   return t('common.andList', { list: items.slice(0, -1).join(', '), last: items[items.length - 1] })
 }
 
+/** "colder nights or a darker moon": the same, with the language's "or". */
+export function fmtOrList(items: string[]): string {
+  if (items.length <= 1) return items.join('')
+  return t('common.orList', { list: items.slice(0, -1).join(', '), last: items[items.length - 1] })
+}
+
 /** A heading's first letter up: Finnish, Swedish, Norwegian and Spanish write their
  *  weekdays and months small ("torstai"), which is right mid-sentence, not on top. */
 export function cap(text: string): string {
