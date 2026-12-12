@@ -311,9 +311,9 @@ def test_no_dist_means_no_shell():
 
 
 @requires_db
-def test_overview_counts_every_visible_photo_once_by_hour_and_camera(client, people, db_session):
-    """The overview now reads the animal photos once and sums them (audit G-19); the
-    totals must still agree with each other and leave out hidden species and empties."""
+def test_overview_counts_visits_by_hour_and_camera_and_photos_in_total(client, people, db_session):
+    """The bars are visits (two frames of one boar at one camera are one), the total is
+    photos; both leave out hidden species and empties."""
     estate_id = people["admin"].estate_id
     db_session.add_all([
         Species(id="wild_boar", common_name="Wild Boar"),
@@ -327,7 +327,7 @@ def test_overview_counts_every_visible_photo_once_by_hour_and_camera(client, peo
 
     def photo(cam, hours, species=None, empty=False):
         im = Image(id=uuid.uuid4(), camera_id=cam.id, captured_at=base + timedelta(hours=hours),
-                   is_empty_frame=empty)
+                   is_empty_frame=empty, processed_at=base)
         db_session.add(im)
         db_session.flush()
         if species:
@@ -344,10 +344,10 @@ def test_overview_counts_every_visible_photo_once_by_hour_and_camera(client, peo
     d = client.get("/api/analytics/overview", headers=_auth(people["member"])).json()
     assert d["totals"]["sightings"] == 4
     assert d["totals"]["empty"] == 1
-    assert sum(h["count"] for h in d["by_hour"]) == 4
-    assert {h["hour"]: h["count"] for h in d["by_hour"] if h["count"]} == {22: 3, 0: 1}
+    assert sum(h["count"] for h in d["by_hour"]) == 3
+    assert {h["hour"]: h["count"] for h in d["by_hour"] if h["count"]} == {22: 2, 0: 1}
     assert [{k: c[k] for k in ("name", "sightings")} for c in d["by_camera"]] == [
-        {"name": "Charca", "sightings": 3}, {"name": "Solana", "sightings": 1},
+        {"name": "Charca", "sightings": 2}, {"name": "Solana", "sightings": 1},
     ]
     assert d["totals"]["cameras"] == 2
 

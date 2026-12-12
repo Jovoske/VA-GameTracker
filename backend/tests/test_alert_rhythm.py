@@ -230,14 +230,14 @@ def test_a_sounder_all_night_buzzes_once_per_two_hours(db_session, rec):
 def test_a_second_visit_inside_the_cooldown_is_counted_quietly(db_session, rec):
     _, cams, user = _world(db_session)
     dispatch_new_sightings(db_session, now=NIGHT - timedelta(minutes=30))
-    _checks(db_session, cams["PL19"], "wild_boar", NIGHT, timedelta(minutes=50), 2)
+    _checks(db_session, cams["PL19"], "wild_boar", NIGHT, timedelta(minutes=70), 2)
     # A red deer is another animal: it buzzes on its own.
-    _frame(db_session, cams["Charca"], "red_deer", NIGHT + timedelta(minutes=58))
-    dispatch_new_sightings(db_session, now=NIGHT + timedelta(minutes=60))
+    _frame(db_session, cams["Charca"], "red_deer", NIGHT + timedelta(minutes=78))
+    dispatch_new_sightings(db_session, now=NIGHT + timedelta(minutes=80))
 
     boar, again, deer = rec.payloads(user.id)
     assert boar["renotify"] and not again["renotify"]
-    assert again["body"] == "2 visits since 00:53, last one 01:43."
+    assert again["body"] == "2 visits since 00:53, last one 02:03."
     assert deer["renotify"] and deer["title"] == "Red deer at Charca"
 
 
@@ -288,6 +288,7 @@ def test_recent_shows_one_row_per_buzz_with_its_running_total(db_session, rec, a
 
     _, cams, user = _world(db_session)
     dispatch_new_sightings(db_session, now=NIGHT - timedelta(minutes=30))
+    # Frames 50 minutes apart are the sounder staying: one visit, counted up quietly.
     _checks(db_session, cams["PL19"], "wild_boar", NIGHT, timedelta(minutes=50), 3)
     db_session.add(Notification(user_id=user.id, kind="plan", title="▲ Charca", body="Best odds.",
                                 push_status="sent", created_at=NIGHT + timedelta(hours=3)))
@@ -296,7 +297,7 @@ def test_recent_shows_one_row_per_buzz_with_its_running_total(db_session, rec, a
     assert [i["kind"] for i in feed] == ["plan", "sighting"]
     alert = feed[1]
     assert alert["push_status"] == "sent" and alert["updates"] == 2
-    assert alert["body"] == "3 visits since 00:53, last one 02:33."
+    assert alert["body"] == "1 visit since 00:53, last one 02:33."
     assert alert["updated_at"]
 
 
@@ -358,7 +359,7 @@ def test_quiet_hours_hold_everything_then_send_one_message(db_session, rec):
 
     _, cams, user = _world(db_session, quiet_start=time(0, 0), quiet_end=time(7, 0))
     dispatch_new_sightings(db_session, now=NIGHT - timedelta(minutes=30))
-    _checks(db_session, cams["PL19"], "wild_boar", NIGHT, timedelta(hours=1), 3)
+    _checks(db_session, cams["PL19"], "wild_boar", NIGHT, timedelta(minutes=61), 3)
     _frame(db_session, cams["Charca"], "red_deer", NIGHT + timedelta(hours=3))
     dispatch_new_sightings(db_session, now=NIGHT + timedelta(hours=3, minutes=5))
 
@@ -411,10 +412,10 @@ def test_nothing_buzzes_in_the_high_seat_and_end_sit_sends_one_message(
 
     now = datetime.now(UTC)
     _, cams, user = _world(db_session)
-    sit = _sit(db_session, user, now - timedelta(hours=1))
-    dispatch_new_sightings(db_session, now=now - timedelta(minutes=58))
-    _frame(db_session, cams["PL19"], "wild_boar", now - timedelta(minutes=55))
-    dispatch_new_sightings(db_session, now=now - timedelta(minutes=50))
+    sit = _sit(db_session, user, now - timedelta(hours=2))
+    dispatch_new_sightings(db_session, now=now - timedelta(minutes=118))
+    _frame(db_session, cams["PL19"], "wild_boar", now - timedelta(minutes=115))
+    dispatch_new_sightings(db_session, now=now - timedelta(minutes=110))
     _frame(db_session, cams["PL19"], "wild_boar", now - timedelta(minutes=12))
     dispatch_new_sightings(db_session, now=now - timedelta(minutes=5))
     note = Notification(user_id=user.id, kind="team_note", title="Worth a look: Wild boar",

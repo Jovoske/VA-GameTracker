@@ -46,7 +46,7 @@ BIG_GAME = {"wild_boar", "red_deer", "roe_deer", "fallow_deer", "mouflon", "ibex
 SPECIES_FLOOR = 0.5
 
 # Frames of one camera closer together than this are one visit for the vote. Shorter
-# than the 30 minutes that separate visits in the counts, so a fox followed a few
+# than the hour that separates visits in the counts, so a fox followed a few
 # minutes later by a boar keeps both.
 VOTE_GAP = timedelta(minutes=2)
 # A frame the model is this sure of keeps its own answer whatever the rest say.

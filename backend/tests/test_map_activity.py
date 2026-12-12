@@ -131,16 +131,16 @@ def test_a_burst_is_one_visit_with_its_first_frame_and_largest_group(db_session,
     assert v["night"] == NIGHT
 
 
-def test_the_same_animals_back_more_than_30_minutes_later_are_a_new_visit(db_session, estate):
+def test_the_same_animals_back_more_than_an_hour_later_are_a_new_visit(db_session, estate):
     cam = _camera(db_session, estate)
     t = _at(NIGHT, 22)
     _photo(db_session, cam, t)
-    _photo(db_session, cam, t + timedelta(minutes=30))  # exactly the gap: the same visit
-    _photo(db_session, cam, t + timedelta(minutes=60, seconds=1))  # 30 min 1 s after: new
+    _photo(db_session, cam, t + timedelta(minutes=60))  # exactly the gap: the same visit
+    _photo(db_session, cam, t + timedelta(minutes=120, seconds=1))  # an hour 1 s after: new
 
     visits = _visits(db_session)
     assert [(v["first_at"], v["frames"]) for v in visits] == [
-        (t, 2), (t + timedelta(minutes=60, seconds=1), 1),
+        (t, 2), (t + timedelta(minutes=120, seconds=1), 1),
     ]
 
 

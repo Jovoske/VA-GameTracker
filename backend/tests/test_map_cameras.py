@@ -483,12 +483,12 @@ def test_last_night_counts_visits_not_frames(client, db_session, estate):
     _, headers = _user(db_session, estate)
     cam = _camera(db_session, estate)
     start, end = night_window(last_completed_night())
-    # A burst of three frames in one second, then the same sounder back 45 min later.
+    # A burst of three frames in one second, then the same sounder back 75 min later.
     first = start + timedelta(hours=3)
     for _ in range(3):
         _photo(db_session, cam, first)
     _photo(db_session, cam, first + timedelta(minutes=10))  # still the same visit
-    _photo(db_session, cam, first + timedelta(minutes=55))  # a new arrival
+    _photo(db_session, cam, first + timedelta(minutes=85))  # a new arrival
     # One stag, two frames.
     _photo(db_session, cam, first + timedelta(hours=1), ("red_deer",))
     _photo(db_session, cam, first + timedelta(hours=1, seconds=1), ("red_deer",))

@@ -6,13 +6,14 @@ from sqlalchemy import Integer, cast, extract, func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.api.visibility import VISIBLE_ANIMAL, VISIBLE_SIGHTING
+from app.api.visibility import VISIBLE_ANIMAL
 from app.core.config import settings
 from app.core.db import get_db
 from app.enrichment.astro import moon_phase, phase_key, phase_words, solar
 from app.forecasting.exposure import current_night, night_expr
+from app.forecasting.visits import visit_rows
 from app.i18n import species_name
-from app.models import Camera, Detection, Image, Species, User
+from app.models import Camera, Image, Species, User
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -41,8 +42,9 @@ def _best_window(by_hour: dict[int, int]) -> dict:
 
 @router.get("/overview")
 def overview(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    """The photo counts behind Tonight's fold, from cameras nobody retired (the plan
-    leaves those out, so its numbers do too)."""
+    """The numbers behind Tonight's fold, from cameras nobody retired (the plan leaves
+    those out, so its numbers do too): visits by hour, camera and animal, and the
+    photo totals."""
     kept = Camera.retired_at.is_(None)
     frames = select(Image.id).join(Camera, Camera.id == Image.camera_id).where(kept)
     empties = db.scalar(
@@ -56,43 +58,43 @@ def overview(user: User = Depends(get_current_user), db: Session = Depends(get_d
         .join(Camera, Camera.id == Image.camera_id).where(kept)
     ).one()
 
-    # One pass over the animal photos, grouped by camera and local hour, then summed
-    # here. The visibility test is the expensive part (an EXISTS per photo), and the
-    # total, the hours and the cameras used to run it three times over (audit G-19).
+    # The bars are in visits, never photos: a camera set to photograph every ten
+    # minutes takes three times the photos of one set to thirty of the same sounder,
+    # and is not three times as busy (visits.visit_rows: frames of one animal at one
+    # camera less than VISIT_GAP apart are one visit, filed under its first frame).
     # By camera id: two cameras that share a name are still two rows.
-    h = _local_hour().label("h")
-    rows = db.execute(
-        select(Camera.id, Camera.name, h, func.count(Image.id))
-        .select_from(Image)
-        .join(Camera, Camera.id == Image.camera_id)
+    sightings = db.scalar(
+        select(func.count(Image.id)).join(Camera, Camera.id == Image.camera_id)
         .where(_ANIMAL, kept)
-        .group_by(Camera.id, Camera.name, h)
+    ) or 0
+    v = visit_rows()
+    h = cast(extract("hour", func.timezone(_TZ, v.c.first_at)), Integer).label("h")
+    rows = db.execute(
+        select(Camera.id, Camera.name, h, v.c.species_id, func.count())
+        .select_from(v)
+        .join(Camera, Camera.id == v.c.camera_id)
+        .where(kept)
+        .group_by(Camera.id, Camera.name, h, v.c.species_id)
     ).all()
-    sightings = 0
     by_hour: dict[int, int] = {}
     per_camera: dict = {}
-    for cam_id, name, hr, c in rows:
-        sightings += int(c)
+    per_species: dict[str, int] = {}
+    for cam_id, name, hr, species_id, c in rows:
         by_hour[int(hr)] = by_hour.get(int(hr), 0) + int(c)
         entry = per_camera.setdefault(cam_id, {"id": str(cam_id), "name": name, "sightings": 0})
         entry["sightings"] += int(c)
+        if species_id:
+            per_species[species_id] = per_species.get(species_id, 0) + int(c)
     hours = [{"hour": i, "count": by_hour.get(i, 0)} for i in range(24)]
     by_camera = sorted(per_camera.values(), key=lambda e: (-e["sightings"], e["name"]))
-
-    # A photo marked "nothing in it" keeps its sighting row (so keeping it again
-    # brings it back); it is not counted while it is marked.
     # By species id, named in the reader's language as every other list names it.
-    sp_rows = db.execute(
-        select(Species.id, Species.common_name, func.count(Detection.id))
-        .join(Detection, Detection.species_id == Species.id)
-        .join(Image, Image.id == Detection.image_id)
-        .join(Camera, Camera.id == Image.camera_id)
-        .where(VISIBLE_SIGHTING, kept)
-        .group_by(Species.id, Species.common_name)
-        .order_by(func.count(Detection.id).desc(), Species.id)
-    ).all()
-    by_species = [{"species": species_name(sid, n), "species_id": sid, "count": int(c)}
-                  for sid, n, c in sp_rows]
+    names = dict(db.execute(
+        select(Species.id, Species.common_name).where(Species.id.in_(per_species))
+    ).all()) if per_species else {}
+    by_species = [
+        {"species": species_name(sid, names.get(sid)), "species_id": sid, "count": c}
+        for sid, c in sorted(per_species.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
 
     now = datetime.now(timezone.utc)
     phase, illum = moon_phase(now)
