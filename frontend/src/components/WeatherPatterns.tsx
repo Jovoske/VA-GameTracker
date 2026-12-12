@@ -216,13 +216,10 @@ function LatelyCard({ lately }: { lately: Lately }) {
     <p className="lately-kicker">{t('lately.title', { count: lately.nights })}</p>
     <h3 className="lately-verdict">{tone === 'down' ? <TrendDownIcon size={22} aria-hidden="true" /> : tone === 'up' ? <TrendUpIcon size={22} aria-hidden="true" /> : null}{verdict}</h3>
     {tone !== 'same' && pct != null && <p className="lately-pct">{t(tone === 'down' ? 'lately.pctFewer' : 'lately.pctMore', { pct: fmtNumber(Math.abs(pct)) })}</p>}
-    <table className="lately-table">
-      <thead><tr><td /><th scope="col">{t('lately.now')}</th><th scope="col">{t('lately.before')}</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">{t('lately.visitsRow')}</th><td><strong>{week(lately.rate)}</strong></td><td>{week(lately.rate_before)}</td></tr>
-        {temp?.now != null && temp.before != null && <tr><th scope="row">{t('lately.tempRow')}</th><td><strong>{degrees(temp.now)}</strong></td><td>{degrees(temp.before)}</td></tr>}
-      </tbody>
-    </table>
+    <dl className="lately-rows">
+      <div><dt>{t('lately.visitsRow')}</dt><dd><strong>{week(lately.rate)}</strong> {t('lately.now')}<span>{t('lately.was', { value: week(lately.rate_before) })}</span></dd></div>
+      {temp?.now != null && temp.before != null && <div><dt>{t('lately.tempRow')}</dt><dd><strong>{degrees(temp.now)}</strong> {t('lately.now')}<span>{t('lately.was', { value: degrees(temp.before) })}</span></dd></div>}
+    </dl>
     <p className="lately-note">{t('lately.note')}</p>
   </div>
 }
