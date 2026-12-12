@@ -11,6 +11,7 @@ import { installPhotoRetry } from './api'
 import { RouteCrash } from './components/ErrorBoundary'
 import { installCrashReporting } from './crash'
 import { startLanguage } from './i18n'
+import { watchInstall } from './install'
 import { registerServiceWorker } from './serviceWorker'
 import './theme.css'
 import './ui.css'
@@ -19,6 +20,8 @@ import './ui.css'
 installCrashReporting()
 // A photo whose pass ran out loads again with a new one instead of showing broken.
 installPhotoRetry()
+// The browser's offer to install the app comes once, early: kept for the welcome.
+watchInstall()
 
 // A data router, so a page can hold back a navigation it would lose work to: the
 // map asks before Back or a tab throws away an unsaved outline (useBlocker needs

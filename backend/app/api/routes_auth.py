@@ -1,4 +1,5 @@
 """Authentication routes — login, current user, change password, the photo pass."""
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Annotated
 
@@ -128,19 +129,26 @@ def me(user: CurrentUser) -> User:
 
 class MeBody(BaseModel):
     language: str | None = None
+    # True once the welcome is done or skipped; false asks for it again.
+    welcomed: bool | None = None
 
 
 @router.patch("/me", response_model=UserOut)
 def update_me(body: MeBody, user: CurrentUser, db: DB) -> User:
-    """A person's own settings: their language, which anyone signed in may change
-    (a viewer too: it writes nothing but their own row). The answer is in it."""
+    """A person's own settings: their language, and whether they have had the welcome
+    a first sign-in gives. Anyone signed in may change them (a viewer too: it writes
+    nothing but their own row). The answer is in the language."""
     if body.language is not None:
         lang = body.language.strip().lower()
         if lang not in LANGUAGES:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, t("auth.language_unknown"))
         user.language = lang
+    if body.welcomed is not None and body.welcomed != user.welcomed:
+        user.welcomed_at = datetime.now(UTC) if body.welcomed else None
+    if body.language is not None or body.welcomed is not None:
         db.commit()
-        set_current(lang)
+    if body.language is not None:
+        set_current(user.language)
     return user
 
 

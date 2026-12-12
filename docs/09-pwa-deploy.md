@@ -12,6 +12,11 @@ from your phone.
 
 That's it — it's now on your home screen. (The manifest + service worker are already built in.)
 
+A new person does not need this page: the first time they sign in, the app asks their
+language, shows these steps for the phone in their hand (iPhone or Android), asks whether
+they want alerts, and walks them through Tonight, Photos and Settings. It can be opened
+again from Settings → Account → "Show the introduction again".
+
 ## 2. Making it reachable from your phone
 
 The phone has to be able to *open* the URL. Three options, easiest first:

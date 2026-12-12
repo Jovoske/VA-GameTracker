@@ -31,7 +31,11 @@ const assert=require('node:assert/strict');
   const text=await r.text();return {status:r.status,body:text?JSON.parse(text):null}};
  const stamp=Date.now().toString(36),pw='access-check-'+stamp;
  const person=async name=>{const e=`access-${name}-${stamp}@estate.local`;const r=await call(admin,'/users','POST',{email:e,password:pw,role:'member'});
-  assert.equal(r.status,200,`add ${e}: ${JSON.stringify(r.body)}`);return {id:r.body.id,email:e}};
+  assert.equal(r.status,200,`add ${e}: ${JSON.stringify(r.body)}`);
+  // A new person gets the welcome on their first sign-in (tests/welcome.cjs covers it); here it
+  // would only sit over the pages being checked, so it is marked as already seen.
+  const seen=await call(await signIn(e,pw),'/auth/me','PATCH',{welcomed:true});
+  assert.equal(seen.status,200,`mark ${e} welcomed`);return {id:r.body.id,email:e}};
  const member=await person('member'),guest=await person('guest');
  const viewer={email:process.env.GS_VIEWER||'viewer@gamesense.local',password:process.env.GS_VIEWER_PASSWORD||'changeme'};
  const claims=t=>JSON.parse(Buffer.from(t.split('.')[1],'base64url').toString());
