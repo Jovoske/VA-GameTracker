@@ -202,26 +202,27 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
   </article>
 }
 
-/** "Is it slow lately?": the last week's visits against the four weeks before, and
- *  how the nights' temperature moved. Said as a comparison, never as a cause. */
+/** "Is it slow lately?": one verdict, one big number, then now against before in
+ *  two short rows. A week is the unit (visits per camera a week), because "0.2 a
+ *  camera a night" is not a number anyone pictures. A comparison, never a cause. */
 function LatelyCard({ lately }: { lately: Lately }) {
   const pct = lately.change_pct
-  const now = oneDecimal(lately.rate)
-  const before = oneDecimal(lately.rate_before)
-  const visits = pct == null || Math.abs(pct) < 10 ? t('lately.same', { now })
-    : t(pct < 0 ? 'lately.fewer' : 'lately.more', { pct: fmtNumber(Math.abs(pct)), now, before })
+  const tone = pct == null || Math.abs(pct) < 10 ? 'same' : pct < 0 ? 'down' : 'up'
+  const verdict = t(tone === 'down' ? 'lately.quieter' : tone === 'up' ? 'lately.busier' : 'lately.usual')
+  const week = (rate: number) => oneDecimal(rate * 7)
   const temp = lately.weather?.temp
-  let warmth = ''
-  if (temp?.now != null && temp.before != null) {
-    const d = temp.now - temp.before
-    const args = { deg: oneDecimal(Math.abs(d)), now: oneDecimal(temp.now), before: oneDecimal(temp.before) }
-    warmth = Math.abs(d) < 1 ? t('lately.tempSame', args) : t(d < 0 ? 'lately.colder' : 'lately.warmer', args)
-  }
-  const down = pct != null && pct <= -10
-  return <div className="lately" role="group" aria-label={t('lately.title', { count: lately.nights })}>
-    <h3 className="lately-title">{down ? <TrendDownIcon size={18} aria-hidden="true" /> : <TrendUpIcon size={18} aria-hidden="true" />}{t('lately.title', { count: lately.nights })}</h3>
-    <p className="lately-line">{visits}</p>
-    {warmth && <p className="lately-line">{warmth}</p>}
+  const degrees = (n: number) => `${oneDecimal(n)} °C`
+  return <div className="lately" data-tone={tone} role="group" aria-label={t('lately.title', { count: lately.nights })}>
+    <p className="lately-kicker">{t('lately.title', { count: lately.nights })}</p>
+    <h3 className="lately-verdict">{tone === 'down' ? <TrendDownIcon size={22} aria-hidden="true" /> : tone === 'up' ? <TrendUpIcon size={22} aria-hidden="true" /> : null}{verdict}</h3>
+    {tone !== 'same' && pct != null && <p className="lately-pct">{t(tone === 'down' ? 'lately.pctFewer' : 'lately.pctMore', { pct: fmtNumber(Math.abs(pct)) })}</p>}
+    <table className="lately-table">
+      <thead><tr><td /><th scope="col">{t('lately.now')}</th><th scope="col">{t('lately.before')}</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">{t('lately.visitsRow')}</th><td><strong>{week(lately.rate)}</strong></td><td>{week(lately.rate_before)}</td></tr>
+        {temp?.now != null && temp.before != null && <tr><th scope="row">{t('lately.tempRow')}</th><td><strong>{degrees(temp.now)}</strong></td><td>{degrees(temp.before)}</td></tr>}
+      </tbody>
+    </table>
     <p className="lately-note">{t('lately.note')}</p>
   </div>
 }
