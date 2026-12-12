@@ -97,12 +97,12 @@ def watched(db, cam, first: int, last: int = 1) -> None:
 
 @requires_db
 def test_a_visit_either_side_of_midnight_is_one_night(db_session, estate):
-    """Boar at 23:40 and again at 00:20 is one night. Keyed by calendar date it was
+    """Boar at 23:10 and again at 00:20 is one night. Keyed by calendar date it was
     two, which gave "Wild boar seen 8 of the last 7 nights" and 16 of 21."""
     cam = camera(db_session, estate, "Puente")
     watched(db_session, cam, 20)
     for n in range(1, 9):  # the last eight nights
-        seen(db_session, cam, ago(n), 23, 40)
+        seen(db_session, cam, ago(n), 23, 10)
         seen(db_session, cam, ago(n), 0, 20)
     db_session.commit()
     recompute_camera_nights(db_session)
@@ -113,7 +113,7 @@ def test_a_visit_either_side_of_midnight_is_one_night(db_session, estate):
     assert rec["reason"] == "Wild boar seen 8 of 20 nights at this camera."
     assert out["factors"][0]["text"] == "Wild boar seen 7 of the last 7 nights here"
     assert out["nights_of_data"] == 20
-    # Two arrivals a night, 40 minutes apart: 16 visits, 16 photos.
+    # Two arrivals a night, 70 minutes apart: 16 visits, 16 photos.
     assert (rec["visits"], rec["photos"]) == (16, 16)
 
 

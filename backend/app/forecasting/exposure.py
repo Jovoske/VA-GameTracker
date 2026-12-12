@@ -48,9 +48,13 @@ NIGHT_SHIFT = text("interval '6 hours'")
 NIGHT_START_HOUR, NIGHT_END_HOUR = 18, 6
 
 # Gap after which the same species at the same camera counts as a new arrival.
-# 30 minutes is the common camera-trap convention for independence; it is a
-# convention, not a measurement, so it is named here rather than buried.
-VISIT_GAP = timedelta(minutes=30)
+# An hour, the longer of the two common camera-trap conventions for independence,
+# because the cameras here do not all photograph at the same pace: one set to a
+# photo every 30 minutes shows a sounder that fed for two hours as frames 30 minutes
+# apart, and at a 30-minute gap that read as four visits where a camera on a
+# 10-minute pace read one. At an hour both read one, so a busy camera setting is
+# not a busy place. A convention, not a measurement, so it is named here.
+VISIT_GAP = timedelta(minutes=60)
 
 # How far back from the end of an exhausted billing cycle to treat nights as
 # known-blind. Conservative: better to exclude a few real nights than to record a

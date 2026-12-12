@@ -61,9 +61,9 @@ def test_group_by_species_counts_visits_not_frames_or_animals():
 
 def test_compose_one_camera_names_it_in_the_title():
     d = SpeciesDigest("wild_boar", "Wild boar")
-    # A burst, then the same sounder back an hour later: two visits, not three photos.
-    d.add(uuid.uuid4(), T0 - timedelta(hours=1), "PL19")
-    d.add(uuid.uuid4(), T0 - timedelta(minutes=59), "PL19")
+    # A burst, then the same sounder back two hours later: two visits, not three photos.
+    d.add(uuid.uuid4(), T0 - timedelta(hours=2), "PL19")
+    d.add(uuid.uuid4(), T0 - timedelta(minutes=119), "PL19")
     d.add(uuid.uuid4(), T0, "PL19")
     title, body = compose(d, MADRID)
     assert title == "Wild boar at PL19"
@@ -79,8 +79,8 @@ def test_compose_single_visit_is_singular_however_many_frames():
 
 def test_compose_many_cameras_lists_them_busiest_first():
     d = SpeciesDigest("red_deer", "Red deer")
-    d.add(uuid.uuid4(), T0 - timedelta(hours=2), "PL15B")
-    d.add(uuid.uuid4(), T0 - timedelta(hours=1), "MP14")
+    d.add(uuid.uuid4(), T0 - timedelta(hours=3), "PL15B")
+    d.add(uuid.uuid4(), T0 - timedelta(minutes=90), "MP14")
     d.add(uuid.uuid4(), T0, "MP14")
     title, body = compose(d, MADRID)
     assert title == "Red deer on 2 cameras"
@@ -98,7 +98,7 @@ def test_compose_summary_when_a_run_has_many_species():
     for i, (sid, name) in enumerate([("a", "Badger"), ("b", "Fox"), ("c", "Wild boar")]):
         d = SpeciesDigest(sid, name)
         for k in range(i + 1):
-            d.add(uuid.uuid4(), T0 - timedelta(minutes=i) - timedelta(hours=k), "PL19")
+            d.add(uuid.uuid4(), T0 - timedelta(minutes=i) - timedelta(hours=2 * k), "PL19")
         ds.append(d)
     title, body = compose_summary(ds, MADRID)
     assert title == "6 new sightings, 3 animals"

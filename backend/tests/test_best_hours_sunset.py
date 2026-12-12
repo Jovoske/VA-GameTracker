@@ -269,7 +269,7 @@ def test_the_dark_exit_follows_sunset_too(db_session):
     # normal sit is busy, and the next is empty.
     for n in range(1, 40):
         night = tonight - timedelta(days=n)
-        for off in (30, 90, 150, 200):
+        for off in (5, 70, 135, 200):
             img = Image(camera_id=cam.id, captured_at=_sunset(night) + timedelta(minutes=off),
                         is_empty_frame=False, processed_at=datetime.now(UTC), reviewed=False)
             db_session.add(img)

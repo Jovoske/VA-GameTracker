@@ -403,7 +403,7 @@ def test_photos_by_animal_on_tonights_fold_are_named_in_the_language(
     db_session.get(Species, "wild_boar").common_name = "Wild Boar"  # an older build's
     now = datetime.now(UTC)
     for n in range(3):
-        img = Image(camera_id=place["camera"].id, captured_at=now - timedelta(hours=n + 1),
+        img = Image(camera_id=place["camera"].id, captured_at=now - timedelta(hours=2 * n + 1),
                     processed_at=now, is_empty_frame=False, reviewed=False,
                     original_path=f"/nonexistent/{n}.jpg", person_conf=0.0, vehicle_conf=0.0)
         db_session.add(img)
@@ -660,7 +660,7 @@ def herd(db_session, estate):
                         Species(id="otter", common_name="Otter"),
                         Species(id="nutria", common_name="Nutria")])
     db_session.commit()
-    # Last night from 21:00, an hour apart: the Insights count nights (18:00-06:00).
+    # Last night from 21:00, two hours apart: the Insights count nights (18:00-06:00).
     from app.forecasting.exposure import current_night
 
     at = datetime.combine(current_night() - timedelta(days=1), time(21),
@@ -675,7 +675,7 @@ def herd(db_session, estate):
         db_session.add(Detection(image_id=img.id, species_id=sid, species_conf=0.9, sex=sex,
                                  created_at=at))
         out[name] = str(img.id)
-        at += timedelta(hours=1)  # a visit each
+        at += timedelta(hours=2)  # a visit each
     db_session.commit()
     return out
 

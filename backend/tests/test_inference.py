@@ -161,8 +161,8 @@ def test_dark_exit_admits_when_there_is_no_quiet_hour(db_session, estate):
     db_session.add(stand)
     db_session.flush()
 
-    # A visit every 40 minutes, day and night, over four recent nights: no hour is
-    # quiet. Each is its own visit (VISIT_GAP is 30 minutes), every hour of every night
+    # A visit every 65 minutes, day and night, over four recent nights: no hour is
+    # quiet. Each is its own visit (VISIT_GAP is an hour), every hour of every night
     # holds one, and nights this close to tonight end as late after their sunset as
     # tonight does, so even the last hour before 06:00 is covered whatever the date.
     at, end = _days_ago(6, 0), _days_ago(2, 0)
@@ -173,7 +173,7 @@ def test_dark_exit_admits_when_there_is_no_quiet_hour(db_session, estate):
         db_session.flush()
         db_session.add(Detection(image_id=img.id, species_id="wild_boar", sex="unknown",
                                  age_class="unknown", group_size=1))
-        at += timedelta(minutes=40)
+        at += timedelta(minutes=65)
     db_session.commit()
 
     out = dark_exit(db_session, stand)
