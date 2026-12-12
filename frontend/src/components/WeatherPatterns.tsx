@@ -44,7 +44,7 @@ export type PatternScope = {
 }
 type Lately = {
   nights: number; nights_before: number; rate: number; rate_before: number; change_pct: number | null
-  weather?: { temp?: { now: number | null; before: number | null } }
+  weather?: Record<string, { now: number | null; before: number | null } | undefined>
 }
 export type Patterns = {
   scopes: PatternScope[]; nights: number; range?: [string, string]
@@ -205,15 +205,29 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
 /** "Is it slow lately?": the change as the headline, then one table, the last week
  *  against the four before it. A comparison, never a cause. `subject` names the
  *  animal ("wild boar"); empty for all animals. */
-function LatelyCard({ lately, subject }: { lately: Lately; subject: string }) {
+function LatelyCard({ lately, subject, note }: { lately: Lately; subject: string; note?: string }) {
   const pct = lately.change_pct
   const tone = pct == null || Math.abs(pct) < 10 ? 'same' : pct < 0 ? 'down' : 'up'
   const args = { pct: fmtNumber(Math.abs(pct ?? 0)), subject }
   const headline = tone === 'same' ? t(subject ? 'lately.sameOf' : 'lately.usual', args)
     : tone === 'down' ? t(subject ? 'lately.fewerOf' : 'lately.pctFewer', args)
     : t(subject ? 'lately.moreOf' : 'lately.pctMore', args)
-  const temp = lately.weather?.temp
-  const degrees = (n: number) => `${oneDecimal(n)} °C`
+  // Every condition the nights are compared on, in one table, so it is plain that
+  // all of them were looked at; the ones that moved are marked (`min`: how far
+  // apart the two periods must be to count as changed).
+  const rows = ([
+    { key: 'temp', label: t('lately.tempRow'), unit: ' °C', min: 2 },
+    { key: 'wind', label: t('weather.wind'), unit: ' km/h', min: 5 },
+    { key: 'rain', label: t('weather.rain'), unit: ' mm', min: 1 },
+    { key: 'pressure', label: t('weather.pressure'), unit: ' hPa', min: 5 },
+    { key: 'cloud', label: t('weather.cloud'), unit: '%', min: 20 },
+    { key: 'moon_illum', label: t('weather.moon'), unit: '%', min: 25 },
+  ] as const).flatMap((r) => {
+    const w = lately.weather?.[r.key]
+    if (w?.now == null || w.before == null) return []
+    const show = (n: number) => `${r.unit === '%' || r.key === 'pressure' ? fmtNumber(Math.round(n)) : oneDecimal(n)}${r.unit}`
+    return [{ ...r, now: show(w.now), before: show(w.before), changed: Math.abs(w.now - w.before) >= r.min }]
+  })
   const title = t('lately.title', { count: lately.nights })
   return <div className="lately" role="group" aria-label={title}>
     <p className="lately-kicker">{title}</p>
@@ -222,10 +236,12 @@ function LatelyCard({ lately, subject }: { lately: Lately; subject: string }) {
     <table className="lately-table">
       <thead><tr><th scope="col">{t('lately.metric')}</th><th scope="col">{title}</th><th scope="col">{t('lately.prev')}</th></tr></thead>
       <tbody>
-        <tr><th scope="row">{t('lately.visitsRow')}</th><td>{oneDecimal(lately.rate)}</td><td>{oneDecimal(lately.rate_before)}</td></tr>
-        {temp?.now != null && temp.before != null && <tr><th scope="row">{t('lately.tempRow')}</th><td>{degrees(temp.now)}</td><td>{degrees(temp.before)}</td></tr>}
+        <tr className={tone !== 'same' ? 'is-changed' : undefined}><th scope="row">{t('lately.visitsRow')}</th><td>{oneDecimal(lately.rate)}</td><td>{oneDecimal(lately.rate_before)}</td></tr>
+        {rows.map((r) => <tr key={r.key} className={r.changed ? 'is-changed' : undefined}><th scope="row">{r.label}</th><td>{r.now}</td><td>{r.before}</td></tr>)}
       </tbody>
     </table>
+    {rows.length > 0 && <p className="lately-legend"><span className="lately-swatch" aria-hidden="true" />{t('lately.legend')}</p>}
+    {note && <p className="lately-tested">{note}</p>}
   </div>
 }
 
@@ -255,9 +271,9 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
     </div>}
     {patterns && <>
       {patterns.scopes.length > 0 && <div className="chips weather-scopes" role="group" aria-label={t('weather.chooseAnimals')}>{patterns.scopes.map(s => <button key={s.key} type="button" className="chip" aria-pressed={s.key === selected?.key} onClick={() => onScope(s.key)}>{s.label}</button>)}</div>}
-      {selected?.lately && <LatelyCard lately={selected.lately} subject={selected.key !== 'all' ? selected.label.toLocaleLowerCase() : ''} />}
+      {selected?.lately && <LatelyCard lately={selected.lately} subject={selected.key !== 'all' ? selected.label.toLocaleLowerCase() : ''} note={findings.length === 0 ? t('weather.nothingStands', { subject }) : undefined} />}
       {!selected && <p className="group-note weather-empty">{t('weather.noNights')}</p>}
-      {selected && findings.length === 0 && <div className="weather-none">
+      {selected && !selected.lately && findings.length === 0 && <div className="weather-none">
         <CloudMoonIcon size={36} aria-hidden="true" />
         <div><h3>{t('weather.patternsTitle')}</h3><p>{t('weather.nothingStands', { subject })}</p></div>
       </div>}

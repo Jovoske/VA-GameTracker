@@ -476,6 +476,7 @@ const es: Dict = {
   'lately.pctMore': '{pct} % más visitas',
   'lately.visitsRow': 'Visitas por cámara y noche',
   'lately.tempRow': 'Temperatura de noche',
+  'lately.legend': 'Resaltado: lo que cambió. Lo demás siguió más o menos igual.',
   'weather.patternsTitle': 'Patrones del tiempo y la luna',
   'lately.prev': '4 semanas antes',
   'lately.metric': 'Medida',

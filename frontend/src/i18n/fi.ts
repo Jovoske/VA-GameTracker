@@ -476,6 +476,7 @@ const fi: Dict = {
   'lately.pctMore': '{pct} % enemmän käyntejä',
   'lately.visitsRow': 'Käyntejä kameraa ja yötä kohti',
   'lately.tempRow': 'Yön lämpötila',
+  'lately.legend': 'Korostettu: mikä muuttui. Muu pysyi suunnilleen samana.',
   'weather.patternsTitle': 'Sään ja kuun vaikutus',
   'lately.prev': 'Edelliset 4 viikkoa',
   'lately.metric': 'Mittari',

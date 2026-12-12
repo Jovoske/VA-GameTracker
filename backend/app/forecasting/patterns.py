@@ -452,7 +452,7 @@ def _lately(series: list[dict], tonight: date | None = None) -> dict | None:
         "change_pct": round((now - was) / was * 100) if was > 0 else None,
         "weather": {
             key: {"now": avg(recent, key), "before": avg(before, key)}
-            for key in ("temp", "wind", "rain", "moon_illum")
+            for key in ("temp", "wind", "rain", "pressure", "cloud", "moon_illum")
         },
     }
 

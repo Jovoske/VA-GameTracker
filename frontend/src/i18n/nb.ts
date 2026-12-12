@@ -476,6 +476,7 @@ const nb: Dict = {
   'lately.pctMore': '{pct} % flere besøk',
   'lately.visitsRow': 'Besøk per kamera per natt',
   'lately.tempRow': 'Nattemperatur',
+  'lately.legend': 'Uthevet: det som endret seg. Resten var omtrent som før.',
   'weather.patternsTitle': 'Vær- og månemønstre',
   'lately.prev': '4 uker før',
   'lately.metric': 'Mål',

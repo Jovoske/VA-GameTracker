@@ -479,6 +479,7 @@ const en = {
   'lately.pctMore': '{pct}% more visits',
   'lately.visitsRow': 'Visits per camera-night',
   'lately.tempRow': 'Night temperature',
+  'lately.legend': 'Highlighted: what changed. The rest stayed about the same.',
   'weather.patternsTitle': 'Weather and moon patterns',
   'lately.prev': 'Previous 4 weeks',
   'lately.metric': 'Metric',
