@@ -2,8 +2,9 @@
 
 Each test pins one way the plan used to mislead: nights counted by calendar date,
 a camera too new to judge taking the headline, a camera in a drawer topping Tonight
-on its old history, nights the AI hadn't checked counted as empty, photos counted
-as visits, and the Changed line reading the night still under way.
+on its old history, a spot gone cold kept as Best odds on its year, nights the AI
+hadn't checked counted as empty, photos counted as visits, and the Changed line
+reading the night still under way.
 """
 from __future__ import annotations
 
@@ -98,7 +99,8 @@ def watched(db, cam, first: int, last: int = 1) -> None:
 @requires_db
 def test_a_visit_either_side_of_midnight_is_one_night(db_session, estate):
     """Boar at 23:10 and again at 00:20 is one night. Keyed by calendar date it was
-    two, which gave "Wild boar seen 8 of the last 7 nights" and 16 of 21."""
+    two, which gave "Wild boar seen 8 of the last 7 nights" and 16 of 21. Tonight
+    counts the last 14 nights; the 20 it has watched in all are in the why."""
     cam = camera(db_session, estate, "Puente")
     watched(db_session, cam, 20)
     for n in range(1, 9):  # the last eight nights
@@ -109,10 +111,13 @@ def test_a_visit_either_side_of_midnight_is_one_night(db_session, estate):
 
     out = forecast_tonight(db_session)
     rec = out["recommended"]
-    assert (rec["nights_present"], rec["active_nights"]) == (8, 20)
-    assert rec["reason"] == "Wild boar seen 8 of 20 nights at this camera."
-    assert out["factors"][0]["text"] == "Wild boar seen 7 of the last 7 nights here"
+    assert (rec["nights_present"], rec["active_nights"]) == (8, 14)
+    assert (rec["overall_present"], rec["overall_nights"]) == (8, 20)
+    assert rec["reason"] == "Wild boar seen 8 of the last 14 nights at this camera."
+    assert out["factors"][0] == {
+        "text": "Coming more often lately than overall: 8 of 20 nights in all.", "impact": "++"}
     assert out["nights_of_data"] == 20
+    assert out["lately_nights"] == 14
     # Two arrivals a night, 70 minutes apart: 16 visits, 16 photos.
     assert (rec["visits"], rec["photos"]) == (16, 16)
 
@@ -135,7 +140,8 @@ def test_the_night_under_way_counts_neither_way(db_session, estate):
     recompute_camera_nights(db_session)
 
     rec = forecast_tonight(db_session)["recommended"]
-    assert (rec["nights_present"], rec["active_nights"]) == (1, 20)
+    assert (rec["nights_present"], rec["active_nights"]) == (1, 14)
+    assert (rec["overall_present"], rec["overall_nights"]) == (1, 20)
     assert not db_session.query(CameraNight).filter_by(night=TONIGHT,
                                                        exposure_state="PRESUMED_UP").count()
 
@@ -283,7 +289,8 @@ def test_retiring_a_camera_takes_it_out_of_the_plan_alerts_and_numbers(db_sessio
 def test_nights_the_ai_has_not_checked_are_left_out_not_counted_empty(db_session, estate):
     """Classified: Best odds, seen 7 of the last 7. Unclassified, the same photos read
     as "No Wild boar here in the last 7 nights" and Worth a look. Now the week that
-    can't be read is left out, said so, and costs nothing."""
+    can't be read is left out, said so, and costs nothing: the camera is judged on
+    the seven nights of the last fourteen it can vouch for."""
     cam = camera(db_session, estate, "Cerro")
     watched(db_session, cam, 30, 8)
     for n in range(8, 31):
@@ -296,11 +303,16 @@ def test_nights_the_ai_has_not_checked_are_left_out_not_counted_empty(db_session
 
     out = forecast_tonight(db_session)
     rec = out["recommended"]
-    assert (rec["nights_present"], rec["active_nights"]) == (12, 23)
-    assert rec["probability"] == pytest.approx(0.52)  # no penalty for an unread week
+    assert (rec["nights_present"], rec["active_nights"]) == (4, 7)
+    assert (rec["overall_present"], rec["overall_nights"]) == (12, 23)
+    assert rec["probability"] == pytest.approx(0.57)  # no penalty for an unread week
     assert out["verdict"] == "BEST_ODDS"
-    assert out["factors"][0]["text"] == (
-        "Photos from 7 of the last 7 nights are still being checked. Going on its history.")
+    assert rec["reason"] == "Wild boar seen 4 of the 7 nights watched here in the last 14."
+    assert [f["text"] for f in out["factors"][:2]] == [
+        "Coming about as often as overall: 12 of 23 nights in all.",
+        "Photos from 7 of the last 14 nights are still being checked, so those nights are "
+        "not counted yet.",
+    ]
     assert out["exposure"] == {
         "excluded_nights": 7, "note": "7 nights at Cerro left out: photos not checked yet."}
     changed = whats_changed(db_session)
@@ -309,18 +321,135 @@ def test_nights_the_ai_has_not_checked_are_left_out_not_counted_empty(db_session
 
 
 @requires_db
-def test_a_quiet_week_that_was_watched_still_counts_against(db_session, estate):
+def test_a_quiet_fortnight_that_was_watched_is_quiet(db_session, estate):
     cam = camera(db_session, estate, "Cerro")
     watched(db_session, cam, 30)
-    for n in range(8, 31):
+    for n in range(15, 31):
         if n % 2 == 0:
             seen(db_session, cam, ago(n))
     db_session.commit()
     recompute_camera_nights(db_session)
 
     out = forecast_tonight(db_session)
-    assert out["factors"][0] == {"text": "No wild boar here in the last 7 nights", "impact": "--"}
-    assert out["recommended"]["probability"] == pytest.approx(round(12 / 30 - 0.15, 2))
+    assert out["verdict"] == "QUIET"
+    assert out["recommended"]["probability"] == 0.0
+    assert out["recommended"]["reason"] == (
+        "Wild boar seen 0 of the last 14 nights at this camera.")
+    assert out["factors"][0] == {
+        "text": "Coming less often lately than overall: 8 of 30 nights in all.", "impact": "--"}
+
+
+# ── 12 Dec 2026: Tonight is about now, the year is beside it ────────────────
+
+
+@requires_db
+def test_a_spot_gone_cold_does_not_keep_the_headline_on_its_year(db_session, estate):
+    """MP14-waterhole: red deer on 75 of 133 nights since the summer, none for ten
+    days, and only a night of the last week watched. It stayed "Best odds" on the
+    year, "going on its history". Tonight is the place they are coming to now; the
+    waterhole leads "Most visited overall" instead."""
+    waterhole = camera(db_session, estate, "MP14-waterhole")
+    live = camera(db_session, estate, "PL19")
+    watched(db_session, waterhole, 80, 10)
+    empty(db_session, waterhole, ago(3))  # one frame since: still sending
+    for n in range(10, 81):
+        if n % 4:  # red deer three nights in four, until ten nights ago
+            seen(db_session, waterhole, ago(n), species="red_deer")
+    watched(db_session, live, 40)
+    for n in (1, 2, 4, 6, 9, 11, 20, 30):  # six of the last fourteen
+        seen(db_session, live, ago(n), species="red_deer")
+    db_session.commit()
+    recompute_camera_nights(db_session)
+
+    out = forecast_tonight(db_session, species_ids=["red_deer"])
+    rec = out["recommended"]
+    assert rec["camera"] == "PL19"
+    assert rec["reason"] == "Red deer seen 6 of the last 14 nights at this camera."
+    assert out["verdict"] == "WORTH_A_LOOK"
+    # The waterhole watched six of the last fourteen (10 to 14 nights ago, and one
+    # since): too few to say how it is now, whatever its year.
+    [other] = out["alternates"]
+    assert (other["camera"], other["verdict"]) == ("MP14-waterhole", "NO_DATA")
+    assert (other["nights_present"], other["active_nights"]) == (4, 6)
+    # What the places are usually like, beside the ranking and not in it.
+    assert [(o["camera"], o["species"], o["nights_present"], o["active_nights"])
+            for o in out["overall"]] == [
+        ("MP14-waterhole", "Red deer", 53, 72), ("PL19", "Red deer", 8, 40)]
+
+
+@requires_db
+def test_a_busy_year_and_nothing_for_a_fortnight_is_quiet(db_session, estate):
+    """Watched every night and nothing came: not "Best odds" on the year, and not
+    "Worth a look" on the year less a penalty. Quiet, and the why says it was busier."""
+    cam = camera(db_session, estate, "MP14-waterhole")
+    watched(db_session, cam, 80)
+    for n in range(15, 81):
+        if n % 4:
+            seen(db_session, cam, ago(n), species="red_deer")
+    db_session.commit()
+    recompute_camera_nights(db_session)
+
+    out = forecast_tonight(db_session)
+    assert out["verdict"] == "QUIET"
+    assert out["recommended"]["reason"] == (
+        "Red deer seen 0 of the last 14 nights at this camera.")
+    assert out["factors"][0] == {
+        "text": "Coming less often lately than overall: 49 of 80 nights in all.", "impact": "--"}
+    assert out["where"][0]["classes"] == []
+    assert out["overall"] == [{
+        "camera": "MP14-waterhole", "camera_id": str(cam.id), "species": "Red deer",
+        "species_id": "red_deer", "nights_present": 49, "active_nights": 80}]
+
+
+@requires_db
+def test_the_animal_coming_now_is_the_one_named(db_session, estate):
+    """Boar all autumn, roe deer this fortnight: the card names the roe deer."""
+    cam = camera(db_session, estate, "Cerro")
+    watched(db_session, cam, 60)
+    for n in range(15, 61):
+        seen(db_session, cam, ago(n))
+    for n in (1, 3, 5, 7, 9, 11, 13):
+        seen(db_session, cam, ago(n), 21, species="roe_deer")
+    seen(db_session, cam, ago(2))
+    db_session.commit()
+    recompute_camera_nights(db_session)
+
+    out = forecast_tonight(db_session)
+    rec = out["recommended"]
+    assert (rec["species"], rec["runner_up"]) == ("Roe deer", "Wild boar")
+    assert rec["reason"] == "Roe deer seen 7 of the last 14 nights at this camera."
+    assert out["verdict"] == "BEST_ODDS"
+    assert rec["classes"] == [{"label": "Roe deer", "visits": 7, "photos": 7}]
+    assert [(o["species"], o["nights_present"]) for o in out["overall"]] == [("Wild boar", 47)]
+
+
+@requires_db
+def test_too_few_nights_watched_lately_says_so_and_ranks_on_what_was_seen(db_session, estate):
+    """No camera can be judged for now: the headline is "Not enough to say", on the
+    camera that saw the animal on most of the last nights, never a rate off two."""
+    sparse = camera(db_session, estate, "Loma")
+    lucky = camera(db_session, estate, "Vega")
+    watched(db_session, sparse, 40, 20)
+    for n in (2, 6, 10, 14):  # a frame every fourth night: the gaps are not watched
+        seen(db_session, sparse, ago(n))
+    for n in range(20, 41, 2):
+        seen(db_session, sparse, ago(n))
+    watched(db_session, lucky, 40, 20)
+    seen(db_session, lucky, ago(5))
+    db_session.commit()
+    recompute_camera_nights(db_session)
+
+    out = forecast_tonight(db_session)
+    assert out["verdict"] == "NO_DATA"
+    rec = out["recommended"]
+    assert rec["camera"] == "Loma"
+    assert rec["reason"] == "Wild boar seen 4 of the 4 nights watched here in the last 14."
+    assert [f["text"] for f in out["factors"][:2]] == [
+        "Only 4 of the last 14 nights watched here: too few to say how it is now.",
+        "Overall: seen 15 of 25 nights here.",
+    ]
+    assert [(w["camera"], w["verdict"]) for w in out["where"]] == [
+        ("Loma", "NO_DATA"), ("Vega", "NO_DATA")]
 
 
 # ── A-24: no photos says so ─────────────────────────────────────────────────
@@ -356,7 +485,8 @@ def test_counts_are_visits_and_the_top_card_lists_the_animal_it_names(db_session
     out = forecast_tonight(db_session, species_ids=["wild_boar"])
     rec = out["recommended"]
     assert rec["species"] == "Wild boar"
-    assert rec["classes"] == [{"label": "Sow + piglets", "visits": 10, "photos": 120}]
+    # What came on the last fourteen nights: seven of them, one visit each.
+    assert rec["classes"] == [{"label": "Sow + piglets", "visits": 7, "photos": 84}]
     assert rec["expect"] == "Sow + piglets"
 
     anything = forecast_tonight(db_session)
@@ -366,7 +496,7 @@ def test_counts_are_visits_and_the_top_card_lists_the_animal_it_names(db_session
     assert [c["label"] for c in rec["classes"]] == ["Roe deer"]
     fold = anything["where"][0]["classes"]
     assert {c["label"]: (c["visits"], c["photos"]) for c in fold} == {
-        "Roe deer": (60, 60), "Sow + piglets": (10, 120)}
+        "Roe deer": (42, 42), "Sow + piglets": (7, 84)}
 
 
 @requires_db
@@ -377,30 +507,33 @@ def test_the_classes_of_an_animal_add_up_to_its_visits(db_session, estate):
     Each visit is now of one class: the most telling label, then the most frames."""
     cam = camera(db_session, estate, "PL19 Charca")
     watched(db_session, cam, 26)
-    for n in range(1, 11):  # a sow with piglets; only the first frame was sexed
+    for n in range(1, 6):  # a sow with piglets; only the first frame was sexed
         seen(db_session, cam, ago(n), 22, 0, group="sow_with_piglets")
         seen(db_session, cam, ago(n), 22, 2)
         seen(db_session, cam, ago(n), 22, 4)
-    for n in range(11, 21):  # a boar frame and two sow frames: most frames say sow
+    for n in range(6, 11):  # a boar frame and two sow frames: most frames say sow
         seen(db_session, cam, ago(n), 21, 0, sex="male")
         seen(db_session, cam, ago(n), 21, 2, sex="female")
         seen(db_session, cam, ago(n), 21, 4, sex="female")
-    for n in range(21, 26):  # nobody sexed these
+    for n in range(11, 14):  # nobody sexed these
         seen(db_session, cam, ago(n), 23, 0)
         seen(db_session, cam, ago(n), 23, 10)
     # A night whose photos are not all checked yet is not counted, class or visit.
-    seen(db_session, cam, ago(26), 22, 0, sex="male")
-    seen(db_session, cam, ago(26), 23, 0, checked=False)
+    seen(db_session, cam, ago(14), 22, 0, sex="male")
+    seen(db_session, cam, ago(14), 23, 0, checked=False)
+    # Nor is one before the last fourteen: the classes are what is coming now.
+    seen(db_session, cam, ago(20), 22, 0, sex="male")
     db_session.commit()
     recompute_camera_nights(db_session)
 
     out = forecast_tonight(db_session)
     rec = out["recommended"]
-    assert (rec["visits"], rec["photos"]) == (25, 70)
+    assert (rec["nights_present"], rec["active_nights"]) == (13, 13)
+    assert (rec["visits"], rec["photos"]) == (13, 36)
     assert rec["classes"] == [
-        {"label": "Sow", "visits": 10, "photos": 30},
-        {"label": "Sow + piglets", "visits": 10, "photos": 30},
-        {"label": "Wild boar", "visits": 5, "photos": 10},
+        {"label": "Sow", "visits": 5, "photos": 15},
+        {"label": "Sow + piglets", "visits": 5, "photos": 15},
+        {"label": "Wild boar", "visits": 3, "photos": 6},
     ]
     assert sum(c["visits"] for c in rec["classes"]) == rec["visits"]
     assert sum(c["photos"] for c in rec["classes"]) == rec["photos"]
@@ -412,7 +545,7 @@ def test_the_classes_of_an_animal_add_up_to_its_visits(db_session, estate):
     from app.forecasting.insights import compute_insights
 
     makeup = {c["label"]: c["visits"] for c in compute_insights(db_session)["composition"]}
-    assert makeup == {"Sow + piglets": 10, "Sow": 10, "Wild boar": 5, "Boar": 1}
+    assert makeup == {"Sow + piglets": 5, "Sow": 5, "Wild boar": 3, "Boar": 2}
 
 
 @requires_db

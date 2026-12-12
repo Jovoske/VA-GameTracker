@@ -56,7 +56,20 @@ For tonight, for each stand: combine presence probability + wind-safe verdict + 
 
 Forecasting gets tests on the feature builder (correct env join on `captured_at`, no leakage), the wind-safe geometry (known wind/approach combos → expected verdict), and calibration plumbing (outcomes scored correctly).
 
+## As built (December 2026): Tonight is about now
+
+On 12 December MP14-waterhole was "Best odds" for red deer on "seen 75 of 133 nights", ten days after its last deer: the odds were the rate over the whole year, and the week's silence cost nothing because only one of its last seven nights counted as watched ("Going on its history"). A waterhole that was busy all summer stayed the headline into winter.
+
+- **Judged on the last 14 nights.** A camera's odds are the nights its animal came out of the nights it was watching among the last 14 that are over (`model.LATELY_NIGHTS`): 7 of 14 or more is Best odds, 3 to 6 Worth a look, fewer Quiet. No nudge and no year in the number. The card says it as counted: "Red deer seen 6 of the last 14 nights at this camera", or "seen 6 of the 9 nights watched here in the last 14" when some were left out.
+- **Fewer than 7 watched of the 14 is "Not enough to say"** (`MIN_LATELY_WATCHED`), whatever the year says. Such cameras rank after every camera that can be judged, by the nights they did see the animal lately, never by a rate off two nights. A camera out of credits for three days is still judged on the eleven nights before.
+- **The animal named is the one coming now**: the species seen on most of the last 14 nights, then by the year. A species seen here before but not lately is still named, at none of the last 14, so the camera is listed as Quiet, not dropped.
+- **The year is beside the ranking, never in it.** "Most visited overall" lists up to five cameras by their rate over every watched night of the year (15 or more), a camera that is not sending included: what each place is usually like. The why compares the two: "Coming less often lately than overall: 75 of 133 nights in all" (a difference of 15 points or more; else "about as often").
+- **Seen here and the classes** count the visits of those same last nights, so they are what has been coming lately and add up to the card's count. Best hours still read the year, the recent weeks counting most.
+- A plan kept on the phone from before this has its counts over the year and says them as it did (`lately_nights` is what tells the two apart).
+
 ## As built (September 2026, plan items 9–11)
+
+The ranking and the recency nudge below are as they were in September; December's section above replaces them.
 
 The design above is where this started; what Tonight, the alerts and Insights actually do now:
 

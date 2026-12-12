@@ -151,20 +151,33 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "sun.at_sunset": "solnedgången",
     "sun.after": "{span} efter solnedgången",
     "sun.before": "{span} före solnedgången",
-    "tonight.factor.not_sending": {
-        "one": "Kameran skickar inga bilder just nu. Bedömningen bygger på {n} natts historik.",
-        "other": "Kameran skickar inga bilder just nu. Bedömningen bygger på {n} nätters historik.",
-    },
+    "tonight.factor.not_sending": (
+        "Kameran skickar inga bilder just nu, så de senaste nätterna saknas."
+    ),
     "tonight.factor.unchecked": (
-        "Bilder från {n} av de senaste 7 nätterna granskas fortfarande. Bedömningen bygger på "
-        "historiken."
+        "Bilder från {n} av de senaste {of} nätterna granskas fortfarande, så de räknas inte än."
+    ),
+    "tonight.factor.unchecked_few": (
+        "Bilder från {n} av de senaste {of} nätterna granskas fortfarande: för få nätter räknade "
+        "för att säga hur det är nu."
     ),
     "tonight.factor.few_watched": (
-        "Bara {n} av de senaste 7 nätterna bevakade här. Bedömningen bygger på historiken."
+        "Bara {n} av de senaste {of} nätterna bevakade här: för få för att säga hur det är nu."
     ),
-    "tonight.factor.not_watched": " ({n} obevakade)",
-    "tonight.factor.seen_week": "{species}: {n} av de senaste 7 nätterna här{gap}",
-    "tonight.factor.none_week": "Inga spår av {species} här de senaste 7 nätterna{gap}",
+    "tonight.factor.not_watched": {
+        "one": "{n} av de senaste {of} nätterna obevakad här, så den räknas inte.",
+        "other": "{n} av de senaste {of} nätterna obevakade här, så de räknas inte.",
+    },
+    "tonight.factor.more_than_overall": (
+        "Kommer oftare på sistone än totalt: {n} av {total} nätter totalt."
+    ),
+    "tonight.factor.less_than_overall": (
+        "Kommer mer sällan på sistone än totalt: {n} av {total} nätter totalt."
+    ),
+    "tonight.factor.as_overall": (
+        "Kommer ungefär lika ofta som totalt: {n} av {total} nätter totalt."
+    ),
+    "tonight.factor.overall": "Totalt: {n} av {total} nätter här.",
     "tonight.factor.outside_hours": (
         "{species}: bara observationer här utanför de timmar man kan sitta på pass, så det finns "
         "inga bästa timmar att ge"
@@ -185,7 +198,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.none.picked": "Ingen kamera har sett de djur du valt än.",
     "tonight.none.sending": "Kamerorna som skickar bilder har inte sett några djur än.",
     "tonight.none.yet": "Inga observationer än.",
-    "tonight.reason": "{species}: {n} av {total} nätter vid den här kameran.",
+    "tonight.reason": "{species}: {n} av de senaste {total} nätterna vid den här kameran.",
+    "tonight.reason.watched": (
+        "{species}: {n} av de {total} bevakade nätterna här bland de senaste {of}."
+    ),
+    "tonight.reason.unwatched": "Ingen bevakad natt vid den här kameran bland de senaste {of}.",
     "tonight.caveat": (
         "Kameran bevakar hela natten. Du sitter där några timmar, så välj de bästa timmarna och "
         "tänk på vinden."

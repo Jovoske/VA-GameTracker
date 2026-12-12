@@ -1,9 +1,12 @@
 """Tonight forecast — an honest, data-grounded recommendation per camera/species.
 
-With ~1 season of data this is deliberately a transparent statistical model
-(historical presence rate + recency + darkness), not a fragile ML net. It says
-how sure it is and why, and never claims certainty. The factors feed the card's
-"why" expander. A calibrated GBT can replace this once many more nights exist.
+With ~1 season of data this is deliberately a transparent statistical model, not a
+fragile ML net: how often the animal came on the last LATELY_NIGHTS nights the
+camera was watching. Tonight is about now, so a spot that was busy in September
+and has seen nothing for a fortnight is Quiet, whatever its year says; the year is
+shown beside it ("Most visited overall"), never ranked on. It says how sure it is
+and why, and never claims certainty. The factors feed the card's "why" expander. A
+calibrated GBT can replace this once many more nights exist.
 """
 from __future__ import annotations
 
@@ -165,7 +168,19 @@ def _sunset_window(slots: dict, tonight: date) -> dict | None:
     }
 
 
+# Tonight is judged on the last LATELY_NIGHTS nights that are over: what the ground
+# is doing now. A year's rate kept a waterhole "Best odds" into December on what it
+# saw in the summer, ten days after the last deer (12 Dec 2026). Two weeks is long
+# enough for a rate to mean something and short enough to follow the season.
+LATELY_NIGHTS = 14
+# Fewer watched nights than this among them, and there is too little to say how the
+# place is now: "Not enough to say", never a rate off three nights.
+MIN_LATELY_WATCHED = 7
+# Watched nights in all before a camera is listed under "Most visited overall".
 MIN_NIGHTS_TO_JUDGE = 15
+# Lately differs from overall by at least this much of a rate before the why says
+# "more often" or "less often" than overall.
+TREND_MIN = 0.15
 
 
 def _verdict(prob: float, active_nights: int | None = None) -> str:
@@ -176,11 +191,12 @@ def _verdict(prob: float, active_nights: int | None = None) -> str:
     has seen and leave the decision where it belongs.
 
     NO_DATA is a distinct state, not a bad one: a camera with too few watched nights
-    is a hardware report, and calling that "QUIET" claims knowledge of the ground we
-    do not have. Note this keys on nights WATCHED, so a camera that is merely out of
-    photo credits keeps its historical ranking rather than disappearing.
+    lately is a hardware report, and calling that "QUIET" claims knowledge of the
+    ground we do not have. `active_nights` is the nights WATCHED among the last
+    LATELY_NIGHTS, so a camera that ran out of photo credits three days ago is still
+    judged on the eleven nights before.
     """
-    if active_nights is not None and active_nights < MIN_NIGHTS_TO_JUDGE:
+    if active_nights is not None and active_nights < MIN_LATELY_WATCHED:
         return "NO_DATA"
     if prob >= 0.5:
         return "BEST_ODDS"
@@ -196,14 +212,9 @@ def _is_nocturnal(window: dict | None) -> bool:
     return h >= 20 or h <= 5
 
 
-# How far back the plan reads: the season is the evidence. Older than a year is
-# another camera position, another crop, another herd.
+# How far back "overall" and the best hours read. Older than a year is another
+# camera position, another crop, another herd.
 HISTORY_NIGHTS = 365
-# "Recent" is the last seven nights that are over, never the one under way.
-RECENT_NIGHTS = 7
-# Fewer watched nights than this among the last seven, and the week says nothing
-# either way: no nudge up, and no penalty for a silence nobody was watching.
-MIN_RECENT_WATCHED = 4
 # A camera with no photo at all for longer than this is not ranked: a camera in a
 # drawer used to top Tonight for weeks on what it saw in August.
 SILENT_DAYS = 7
@@ -280,78 +291,107 @@ def _evidence(
     return ev
 
 
+def _lately(tonight) -> set:
+    """The last LATELY_NIGHTS nights that are over, never the one under way."""
+    return {tonight - timedelta(days=d) for d in range(1, LATELY_NIGHTS + 1)}
+
+
 def _camera_forecast(
     cam: Camera, ev: dict, tonight, *, producing: bool = True,
 ) -> dict | None:
-    """Best huntable species at this camera tonight, from its evidence (_evidence).
+    """The huntable species coming to this camera now, from its evidence (_evidence).
 
-    Presence is the share of the nights this camera was demonstrably watching on
-    which the species came: never a night keyed by calendar date (a visit either side
-    of midnight is one night, not two), never a night whose photos the AI hasn't
-    checked, and never the night still under way.
+    The odds are the share of the last LATELY_NIGHTS nights this camera was
+    demonstrably watching on which the species came: never a night keyed by calendar
+    date (a visit either side of midnight is one night, not two), never a night whose
+    photos the AI hasn't checked, and never the night still under way. The same
+    share over every watched night of the year goes with it as `overall_*`: what the
+    place is usually like, said in the why, never what it is ranked on.
+
+    A species seen here before but not lately is still named, at no nights of the
+    last fourteen, so the camera is listed as Quiet rather than dropped.
     """
     watched = ev["watched"]
-    best = None
-    for species_id, sp in ev["species"].items():
+    lately_watched = _lately(tonight) & watched
+
+    def standing(sp: dict) -> tuple:
         seen = {n for n, visits in sp["nights"].items() if visits and n in watched}
-        visits = sum(sp["nights"][n] for n in seen)
-        key = (len(seen), visits)
-        if best is None or key > best[0]:
-            best = (key, species_id, sp, seen)
-    if best is None or not best[3]:
+        now = seen & lately_watched
+        return (len(now), sum(sp["nights"][n] for n in now),
+                len(seen), sum(sp["nights"][n] for n in seen)), seen, now
+
+    ranked = sorted(
+        ((*standing(sp), species_id, sp) for species_id, sp in ev["species"].items()),
+        key=lambda r: r[0], reverse=True,
+    )
+    if not ranked or not ranked[0][1]:
         return None
-    (_, visits), species_id, sp, seen = best
-    others = sorted(
-        (
-            (len({n for n, c in o["nights"].items() if c and n in watched}), o["name"], sid)
-            for sid, o in ev["species"].items() if sid != species_id
-        ),
-        reverse=True,
-    )
-    runner_up = species_name(others[0][2], others[0][1]) if others and others[0][0] else None
+    _, seen, now, species_id, sp = ranked[0]
+    # The next animal by the same count; one never seen on a watched night is not one.
+    runner_up = (species_name(ranked[1][3], ranked[1][4]["name"])
+                 if len(ranked) > 1 and ranked[1][1] else None)
 
-    active_nights = len(watched)
-    presence = min(1.0, len(seen) / active_nights) if active_nights else 0.0
-    recent_keys = {tonight - timedelta(days=d) for d in range(1, RECENT_NIGHTS + 1)}
-    recent_watched = len(recent_keys & watched)
-    recent_nights = len(recent_keys & seen)
-    recent_unchecked = sum(
-        1 for n in recent_keys if ev["left_out"].get(n) == "UNPROCESSED"
-    )
-
+    active_nights = len(lately_watched)
+    overall_nights = len(watched)
     window = _sunset_window(sp["slots"], tonight)
-
-    # Probability tonight: base presence rate, nudged by the last week, but only when
-    # the camera is producing and enough of that week was watched. A camera that's
-    # out of credits or offline has no fresh photos, and a week the AI hasn't checked
-    # yet has none either: neither silence is an absence of game.
-    prob = presence
-    if producing and recent_watched >= MIN_RECENT_WATCHED:
-        if recent_nights >= 4:
-            prob = min(0.97, prob + 0.1)
-        elif recent_nights == 0:
-            prob = max(0.02, prob - 0.15)
-
     return {
         "camera": cam.name, "camera_id": str(cam.id),
         "species": species_name(species_id, sp["name"]), "species_id": species_id,
         "runner_up": runner_up,
-        "probability": round(prob, 2), "presence": round(presence, 2),
-        "nights_present": len(seen), "recent_nights": recent_nights,
-        "recent_watched": recent_watched, "recent_unchecked": recent_unchecked,
-        "active_nights": active_nights, "producing": producing,
-        "judgeable": active_nights >= MIN_NIGHTS_TO_JUDGE,
-        "visits": visits, "photos": sum(sp["frames"].get(n, 0) for n in seen),
+        # The odds tonight are what the last nights were: no nudge, no year in it.
+        "probability": round(len(now) / active_nights, 2) if active_nights else 0.0,
+        "presence": round(len(seen) / overall_nights, 2) if overall_nights else 0.0,
+        "nights_present": len(now), "active_nights": active_nights,
+        "overall_present": len(seen), "overall_nights": overall_nights,
+        "lately_unchecked": sum(
+            1 for n in _lately(tonight) if ev["left_out"].get(n) == "UNPROCESSED"
+        ),
+        "producing": producing,
+        "judgeable": active_nights >= MIN_LATELY_WATCHED,
+        "visits": sum(sp["nights"][n] for n in now),
+        "photos": sum(sp["frames"].get(n, 0) for n in now),
         "best_window": window,
         "nocturnal": _is_nocturnal(window),
     }
 
 
 def _rank_key(f: dict) -> tuple:
-    """Cameras that can be judged first, then by their odds. A camera added a few
+    """Cameras that can be judged first, by their odds lately. A camera added a few
     nights ago with boar on all three is "Not enough to say", and must not push a
-    proven Best-odds spot off the headline."""
-    return (f["judgeable"], f["probability"], f["active_nights"])
+    proven Best-odds spot off the headline; among those that can't be judged, the
+    one that saw the animal on most of the last nights leads, never a rate off two
+    nights. Ties go to the place that is busier over the year."""
+    return (f["judgeable"], f["probability"] if f["judgeable"] else 0.0,
+            f["nights_present"], f["presence"], f["overall_nights"])
+
+
+def _overall(cams: list[Camera], ev: dict, limit: int = 5) -> list[dict]:
+    """The cameras an animal came to most often over every watched night of the year:
+    "Most visited overall". What a place is usually like, shown beside tonight's
+    ranking and never part of it; a camera not sending now is still listed, since
+    this is its history. Only cameras with MIN_NIGHTS_TO_JUDGE watched nights."""
+    rows = []
+    for cam in cams:
+        watched = ev[cam.id]["watched"]
+        if len(watched) < MIN_NIGHTS_TO_JUDGE:
+            continue
+        best = None
+        for species_id, sp in ev[cam.id]["species"].items():
+            seen = [n for n, visits in sp["nights"].items() if visits and n in watched]
+            key = (len(seen), sum(sp["nights"][n] for n in seen))
+            if seen and (best is None or key > best[0]):
+                best = (key, species_id, sp)
+        if best is None:
+            continue
+        (nights, _), species_id, sp = best
+        rows.append({
+            "camera": cam.name, "camera_id": str(cam.id),
+            "species": species_name(species_id, sp["name"]), "species_id": species_id,
+            "nights_present": nights, "active_nights": len(watched),
+        })
+    rows.sort(key=lambda r: (r["nights_present"] / r["active_nights"], r["nights_present"]),
+              reverse=True)
+    return rows[:limit]
 
 
 # The names older builds of the classifier stored, in title case ("Wild Boar", "Roe
@@ -637,9 +677,10 @@ def _expectations(
 
     Counted in visits, the unit a hunter reads: a sow and her piglets loitering for
     forty frames are one visit, not "×40". Each visit is of one class
-    (visits.class_visits) and only the nights the camera was watching count, so the
-    classes of an animal add up to its visits. The class rows come back too, so the
-    top card can list only the animal it names."""
+    (visits.class_visits) and only the nights the ranking counts are read (`watched`:
+    the last LATELY_NIGHTS the camera was watching), so the classes of an animal add
+    up to its visits and are what has been coming lately. The class rows come back
+    too, so the top card can list only the animal it names."""
     from app.forecasting.visits import class_visits
 
     if not forecasts:
@@ -649,7 +690,7 @@ def _expectations(
         # Asked for boar, be shown boar: listing every class at the stand would bury
         # the thing the hunter came for.
         wanted = wanted.where(Species.id.in_(species_ids))
-    first = tonight - timedelta(days=HISTORY_NIGHTS)
+    first = tonight - timedelta(days=LATELY_NIGHTS)
     rows = class_visits(
         db, start=night_key_start(first - timedelta(days=1)), end=night_key_start(tonight),
         camera_ids=[uuid.UUID(f["camera_id"]) for f in forecasts],
@@ -663,6 +704,7 @@ def _expectations(
             "verdict": _verdict(f["probability"], f["active_nights"]),
             "probability": f["probability"],
             "nights_present": f["nights_present"], "active_nights": f["active_nights"],
+            "overall_present": f["overall_present"], "overall_nights": f["overall_nights"],
             "visits": f["visits"], "photos": f["photos"],
             "best_window": f["best_window"],
             "classes": _classes(rows, f["camera_id"], nights=watched.get(f["camera_id"])),
@@ -676,33 +718,57 @@ def _tonight_conditions(now: datetime, *, night: date | None = None) -> dict:
     return tonight_conditions(now, night=night)
 
 
+def _reason(top: dict) -> str:
+    """The sentence under the place: what the camera saw on the nights it is judged
+    on. "Seen 6 of the last 14 nights" only when all fourteen were watched; with some
+    left out it names the nights that count."""
+    if not top["active_nights"]:
+        return t("tonight.reason.unwatched", of=LATELY_NIGHTS)
+    if top["active_nights"] < LATELY_NIGHTS:
+        return t("tonight.reason.watched", species=top["species"], n=top["nights_present"],
+                 total=top["active_nights"], of=LATELY_NIGHTS)
+    return t("tonight.reason", species=top["species"], n=top["nights_present"],
+             total=top["active_nights"])
+
+
 def _factors(top: dict, cond: dict) -> list[dict]:
     out = []
-    unwatched = RECENT_NIGHTS - top["recent_watched"]
-    if not top.get("producing", True):
-        out.append({
-            "text": t("tonight.factor.not_sending", n=top["nights_present"]),
-            "impact": "•",
-        })
-    elif top["recent_watched"] < MIN_RECENT_WATCHED:
-        # Not a quiet week: a week nobody could see. It neither helps nor counts against.
-        if top.get("recent_unchecked"):
-            text = t("tonight.factor.unchecked", n=top["recent_unchecked"])
-        else:
-            text = t("tonight.factor.few_watched", n=top["recent_watched"])
-        out.append({"text": text, "impact": "•"})
+    of = LATELY_NIGHTS
+    unwatched = of - top["active_nights"]
+    overall = {"n": top["overall_present"], "total": top["overall_nights"]}
+    # Nights before the last fourteen: without any, overall is the same nights again.
+    older = top["overall_nights"] > top["active_nights"]
+    if top["judgeable"]:
+        if older:
+            # How now compares with what the place is usually like: the reason a
+            # busy camera is not the headline, or a modest one is.
+            diff = top["probability"] - top["presence"]
+            if diff >= TREND_MIN:
+                out.append({"text": t("tonight.factor.more_than_overall", **overall),
+                            "impact": "++"})
+            elif diff <= -TREND_MIN:
+                out.append({"text": t("tonight.factor.less_than_overall", **overall),
+                            "impact": "--"})
+            else:
+                out.append({"text": t("tonight.factor.as_overall", **overall), "impact": "•"})
     else:
-        gap = t("tonight.factor.not_watched", n=unwatched) if unwatched else ""
-        if top["recent_nights"] > 0:
-            out.append({
-                "text": t("tonight.factor.seen_week", species=top["species"],
-                          n=top["recent_nights"], gap=gap),
-                "impact": "+++" if top["recent_nights"] >= 4 else "++",
-            })
+        # Not a quiet fortnight: one nobody could see. It is why there is no verdict.
+        if top["lately_unchecked"]:
+            text = t("tonight.factor.unchecked_few", n=top["lately_unchecked"], of=of)
         else:
-            out.append({"text": t("tonight.factor.none_week", species=top["species"].lower(),
-                                  gap=gap),
-                        "impact": "--"})
+            text = t("tonight.factor.few_watched", n=top["active_nights"], of=of)
+        out.append({"text": text, "impact": "•"})
+        if older:
+            out.append({"text": t("tonight.factor.overall", **overall), "impact": "•"})
+    if not top.get("producing", True):
+        out.append({"text": t("tonight.factor.not_sending"), "impact": "•"})
+    elif top["judgeable"] and unwatched:
+        # Left out, not counted as empty, and said so.
+        if top["lately_unchecked"]:
+            text = t("tonight.factor.unchecked", n=top["lately_unchecked"], of=of)
+        else:
+            text = t("tonight.factor.not_watched", n=unwatched, of=of)
+        out.append({"text": text, "impact": "•"})
     # Moon/weather are handled by the data-driven tonight drivers (condition_reasons),
     # so they're not hardcoded here — keeps the "why" consistent with the learned patterns.
     w = top["best_window"]
@@ -771,12 +837,14 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
     cond = _tonight_conditions(now)
 
     # A camera that isn't producing data (dead battery / no check-in / out of photo credits)
-    # must not have its silence scored as "no animals". We keep it in the ranking on its
-    # HISTORICAL presence (skipping the recent-activity penalty) and also surface it as an
-    # alert — so a strong spot whose camera is merely capped isn't hidden or downgraded.
-    # Not for ever, though: with no photo at all for over SILENT_DAYS it is left out
-    # of the ranking (and so out of the claims scored), and said so. A camera whose
-    # login was removed, or one an admin retired, is not ranked at all.
+    # must not have its silence scored as "no animals": the nights it sent nothing are
+    # not watched nights, so it is judged on the ones of the last LATELY_NIGHTS it did
+    # watch, and surfaced as an alert. A strong spot whose camera ran out of credits
+    # three days ago isn't hidden or downgraded; one that has shown nothing for most
+    # of the fortnight can't be judged for now. With no photo at all for over
+    # SILENT_DAYS it is left out of the ranking (and so out of the claims scored),
+    # and said so. A camera whose login was removed, or one an admin retired, is not
+    # ranked at all.
     from app.health import camera_health
     from app.ingestion.logins import camera_logins
 
@@ -837,7 +905,9 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
                 "conditions": cond, "alternates": [], "alerts": alerts, "freshness": fresh}
 
     top = forecasts[0]
-    watched = {str(c.id): ev[c.id]["watched"] for c in ranked}
+    # The nights the ranking counts: the classes listed are what came on those.
+    lately = _lately(tonight)
+    watched = {str(c.id): ev[c.id]["watched"] & lately for c in ranked}
     where, class_rows = _expectations(db, forecasts, species_ids, tonight, watched)
     # The top card names one animal, so it lists that animal's classes only, all of
     # them, adding up to its visits; the mixed list stays in the per-camera fold
@@ -884,9 +954,9 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
             "expect": top_classes[0]["label"] if top_classes else top["species"],
             "classes": top_classes,
             "nights_present": top["nights_present"], "active_nights": top["active_nights"],
+            "overall_present": top["overall_present"], "overall_nights": top["overall_nights"],
             "visits": top["visits"], "photos": top["photos"],
-            "reason": t("tonight.reason", species=top["species"], n=top["nights_present"],
-                        total=top["active_nights"]),
+            "reason": _reason(top),
             # The reference class belongs in the sentence, not a footnote: a bare
             # percentage reads as "my chance of a shot tonight", which is not what
             # was measured.
@@ -903,5 +973,10 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
         ],
         "alerts": alerts,
         "nights_of_data": nights_of_data,
+        # How many nights "lately" is: the screen says "of the last 14 nights", and a
+        # plan kept from before this had its counts over the whole year.
+        "lately_nights": LATELY_NIGHTS,
+        # What each place is usually like, beside tonight's ranking, never in it.
+        "overall": _overall(cams, ev),
         "freshness": fresh,
     }

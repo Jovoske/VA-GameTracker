@@ -120,19 +120,34 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "sun.at_sunset": "sunset",
     "sun.after": "{span} after sunset",
     "sun.before": "{span} before sunset",
-    "tonight.factor.not_sending": {
-        "one": "Camera is not sending photos right now. Going on {n} nights of history.",
-        "other": "Camera is not sending photos right now. Going on {n} nights of history.",
-    },
+    "tonight.factor.not_sending": (
+        "Camera is not sending photos right now, so its latest nights are missing."
+    ),
     "tonight.factor.unchecked": (
-        "Photos from {n} of the last 7 nights are still being checked. Going on its history."
+        "Photos from {n} of the last {of} nights are still being checked, so those nights are "
+        "not counted yet."
+    ),
+    "tonight.factor.unchecked_few": (
+        "Photos from {n} of the last {of} nights are still being checked: too few nights "
+        "counted to say how it is now."
     ),
     "tonight.factor.few_watched": (
-        "Only {n} of the last 7 nights watched here. Going on its history."
+        "Only {n} of the last {of} nights watched here: too few to say how it is now."
     ),
-    "tonight.factor.not_watched": " ({n} not watched)",
-    "tonight.factor.seen_week": "{species} seen {n} of the last 7 nights here{gap}",
-    "tonight.factor.none_week": "No {species} here in the last 7 nights{gap}",
+    "tonight.factor.not_watched": {
+        "one": "{n} of the last {of} nights not watched here, so it is left out.",
+        "other": "{n} of the last {of} nights not watched here, so they are left out.",
+    },
+    "tonight.factor.more_than_overall": (
+        "Coming more often lately than overall: {n} of {total} nights in all."
+    ),
+    "tonight.factor.less_than_overall": (
+        "Coming less often lately than overall: {n} of {total} nights in all."
+    ),
+    "tonight.factor.as_overall": (
+        "Coming about as often as overall: {n} of {total} nights in all."
+    ),
+    "tonight.factor.overall": "Overall: seen {n} of {total} nights here.",
     "tonight.factor.outside_hours": (
         "{species} only seen here outside the hours you can sit, so there are no best hours to give"
     ),
@@ -150,7 +165,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.none.picked": "No camera has seen the animals you picked yet.",
     "tonight.none.sending": "The cameras that are sending have not seen any animals yet.",
     "tonight.none.yet": "No sightings yet.",
-    "tonight.reason": "{species} seen {n} of {total} nights at this camera.",
+    "tonight.reason": "{species} seen {n} of the last {total} nights at this camera.",
+    "tonight.reason.watched": (
+        "{species} seen {n} of the {total} nights watched here in the last {of}."
+    ),
+    "tonight.reason.unwatched": "No night watched at this camera in the last {of}.",
     "tonight.caveat": (
         "The camera watches all night. You will be there a few hours, so pick the best hours "
         "and mind the wind."

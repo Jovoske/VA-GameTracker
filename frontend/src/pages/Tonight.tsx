@@ -78,6 +78,8 @@ type Forecast = {
     best_window: Window
     expect?: string
     classes?: ClassCount[]
+    // Of the last `lately_nights` nights the camera was watching; a plan kept from
+    // before that was sent counted every watched night of the year here.
     nights_present: number
     active_nights: number
     reason: string
@@ -119,6 +121,11 @@ type Forecast = {
   // sent nothing for over a week.
   alerts?: { camera: string; camera_id?: string; status: string; detail: string; ranked?: boolean }[]
   exposure?: { excluded_nights: number; note: string }
+  // How many nights the ranking counts ("of the last 14 nights"). Not on a plan kept
+  // from before it was sent: that one's counts are over the year.
+  lately_nights?: number
+  // What each place is usually like over the year, beside tonight's ranking.
+  overall?: { camera: string; camera_id?: string; species: string; nights_present: number; active_nights: number }[]
   nights_of_data: number
   freshness?: Freshness | null
 }
@@ -133,6 +140,11 @@ const hours = (w: Window) => w ? t('tonight.fromTo', { from: w.start ?? hh(w.sta
 const windFor = (w: Wind) => [w.stand, isCall(w.status) && (w.now ? t('wind.now') : w.at_local && t('wind.forTime', { time: w.at_local }))].filter(Boolean).join(', ')
 const estateTime = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
 const visitsOf = (cl: ClassCount) => cl.visits ?? cl.count ?? 0
+/** What a camera saw on the nights it is judged on: "Seen 6 of the last 14 nights".
+ *  A plan kept from before the ranking counted the last nights says its year. */
+const seenWords = (f: Forecast, n: number, count: number) =>
+  !f.lately_nights ? t('tonight.seenOf', { n, count })
+    : count > 0 ? t('tonight.seenLately', { n, count }) : t('tonight.notWatchedLately')
 
 // A verdict is its word and its icon; the tone (the one accent, amber, or none) is a
 // third channel, never the only one.
@@ -683,13 +695,32 @@ export default function Tonight() {
                   <li key={a.camera_id ?? a.camera} className="row">
                     <span className="row-main">
                       <span className="row-label">{a.camera}</span>
-                      <span className="row-sub">{`${a.species} · ${t('tonight.seenOf', { n: a.nights_present, count: a.active_nights })}`}</span>
+                      <span className="row-sub">{`${a.species} · ${seenWords(f, a.nights_present, a.active_nights)}`}</span>
                     </span>
                     <span className={`badge${badgeTone(av.tone)}`}>{t(av.label)}</span>
                   </li>
                 )
               })}
             </ul>
+          </>
+        )}
+
+        {/* What each place is usually like. Tonight above is the last nights only, so a
+            spot that was busy all summer and is empty now is here, not in the answer. */}
+        {f.overall && f.overall.length > 0 && (
+          <>
+            <h3 className="sect tn-sect">{t('tonight.overall')}</h3>
+            <ul className="group">
+              {f.overall.map((o) => (
+                <li key={o.camera_id ?? o.camera} className="row">
+                  <span className="row-main">
+                    <span className="row-label">{o.camera}</span>
+                    <span className="row-sub">{`${o.species} · ${t('tonight.seenOf', { n: o.nights_present, count: o.active_nights })}`}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="group-note">{t('tonight.overallNote', { nights: f.lately_nights ?? 14 })}</p>
           </>
         )}
 
@@ -769,7 +800,7 @@ export default function Tonight() {
                           <h3 className="tn-where-name">{w.camera}</h3>
                           <span className={`badge${badgeTone(wv.tone)}`}>{t(wv.label)}</span>
                         </div>
-                        <p className="tn-where-seen">{t('tonight.seenOf', { n: w.nights_present, count: w.active_nights })}</p>
+                        <p className="tn-where-seen">{seenWords(f, w.nights_present, w.active_nights)}</p>
                         <dl className="facts">
                           <div><dt>{t('tonight.bestHours')}</dt><dd>{hours(w.best_window)}</dd></div>
                           {w.classes.map((cl) => (

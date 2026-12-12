@@ -150,20 +150,33 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "sun.at_sunset": "solnedgang",
     "sun.after": "{span} etter solnedgang",
     "sun.before": "{span} før solnedgang",
-    "tonight.factor.not_sending": {
-        "one": "Kameraet sender ikke bilder nå. Vurderingen bygger på {n} natts historikk.",
-        "other": "Kameraet sender ikke bilder nå. Vurderingen bygger på {n} netters historikk.",
-    },
+    "tonight.factor.not_sending": (
+        "Kameraet sender ikke bilder nå, så de siste nettene mangler."
+    ),
     "tonight.factor.unchecked": (
-        "Bilder fra {n} av de siste 7 nettene blir fortsatt sjekket. Vurderingen bygger på "
-        "historikken."
+        "Bilder fra {n} av de siste {of} nettene blir fortsatt sjekket, så de teller ikke ennå."
+    ),
+    "tonight.factor.unchecked_few": (
+        "Bilder fra {n} av de siste {of} nettene blir fortsatt sjekket: for få netter talt til å "
+        "si hvordan det er nå."
     ),
     "tonight.factor.few_watched": (
-        "Bare {n} av de siste 7 nettene overvåket her. Vurderingen bygger på historikken."
+        "Bare {n} av de siste {of} nettene overvåket her: for få til å si hvordan det er nå."
     ),
-    "tonight.factor.not_watched": " ({n} uten overvåking)",
-    "tonight.factor.seen_week": "{species} sett {n} av de siste 7 nettene her{gap}",
-    "tonight.factor.none_week": "Ingen {species} her de siste 7 nettene{gap}",
+    "tonight.factor.not_watched": {
+        "one": "{n} av de siste {of} nettene uten overvåking her, så den teller ikke.",
+        "other": "{n} av de siste {of} nettene uten overvåking her, så de teller ikke.",
+    },
+    "tonight.factor.more_than_overall": (
+        "Kommer oftere i det siste enn totalt: {n} av {total} netter totalt."
+    ),
+    "tonight.factor.less_than_overall": (
+        "Kommer sjeldnere i det siste enn totalt: {n} av {total} netter totalt."
+    ),
+    "tonight.factor.as_overall": (
+        "Kommer omtrent like ofte som totalt: {n} av {total} netter totalt."
+    ),
+    "tonight.factor.overall": "Totalt: {n} av {total} netter her.",
     "tonight.factor.outside_hours": (
         "{species} bare sett her utenom timene du kan sitte på post, så det finnes ingen beste "
         "timer å gi"
@@ -182,7 +195,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.none.picked": "Ingen kameraer har sett dyrene du valgte ennå.",
     "tonight.none.sending": "Kameraene som sender bilder, har ikke sett noen dyr ennå.",
     "tonight.none.yet": "Ingen observasjoner ennå.",
-    "tonight.reason": "{species} sett {n} av {total} netter ved dette kameraet.",
+    "tonight.reason": "{species} sett {n} av de siste {total} nettene ved dette kameraet.",
+    "tonight.reason.watched": (
+        "{species} sett {n} av de {total} overvåkede nettene her blant de siste {of}."
+    ),
+    "tonight.reason.unwatched": "Ingen overvåket natt ved dette kameraet blant de siste {of}.",
     "tonight.caveat": (
         "Kameraet overvåker hele natten. Du sitter der noen timer, så velg de beste timene og pass "
         "på vinden."
