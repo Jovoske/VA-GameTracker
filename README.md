@@ -51,8 +51,9 @@ parked for later (18, Tonight names a stand; 21, shooting arcs and safety). In s
 - **The AI reads the estate right.** MegaDetector and DeepFaune with the estate's species list, a
   confidence floor, one vote per visit, people and vehicles kept to the admin; a hunter's fix from the
   photo viewer (**Wrong?**) is never overwritten.
-- **Tonight** ranks the cameras that can be judged, in visits over watched nights (18:00 to 06:00, the
-  same night the Changed line, Insights and the track record count), with best hours that follow
+- **Tonight** ranks the cameras on what came on the last 14 nights they were watching (18:00 to 06:00,
+  the same night the Changed line, Insights and the track record count), with what each place is
+  usually like over the year in a list of its own, best hours that follow
   sunset, one wind verdict for the sit time, the hour-by-hour wind for the week, and the plan on the
   phone about two hours before sunset. It shows the saved plan at once with no signal, and says how old.
 - **Sits** are never lost or overwritten: a report only goes up, a tap with no signal is queued and

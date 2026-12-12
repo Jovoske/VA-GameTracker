@@ -128,12 +128,14 @@ def test_a_photo_marked_nothing_in_it_stops_counting_on_tonight(world, client, d
     spot on the strength of those same photos."""
     before = model.forecast_tonight(db_session)
     assert before["recommended"]["camera"] == "Matorral"
-    assert before["recommended"]["reason"] == "Wild boar seen 6 of 20 nights at this camera."
+    assert before["recommended"]["reason"] == (
+        "Wild boar seen 6 of the last 14 nights at this camera.")
 
     world.hide_the_bush(client)
     after = model.forecast_tonight(db_session)
     assert [w["camera"] for w in after["where"]] == ["Charca"]
-    assert after["recommended"]["reason"] == "Wild boar seen 5 of 20 nights at this camera."
+    assert after["recommended"]["reason"] == (
+        "Wild boar seen 3 of the last 14 nights at this camera.")
     assert "Fox" not in str(after)
 
 

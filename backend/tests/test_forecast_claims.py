@@ -120,10 +120,11 @@ def test_payload_no_longer_carries_a_fabricated_confidence(db_session, monkeypat
     rec = out["recommended"]
     assert "confidence" not in rec
 
-    # The replacement: a countable fraction with its reference class stated.
-    assert rec["active_nights"] == 20
-    assert rec["nights_present"] == 10
-    assert "10 of 20 nights at this camera" in rec["reason"]
+    # The replacement: a countable fraction with its reference class stated. The
+    # last fourteen nights are what tonight is judged on; all twenty are beside it.
+    assert (rec["nights_present"], rec["active_nights"]) == (7, 14)
+    assert (rec["overall_present"], rec["overall_nights"]) == (10, 20)
+    assert "7 of the last 14 nights at this camera" in rec["reason"]
     assert "camera" in rec["caveat"].lower()
 
 

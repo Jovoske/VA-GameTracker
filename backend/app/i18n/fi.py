@@ -147,19 +147,33 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "sun.at_sunset": "heti auringonlaskusta",
     "sun.after": "{span} auringonlaskun jälkeen",
     "sun.before": "{span} ennen auringonlaskua",
-    "tonight.factor.not_sending": {
-        "one": "Kamera ei lähetä nyt kuvia. Arvio perustuu {n} yön historiaan.",
-        "other": "Kamera ei lähetä nyt kuvia. Arvio perustuu {n} yön historiaan.",
-    },
+    "tonight.factor.not_sending": (
+        "Kamera ei lähetä nyt kuvia, joten viime yöt puuttuvat."
+    ),
     "tonight.factor.unchecked": (
-        "Kuvia {n}/7 viime yöltä tarkistetaan vielä. Arvio perustuu kameran historiaan."
+        "Kuvia {n}/{of} viime yöltä tarkistetaan vielä, joten niitä ei ole vielä laskettu mukaan."
+    ),
+    "tonight.factor.unchecked_few": (
+        "Kuvia {n}/{of} viime yöltä tarkistetaan vielä: laskettuja öitä on liian vähän "
+        "nykytilanteen arvioimiseen."
     ),
     "tonight.factor.few_watched": (
-        "Kamera valvoi täällä vain {n}/7 viime yöstä. Arvio perustuu sen historiaan."
+        "Kamera valvoi täällä vain {n}/{of} viime yöstä: liian vähän nykytilanteen arvioimiseen."
     ),
-    "tonight.factor.not_watched": " ({n} valvomatta)",
-    "tonight.factor.seen_week": "{species}: nähty täällä {n}/7 viime yönä{gap}",
-    "tonight.factor.none_week": "Ei havaintoja täällä 7 viime yönä: {species}{gap}",
+    "tonight.factor.not_watched": {
+        "one": "Kamera ei valvonut täällä {n}/{of} viime yöstä, joten sitä ei lasketa mukaan.",
+        "other": "Kamera ei valvonut täällä {n}/{of} viime yöstä, joten niitä ei lasketa mukaan.",
+    },
+    "tonight.factor.more_than_overall": (
+        "Käy viime aikoina useammin kuin kaikkiaan: nähty {n}/{total} yönä kaikkiaan."
+    ),
+    "tonight.factor.less_than_overall": (
+        "Käy viime aikoina harvemmin kuin kaikkiaan: nähty {n}/{total} yönä kaikkiaan."
+    ),
+    "tonight.factor.as_overall": (
+        "Käy suunnilleen yhtä usein kuin kaikkiaan: nähty {n}/{total} yönä kaikkiaan."
+    ),
+    "tonight.factor.overall": "Kaikkiaan: nähty täällä {n}/{total} yönä.",
     "tonight.factor.outside_hours": (
         "{species}: nähty täällä vain aikoina, jolloin passissa ei istuta, joten parhaita tunteja "
         "ei voi antaa"
@@ -178,7 +192,13 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.none.picked": "Mikään kamera ei ole vielä nähnyt valitsemiasi eläimiä.",
     "tonight.none.sending": "Kuvia lähettävät kamerat eivät ole vielä nähneet eläimiä.",
     "tonight.none.yet": "Ei vielä havaintoja.",
-    "tonight.reason": "{species}: nähty {n}/{total} yönä tällä kameralla.",
+    "tonight.reason": "{species}: nähty {n}/{total} viime yönä tällä kameralla.",
+    "tonight.reason.watched": (
+        "{species}: nähty {n}/{total} valvottuna yönä tällä kameralla viimeisten {of} yön aikana."
+    ),
+    "tonight.reason.unwatched": (
+        "Kamera ei ole valvonut yhtään yötä viimeisten {of} yön aikana."
+    ),
     "tonight.caveat": (
         "Kamera valvoo koko yön. Sinä olet paikalla muutaman tunnin, joten valitse parhaat tunnit "
         "ja huomioi tuuli."
