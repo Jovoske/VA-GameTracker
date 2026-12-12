@@ -231,9 +231,12 @@ def test_excluded_nights_are_reported_not_hidden(db_session, monkeypatch):
     recompute_camera_nights(db_session)
 
     out = forecast_tonight(db_session)
-    # Left out of the count, not averaged in as empty: seen 4 of the 4 nights watched.
+    # Left out of the count, not averaged in as empty, and every night accounted for:
+    # two with photos not checked yet, eight the camera sent nothing on.
     assert out["recommended"]["reason"] == (
-        "Wild boar seen 4 of the 4 nights watched here in the last 14.")
+        "Wild boar seen on 4 of the last 14 nights at this camera. 10 nights are not "
+        "counted: the camera sent no photos, or they are still being checked.")
+    assert (out["recommended"]["nights_present"], out["recommended"]["active_nights"]) == (4, 4)
     # Said for the camera it is about, with the reason, not as an estate-wide tally.
     assert out["exposure"]["excluded_nights"] == 2
     assert out["exposure"]["note"] == "2 nights at Ridge left out: photos not checked yet."

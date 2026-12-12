@@ -153,20 +153,13 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.factor.not_sending": (
         "Kameraet sender ikke bilder nå, så de siste nettene mangler."
     ),
-    "tonight.factor.unchecked": (
-        "Bilder fra {n} av de siste {of} nettene blir fortsatt sjekket, så de teller ikke ennå."
-    ),
     "tonight.factor.unchecked_few": (
         "Bilder fra {n} av de siste {of} nettene blir fortsatt sjekket: for få netter talt til å "
         "si hvordan det er nå."
     ),
     "tonight.factor.few_watched": (
-        "Bare {n} av de siste {of} nettene overvåket her: for få til å si hvordan det er nå."
+        "Bare {n} av de siste {of} nettene kan telles her: for få til å si hvordan det er nå."
     ),
-    "tonight.factor.not_watched": {
-        "one": "{n} av de siste {of} nettene uten overvåking her, så den teller ikke.",
-        "other": "{n} av de siste {of} nettene uten overvåking her, så de teller ikke.",
-    },
     "tonight.factor.more_than_overall": (
         "Kommer oftere i det siste enn totalt: {n} av {total} netter totalt."
     ),
@@ -195,11 +188,14 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.none.picked": "Ingen kameraer har sett dyrene du valgte ennå.",
     "tonight.none.sending": "Kameraene som sender bilder, har ikke sett noen dyr ennå.",
     "tonight.none.yet": "Ingen observasjoner ennå.",
-    "tonight.reason": "{species} sett {n} av de siste {total} nettene ved dette kameraet.",
-    "tonight.reason.watched": (
-        "{species} sett {n} av de {total} overvåkede nettene her blant de siste {of}."
-    ),
-    "tonight.reason.unwatched": "Ingen overvåket natt ved dette kameraet blant de siste {of}.",
+    "tonight.reason": "{species} sett {n} av de siste {of} nettene ved dette kameraet.",
+    "tonight.reason.skipped": {
+        "one": "{n} natt telles ikke: {why}.",
+        "other": "{n} netter telles ikke: {why}.",
+    },
+    "tonight.reason.no_photos": "kameraet sendte ingen bilder",
+    "tonight.reason.unchecked": "bildene blir fortsatt sjekket",
+    "tonight.reason.both": "kameraet sendte ingen bilder, eller de blir fortsatt sjekket",
     "tonight.caveat": (
         "Kameraet overvåker hele natten. Du sitter der noen timer, så velg de beste timene og pass "
         "på vinden."
