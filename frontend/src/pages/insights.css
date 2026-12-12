@@ -101,14 +101,28 @@
 .lately-table { width: 100%; margin-top: var(--s-3); border-collapse: separate; border-spacing: 0; table-layout: fixed; border: 1px solid var(--surface-3); border-radius: var(--r-chip, 10px); overflow: hidden; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .lately-table th, .lately-table td { padding: var(--s-2); border-top: 1px solid var(--surface-3); border-left: 1px solid var(--surface-3); text-align: center; vertical-align: middle; line-height: 1.3; }
 .lately-table tr > :first-child { width: 40%; border-left: 0; text-align: left; }
-.lately-table thead th { border-top: 0; background: var(--accent-soft, var(--surface-2)); font-size: var(--fs-micro); font-weight: 600; }
+.lately-table thead th { border-top: 0; background: var(--surface-2); font-size: var(--fs-micro); font-weight: 600; }
 .lately-table tbody th { font-weight: 400; }
-.lately-table tbody td { font-size: var(--fs-body); font-weight: 600; }
-.lately-table tbody tr:not(.is-changed) td { font-weight: 400; color: var(--text-dim); }
-.lately-table tbody tr.is-changed > * { background: var(--accent-soft); }
-.lately-table tbody tr.is-changed th { font-weight: 600; }
-.lately-legend { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-2) 0 0; font-size: var(--fs-micro); color: var(--text-dim); }
-.lately-swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--accent-soft); border: 1px solid var(--accent); flex-shrink: 0; }
+.lately-table tbody td { font-size: var(--fs-body); font-weight: 400; }
+/* What happened and what most likely did it carry the weight; the cause alone the
+   colour, so the colour means one thing. What stayed the same steps back. */
+.lately-table tbody tr:is(.is-effect, .is-cause) :is(th, td) { font-weight: 600; }
+.lately-table tbody tr.is-cause > * { background: var(--accent-soft); }
+.lately-table tbody tr.is-same td { color: var(--text-dim); }
+.lately-tag { display: block; margin-top: 2px; font-size: var(--fs-micro); font-weight: 400; line-height: 1.3; color: var(--text-dim); }
+.lately-table tbody tr.is-cause .lately-tag { font-weight: 600; color: var(--accent); }
+.lately-cause { margin-top: var(--s-3); }
+/* The narrowest phones: a figure and its unit stay on one line. */
+@media (max-width: 359px) {
+  .lately-table tr > :first-child { width: 36%; }
+  .lately-table tbody td { font-size: var(--fs-sub); white-space: nowrap; }
+  .lately-table th, .lately-table td { padding: var(--s-2) 6px; }
+}
+.lately-cause .notice-text { display: block; }
+.lately-legend { margin: var(--s-2) 0 0; font-size: var(--fs-micro); color: var(--text-dim); }
+.lately-how > summary { min-height: 36px; margin-top: var(--s-2); font-size: var(--fs-caption); }
+.lately-how ul { margin: 0; padding: 0 0 0 var(--s-4); font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }
+.lately-how li + li { margin-top: var(--s-1); }
 .lately-tested { margin: var(--s-3) 0 0; padding-top: var(--s-3); border-top: 1px solid var(--surface-3); font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
 /* No finding yet, said as a card of its own. */
 .weather-none { display: flex; align-items: center; gap: var(--s-3); margin: 0 0 var(--s-3); padding: var(--s-4); border-radius: var(--r-card); background: var(--surface); }

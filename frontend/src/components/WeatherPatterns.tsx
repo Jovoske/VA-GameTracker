@@ -8,8 +8,10 @@ import { DropIcon } from '@phosphor-icons/react/dist/csr/Drop'
 import { ThermometerIcon } from '@phosphor-icons/react/dist/csr/Thermometer'
 import { SunHorizonIcon } from '@phosphor-icons/react/dist/csr/SunHorizon'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
+import { ArrowsDownUpIcon } from '@phosphor-icons/react/dist/csr/ArrowsDownUp'
 import type { Icon } from '@phosphor-icons/react'
-import { type Key, fmtDate, fmtNumber, t } from '../i18n'
+import { type Key, fmtDate, fmtNumber, fmtOrList, t } from '../i18n'
+import { type ConditionKey, type Lately, type Row, readLately } from '../lately'
 
 /** A night's date ("2026-08-14") as the language writes one: "14 Aug", with the
  *  year only when it isn't this year's. */
@@ -41,10 +43,6 @@ export type PatternScope = {
   status?: Record<string, VarStatus>
   // The last week against the four before it (an older server sends none).
   lately?: Lately | null
-}
-type Lately = {
-  nights: number; nights_before: number; rate: number; rate_before: number; change_pct: number | null
-  weather?: Record<string, { now: number | null; before: number | null } | undefined>
 }
 export type Patterns = {
   scopes: PatternScope[]; nights: number; range?: [string, string]
@@ -202,46 +200,94 @@ function FactorCard({ factor, driver, status }: { factor: Factor; driver?: Drive
   </article>
 }
 
-/** "Is it slow lately?": the change as the headline, then one table, the last week
- *  against the four before it. A comparison, never a cause. `subject` names the
- *  animal ("wild boar"); empty for all animals. */
-function LatelyCard({ lately, subject, note }: { lately: Lately; subject: string; note?: string }) {
-  const pct = lately.change_pct
-  const tone = pct == null || Math.abs(pct) < 10 ? 'same' : pct < 0 ? 'down' : 'up'
-  const args = { pct: fmtNumber(Math.abs(pct ?? 0)), subject }
+// How each compared condition is shown: its name in the table, its unit, and the
+// icon that leads the line naming it as the cause.
+const SHOWN: Record<ConditionKey, { label: Key; unit: string; Icon: Icon }> = {
+  temp: { label: 'lately.tempRow', unit: ' °C', Icon: ThermometerIcon },
+  wind: { label: 'weather.wind', unit: ' km/h', Icon: WindIcon },
+  rain: { label: 'weather.rain', unit: ' mm', Icon: DropIcon },
+  pressure: { label: 'weather.pressure', unit: ' hPa', Icon: GaugeIcon },
+  cloud: { label: 'weather.cloud', unit: '%', Icon: CloudIcon },
+  moon_illum: { label: 'weather.moon', unit: '%', Icon: MoonIcon },
+}
+const shown = (key: ConditionKey, n: number) => `${key === 'temp' || key === 'wind' || key === 'rain' ? oneDecimal(n) : fmtNumber(Math.round(n), { useGrouping: false })}${SHOWN[key].unit}`
+
+/** "Is it slow lately?": the change as the headline, what the page makes of it (a
+ *  likely or possible cause, no cause in the weather, or an ordinary swing), then one
+ *  table of everything that was compared, the last week against the four before it.
+ *  The rules are readLately's (src/lately.ts); the words are here. `subject` names
+ *  the animal ("wild boar"), empty for all animals; `proven` is the end of each
+ *  condition that had more visits, for the ones that beat chance; `unproven` names
+ *  who nothing has beaten chance for yet. */
+function LatelyCard({ lately, subject, proven, unproven }: { lately: Lately; subject: string; proven: Record<string, 'high' | 'low'>; unproven?: string }) {
+  const { tone, steady, judged, rows, causes, sure } = readLately(lately, proven)
+  const args = { pct: fmtNumber(Math.abs(lately.change_pct ?? 0)), subject }
   const headline = tone === 'same' ? t(subject ? 'lately.sameOf' : 'lately.usual', args)
     : tone === 'down' ? t(subject ? 'lately.fewerOf' : 'lately.pctFewer', args)
     : t(subject ? 'lately.moreOf' : 'lately.pctMore', args)
-  // Every condition the nights are compared on, in one table, so it is plain that
-  // all of them were looked at; the ones that moved are marked (`min`: how far
-  // apart the two periods must be to count as changed).
-  const rows = ([
-    { key: 'temp', label: t('lately.tempRow'), unit: ' °C', min: 2 },
-    { key: 'wind', label: t('weather.wind'), unit: ' km/h', min: 5 },
-    { key: 'rain', label: t('weather.rain'), unit: ' mm', min: 1 },
-    { key: 'pressure', label: t('weather.pressure'), unit: ' hPa', min: 5 },
-    { key: 'cloud', label: t('weather.cloud'), unit: '%', min: 20 },
-    { key: 'moon_illum', label: t('weather.moon'), unit: '%', min: 25 },
-  ] as const).flatMap((r) => {
-    const w = lately.weather?.[r.key]
-    if (w?.now == null || w.before == null) return []
-    const show = (n: number) => `${r.unit === '%' || r.key === 'pressure' ? fmtNumber(Math.round(n)) : oneDecimal(n)}${r.unit}`
-    return [{ ...r, now: show(w.now), before: show(w.before), changed: Math.abs(w.now - w.before) >= r.min }]
-  })
   const title = t('lately.title', { count: lately.nights })
+  const changed = rows.filter(r => r.changed)
+  const counted = { k: fmtNumber(lately.beyond ?? 0), count: lately.nights }
+  // What the page makes of the week, said in one box above the table.
+  const Lead = causes[0] ? SHOWN[causes[0].key].Icon : judged ? CloudMoonIcon : ArrowsDownUpIcon
+  const said = causes.length > 0 ? {
+    title: t(sure ? 'lately.likely' : 'lately.possible', { causes: fmtOrList(causes.map(c => t(`lately.cause.${c.key}.${c.up ? 'up' : 'down'}`))) }),
+    text: causes.some(c => c.basis === 'proven') ? t('lately.matches')
+      : causes.every(c => c.basis === 'fits') ? t(tone === 'down' ? 'lately.alikeQuiet' : 'lately.alikeBusy')
+      : t('lately.nothingElse'),
+  } : judged ? { title: t('lately.noCause'), text: `${t(changed.length > 0 ? 'lately.allOut' : 'lately.noneChanged')} ${t('lately.elsewhere')}` }
+    : steady === 'few' ? { title: t('lately.swing'), text: t(tone === 'down' ? 'lately.swingDown' : 'lately.swingUp', counted) }
+    : steady === 'rare' ? { title: t('lately.swing'), text: t('lately.swingRare') }
+    : null
+  const tag = (r: Row) => r.verdict === 'cause' ? t(sure ? 'lately.tagCause' : 'lately.tagPossible')
+    : r.verdict === 'out' ? t('lately.tagOut')
+    : r.verdict === 'changed' ? t('lately.tagChanged')
+    : ''
+  const how = (r: Row) => {
+    const of = { metric: t(SHOWN[r.key].label), nights: fmtNumber(r.alike?.nights ?? 0), rate: oneDecimal(r.alike?.rate ?? 0) }
+    return r.basis === 'proven' ? t('lately.howProven', of)
+      : r.basis === 'against' ? t('lately.howAgainst', of)
+      : r.basis === 'fits' ? t('lately.howFit', of)
+      : r.basis === 'unlike' ? t('lately.howOut', of)
+      : t('lately.howNone', of)
+  }
+  // Under the table: a named cause is not proven, and says what the table cannot
+  // see; otherwise that no pattern has beaten chance yet, when none has.
+  const small = causes.length > 0 ? t('lately.caveat') : unproven ? t('weather.nothingStands', { subject: unproven }) : ''
+  // "The rest stayed about the same", or all of it when nothing above says so.
+  const legend = rows.length === 0 || changed.length === rows.length ? ''
+    : changed.length > 0 ? t('lately.rest')
+    : judged ? '' : t('lately.noneChanged')
   return <div className="lately" role="group" aria-label={title}>
     <p className="lately-kicker">{title}</p>
     <h3 className="lately-headline">{headline}</h3>
     <p className="lately-sub">{t('lately.sub')}</p>
+    {said && <div className={`notice lately-cause${causes.length > 0 ? ' notice--ok' : ''}`}>
+      <Lead size={20} aria-hidden="true" />
+      <div className="notice-body">
+        <strong className="notice-title">{said.title}</strong>
+        <span className="notice-text">{said.text}</span>
+      </div>
+    </div>}
     <table className="lately-table">
       <thead><tr><th scope="col">{t('lately.metric')}</th><th scope="col">{title}</th><th scope="col">{t('lately.prev')}</th></tr></thead>
       <tbody>
-        <tr className={tone !== 'same' ? 'is-changed' : undefined}><th scope="row">{t('lately.visitsRow')}</th><td>{oneDecimal(lately.rate)}</td><td>{oneDecimal(lately.rate_before)}</td></tr>
-        {rows.map((r) => <tr key={r.key} className={r.changed ? 'is-changed' : undefined}><th scope="row">{r.label}</th><td>{r.now}</td><td>{r.before}</td></tr>)}
+        <tr className={tone === 'same' ? 'is-same' : steady === 'all' || steady === 'most' ? 'is-effect' : undefined}><th scope="row">{t('lately.visitsRow')}</th><td>{oneDecimal(lately.rate)}</td><td>{oneDecimal(lately.rate_before)}</td></tr>
+        {rows.map((r) => <tr key={r.key} className={`is-${r.verdict}`}>
+          <th scope="row">{t(SHOWN[r.key].label)}{r.verdict !== 'same' && <span className="lately-tag">{tag(r)}</span>}</th>
+          <td>{shown(r.key, r.now)}</td><td>{shown(r.key, r.before)}</td>
+        </tr>)}
       </tbody>
     </table>
-    {rows.length > 0 && <p className="lately-legend"><span className="lately-swatch" aria-hidden="true" />{t('lately.legend')}</p>}
-    {note && <p className="lately-tested">{note}</p>}
+    {legend && <p className="lately-legend">{legend}</p>}
+    {small && <p className="lately-tested">{small}</p>}
+    {judged && <details className="fold fold--quiet lately-how">
+      <summary>{t('lately.how')}</summary>
+      <ul>
+        <li>{t(tone === 'down' ? 'lately.howDown' : 'lately.howUp', counted)}</li>
+        {changed.map(r => <li key={r.key}>{how(r)}</li>)}
+      </ul>
+    </details>}
   </div>
 }
 
@@ -251,10 +297,13 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
   const subject = selected && selected.key !== 'all' ? selected.label.toLocaleLowerCase() : t('weather.animals')
   // A sentence only for a difference that held up against the same nights shuffled.
   // An older server did no such test, so nothing it sends is stated as a finding.
-  const findings = FACTORS.flatMap(factor => {
-    const found = finding(driverFor(factor))
-    return found ? [{ key: factor.key, text: t('weather.finding', { subject, more: more(factor, found) }) }] : []
+  const found = FACTORS.flatMap(factor => {
+    const ends = finding(driverFor(factor))
+    return ends ? [{ factor, ends }] : []
   })
+  const findings = found.map(({ factor, ends }) => ({ key: factor.key, text: t('weather.finding', { subject, more: more(factor, ends) }) }))
+  // The end of each such condition that had more visits, for the last week's card.
+  const proven = Object.fromEntries(found.map(({ factor, ends }) => [factor.key, ends.more.label === 'high' ? 'high' : 'low'] as const))
   return <section className="insights-weather insights-section" aria-labelledby="weather-heading">
     <h2 id="weather-heading" className="sect">{t('weather.title')}</h2>
     <p className="weather-intro">{t('weather.intro')}</p>
@@ -271,7 +320,7 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
     </div>}
     {patterns && <>
       {patterns.scopes.length > 0 && <div className="chips weather-scopes" role="group" aria-label={t('weather.chooseAnimals')}>{patterns.scopes.map(s => <button key={s.key} type="button" className="chip" aria-pressed={s.key === selected?.key} onClick={() => onScope(s.key)}>{s.label}</button>)}</div>}
-      {selected?.lately && <LatelyCard lately={selected.lately} subject={selected.key !== 'all' ? selected.label.toLocaleLowerCase() : ''} note={findings.length === 0 ? t('weather.nothingStands', { subject }) : undefined} />}
+      {selected?.lately && <LatelyCard lately={selected.lately} subject={selected.key !== 'all' ? selected.label.toLocaleLowerCase() : ''} proven={proven} unproven={findings.length === 0 ? subject : undefined} />}
       {!selected && <p className="group-note weather-empty">{t('weather.noNights')}</p>}
       {selected && !selected.lately && findings.length === 0 && <div className="weather-none">
         <CloudMoonIcon size={36} aria-hidden="true" />

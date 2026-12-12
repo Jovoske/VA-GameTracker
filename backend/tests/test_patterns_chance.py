@@ -195,8 +195,47 @@ def test_lately_compares_the_last_week_with_the_four_before():
     series = _nights([4.0] * 28 + [1.0] * 7, [12.0] * 28 + [3.0] * 7, tonight - timedelta(days=1))
     out = patterns._lately(series, tonight)
     assert (out["rate"], out["rate_before"], out["change_pct"]) == (1.0, 4.0, -75)
-    assert out["weather"]["temp"] == {"now": 3.0, "before": 12.0}
+    # No earlier night was anywhere near this cold: nothing to check the cold against.
+    assert out["weather"]["temp"] == {"now": 3.0, "before": 12.0, "alike": None}
     assert (out["nights"], out["nights_before"]) == (7, 28)
+    # Every one of the seven nights was quieter than a usual night before.
+    assert out["beyond"] == 7
+
+
+def test_lately_counts_the_nights_on_the_weeks_own_side_of_a_usual_night():
+    tonight = date(2026, 12, 11)
+    last = tonight - timedelta(days=1)
+    temps = [8.0] * 35
+    usual = [2.0, 4.0, 6.0, 4.0] * 7  # the median night before: 4 visits
+    # A week a third down on average, but only three of its nights below a usual one.
+    mixed = _nights(usual + [1.0, 1.0, 1.0, 4.0, 4.0, 4.0, 4.0], temps, last)
+    assert patterns._lately(mixed, tonight)["beyond"] == 3
+    # One huge night makes a busy week on paper; a single night above the usual says so.
+    spike = _nights(usual + [4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 40.0], temps, last)
+    assert patterns._lately(spike, tonight)["beyond"] == 1
+    # An animal seen on fewer than half the nights: a week without it cannot be told
+    # from an ordinary one, and a week exactly as before has no side to count.
+    rare = _nights([0.0, 0.0, 0.0, 2.0] * 7 + [0.0] * 7, temps, last)
+    assert patterns._lately(rare, tonight)["beyond"] is None
+    flat = _nights([4.0] * 35, temps, last)
+    assert patterns._lately(flat, tonight)["beyond"] is None
+
+
+def test_lately_checks_a_condition_against_the_earlier_nights_like_this_week():
+    tonight = date(2026, 12, 11)
+    last = tonight - timedelta(days=1)
+    temps = [12.0] * 20 + [4.0] * 8 + [3.0] * 7
+    # The eight cold nights before were as quiet as this week: the cold fits.
+    quiet = _nights([4.0] * 20 + [1.0] * 8 + [1.0] * 7, temps, last)
+    assert patterns._lately(quiet, tonight)["weather"]["temp"]["alike"] == {
+        "nights": 8, "rate": 1.0, "fits": True}
+    # They were as busy as the warm ones: the cold is not what kept the animals away.
+    busy = _nights([4.0] * 28 + [1.0] * 7, temps, last)
+    assert patterns._lately(busy, tonight)["weather"]["temp"]["alike"] == {
+        "nights": 8, "rate": 4.0, "fits": False}
+    # Three cold nights are too few to say either way.
+    few = _nights([4.0] * 25 + [1.0] * 3 + [1.0] * 7, [12.0] * 25 + [4.0] * 3 + [3.0] * 7, last)
+    assert patterns._lately(few, tonight)["weather"]["temp"]["alike"] is None
 
 
 def test_lately_says_nothing_on_too_few_nights_or_cameras_gone_silent():
