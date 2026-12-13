@@ -9,6 +9,8 @@ purpose: they differ by region and change every year.
 
 The cameras' side follows the week chart on Tonight (weeks.py):
 
+- Every visit counts, by day and by night: an ibex is out at three in the afternoon.
+  A "night" below is the app's night key, the whole day from 06:00 to 06:00.
 - Only nights a camera was working and its photos are checked count. A month it was
   out of credits, or not yet put up, is a month with nothing to say, not a quiet one.
 - Each camera is compared with itself (weeks.against_usual): a month's level is the
@@ -208,7 +210,7 @@ def animal_year(db: Session) -> dict:
         ).all():
             watched.setdefault(cam_id, set()).add(night)
         for r in class_visits(db, start=night_key_start(first), end=night_key_start(today),
-                              camera_ids=cam_ids, species_ids=shown, nights=True):
+                              camera_ids=cam_ids, species_ids=shown, nights=False):
             sid, night = r["species_id"], r["night"]
             if sid not in visits or night not in watched.get(r["camera_id"], ()):
                 continue

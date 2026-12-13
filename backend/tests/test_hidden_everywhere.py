@@ -164,7 +164,7 @@ def test_hidden_and_marked_photos_are_not_alerts(world, client, db_session):
 
 @requires_db
 def test_hidden_foxes_never_reach_the_insights(world, client, db_session):
-    """Hidden foxes at midday used to make "Your cameras are busiest between 11:00
+    """Hidden foxes at midday used to make "The cameras are busiest between 11:00
     and 14:00", and put Charca at the top of "Most of the action"."""
     world.hide_the_bush(client)
     got = client.get("/api/insights", headers=world.headers()).json()

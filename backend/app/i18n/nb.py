@@ -488,6 +488,24 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "cameras.name_taken_reset": (
         "Et annet kamera heter allerede {name}, så dette beholder sitt eget navn."
     ),
+    "cameras.no_device": "Ingen kamera sender bilder til {name}, så det er ingenting å flytte.",
+    "cameras.moved_future": "Den dagen har ikke kommet ennå.",
+    "cameras.moved_nothing_before": (
+        "{name} har ingen bilder fra før den dagen, så ingenting ville bli igjen på det gamle "
+        "stedet."
+    ),
+    "cameras.moved_same_name": (
+        "Kameraet kaller seg {name} og tar med seg det navnet til det nye stedet. Gi det "
+        "gamle stedet et annet navn."
+    ),
+    "cameras.replaces_itself": "Et kamera kan ikke erstatte seg selv.",
+    "cameras.spot_in_use": (
+        "Et kamera sender bilder til {name}. Bare et sted uten kamera kan overtas."
+    ),
+    "cameras.replaces_earlier": (
+        "{name} har bilder fra da {spot} fortsatt hadde sitt eget kamera, så det sto et annet "
+        "sted da. Si først at {name} ble flyttet til et nytt sted."
+    ),
     "cameras.check_viewer": "Nye bilder kommer inn av seg selv hvert 15. minutt.",
     "cameras.check_running": "Sjekker allerede. Nye bilder vises snart.",
     "cameras.check_asked": "Allerede bedt om. Nye bilder kommer så snart serveren er ledig.",
@@ -797,12 +815,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.darkness.low": "kort natt",
     "patterns.statement": "Omtrent {hi} besøk per natt med {hi_desc}, omtrent {lo} med {lo_desc}.",
     "insights.midnight": "midnatt",
-    "insights.busiest": "Kameraene dine har mest liv mellom {start} og {end}.",
+    "insights.busiest": "Kameraene har mest liv mellom {start} og {end}.",
     "insights.species_mostly": "Kameraene ser {species} mest mellom {start} og {end}.",
     "insights.concentrated": (
         "Mesteparten skjer ved {cameras}. De andre kameraene ser langt mindre."
     ),
-    "insights.busiest_cameras": "{cameras} er de travleste kameraene dine.",
+    "insights.busiest_cameras": "{cameras} er de travleste kameraene.",
     "insights.class_missing": "Velg hvilke dyr som skal vises.",
 
     # ---- species in Settings -------------------------------------------------

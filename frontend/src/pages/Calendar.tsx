@@ -233,7 +233,7 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
       )}
 
       <p className="aw-note">{t('cal.noteDates')}</p>
-      {sp.visits > 0 && <p className="aw-note">{t(plain ? 'cal.notePlain' : 'cal.noteCameras')}</p>}
+      {sp.visits > 0 && <p className="aw-note">{t('cal.noteCameras')}</p>}
     </div>
   )
 }

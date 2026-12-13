@@ -261,7 +261,8 @@ def class_visits(db: Session, *, start: datetime | None = None, end: datetime | 
     the class the same in every language); the night is the app's
     night key of the visit's first frame, so a caller can keep the nights it counts.
     Only frames inside the nights (exposure.in_night, 18:00-06:00) count, as
-    everywhere a statistic is kept.
+    everywhere a statistic of the nights is kept; with `nights` off every frame
+    does, day and night (the Calendar: an animal's year is not its nights).
     """
     # Numbered once and read twice (the visits, and each frame's label): as a CTE
     # Postgres works the frames out one time instead of once per reading.

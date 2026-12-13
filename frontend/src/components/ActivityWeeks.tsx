@@ -49,10 +49,8 @@ const visitsOf = (w: Week) => (w.visits ? t('common.visits', { count: fmtNumber(
 /** Where the last seven nights stand against the weeks before them. Each camera is
  *  compared with itself, and only on nights it was sending photos, so a camera added
  *  last month or one that ran out of credits does not bend the picture. With too
- *  little to compare in every week, the same bars show the visits themselves.
- *  `picked`: the plan is narrowed to the animals chosen at the top, and so is this,
- *  to the cameras that have seen them. */
-export default function ActivityWeeks({ activity, picked }: { activity: Activity; picked: boolean }) {
+ *  little to compare in every week, the same bars show the visits themselves. */
+export default function ActivityWeeks({ activity }: { activity: Activity }) {
   const weeks = activity.weeks
   const last = weeks.length - 1
   const [sel, setSel] = useState(last)
@@ -94,7 +92,7 @@ export default function ActivityWeeks({ activity, picked }: { activity: Activity
 
   return (
     <div className="card group-pad aw">
-      <p className="aw-kicker">{t('lately.title', { count: activity.week_nights })}</p>
+      <p className="aw-kicker">{t('weeks.last', { count: activity.week_nights })}</p>
       <p className="aw-headline">{headline}</p>
       {rank && <p className="aw-rank">{rank}</p>}
 
@@ -184,7 +182,6 @@ export default function ActivityWeeks({ activity, picked }: { activity: Activity
       {!plain && activity.too_new.length > 0 && (
         <p className="aw-note">{t('weeks.tooNew', { count: activity.too_new.length, names: fmtList(activity.too_new) })}</p>
       )}
-      {picked && <p className="aw-note">{t('weeks.picked')}</p>}
     </div>
   )
 }

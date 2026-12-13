@@ -684,7 +684,7 @@ def test_two_cameras_that_share_a_name_are_two_cameras_in_insights(db_session, e
     db_session.commit()
     places = [c["statement"] for c in compute_insights(db_session)["correlations"]
               if c["kind"] == "location"]
-    assert places == ["Loma and SPYPOINT are your busiest cameras."]
+    assert places == ["Loma and SPYPOINT are the busiest cameras."]
 
 
 # ── G-16 / J-10 / G-17: the Changed line ────────────────────────────────────

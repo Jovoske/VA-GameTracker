@@ -748,7 +748,7 @@ export default function Tonight() {
         {f.activity && f.activity.weeks.length > 0 && (
           <section className={`tn-section${settling ? ' settling' : ''}`} aria-labelledby="tn-weeks-h">
             <h2 id="tn-weeks-h" className="sect tn-sect">{t('weeks.title')}</h2>
-            <ActivityWeeks activity={f.activity} picked={confirmed.current.length > 0} />
+            <ActivityWeeks activity={f.activity} />
           </section>
         )}
 

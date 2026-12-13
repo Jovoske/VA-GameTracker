@@ -1,7 +1,7 @@
 {
   "name": "GameSense",
   "short_name": "GameSense",
-  "description": "Turn your trail cameras into a hunting forecast.",
+  "description": "A hunting forecast from trail cameras.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

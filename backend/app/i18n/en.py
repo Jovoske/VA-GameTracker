@@ -454,6 +454,23 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "cameras.name_taken_reset": (
         "Another camera is already called {name}, so this one keeps its own name."
     ),
+    "cameras.no_device": "No camera sends its photos to {name}, so there is nothing to move.",
+    "cameras.moved_future": "That day has not come yet.",
+    "cameras.moved_nothing_before": (
+        "{name} has no photos from before that day, so nothing would stay at the old spot."
+    ),
+    "cameras.moved_same_name": (
+        "The camera calls itself {name} and takes that name to the new spot. Give the old "
+        "spot another name."
+    ),
+    "cameras.replaces_itself": "A camera can't replace itself.",
+    "cameras.spot_in_use": (
+        "A camera is sending photos to {name}. Only a spot with no camera can be taken over."
+    ),
+    "cameras.replaces_earlier": (
+        "{name} has photos from when {spot} still had its own camera, so it stood somewhere "
+        "else then. Say first that {name} moved to a new spot."
+    ),
     "cameras.check_viewer": "New photos come in by themselves every 15 minutes.",
     "cameras.check_running": "Already checking. New photos will show shortly.",
     "cameras.check_asked": "Already asked. New photos come in as soon as the server is free.",
@@ -755,10 +772,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.darkness.low": "a short night",
     "patterns.statement": "About {hi} visits a night with {hi_desc}, about {lo} with {lo_desc}.",
     "insights.midnight": "midnight",
-    "insights.busiest": "Your cameras are busiest between {start} and {end}.",
+    "insights.busiest": "The cameras are busiest between {start} and {end}.",
     "insights.species_mostly": "The cameras see {species} mostly between {start} and {end}.",
     "insights.concentrated": "Most of the action is at {cameras}. The other cameras see far less.",
-    "insights.busiest_cameras": "{cameras} are your busiest cameras.",
+    "insights.busiest_cameras": "{cameras} are the busiest cameras.",
     "insights.class_missing": "Pick which animals to show.",
 
     # ---- species in Settings -------------------------------------------------

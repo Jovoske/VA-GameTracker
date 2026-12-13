@@ -96,10 +96,22 @@ Chosen on purpose, and worth keeping when a sentence is reworded:
 How the app says things, in every language:
 
 - An animal is a "what", never a "who": "What's on the cameras".
+- The app states, it does not chat. The cameras, the stands and what they recorded
+  are the estate's: "On the cameras", "The cameras are busiest between 21:00 and
+  midnight", never "your cameras". "Your" is kept for what is the person's own and
+  has to be told from somebody else's: their sit, their stand tonight, their scent,
+  their phone, their note, their password.
+- Only what is needed to read the screen. A note under a chart is one short line
+  ("Usual is each camera's own average. Days a camera sent no photos are left out."),
+  not the method; the method is in `docs/06-forecasting.md`.
 - A night counts when the camera was working or sending photos. The app never says a
   night was "watched": say what happened ("the camera sent no photos").
 - "Visits per camera per night", not "camera-night"; "unlikely to be chance", not
   "beat chance".
+- The weekly chart and the Calendar count every visit, by day and by night, so they
+  say "days", not "nights": a day there is 24 hours (sv "dygn", nb "døgn", fi "päivä"
+  with "ympäri vuorokauden" in the note). The plan and its "Seen on 9 of the last 14
+  nights" stay nights.
 - A whole sentence over a clipped one: "Seen on 9 of the last 14 nights", "Not enough
   data".
 
