@@ -54,7 +54,7 @@ const assert=require('node:assert/strict');
   drivers:[{factor:'Moonlight',key:'moon_illum',sample_nights:60,buckets:bars(4.1,2.9,1.2),beats_chance:true,favours_high:false},{factor:'Temperature',key:'temp',sample_nights:60,buckets:bars(2.0,3.1,2.4),beats_chance:false,favours_high:true},
    {factor:'Wind',key:'wind',sample_nights:60,buckets:bars(0.3,2.4,2.0),beats_chance:true,favours_high:true},
    {factor:'Rain',key:'rain',sample_nights:60,buckets:[{label:'low',rate:2.1,days:52,min:0,max:0},{label:'high',rate:4.0,days:8,min:0.2,max:6}],beats_chance:false,favours_high:true}]}]};
- const insights={outlook:[],correlations:[{kind:'time',statement:'Your cameras are busiest between 21:00 and midnight.',strength:0.4,sample:120}],
+ const insights={outlook:[],correlations:[{kind:'time',statement:'The cameras are busiest between 21:00 and midnight.',strength:0.4,sample:120}],
   composition:[{label:'Sow + piglets',count:12,visits:12,photos:120,top_camera:'Charca'}]};
  const classPhotos=Array.from({length:130},(_,i)=>({image_id:`s${i}`,file_url:`/api/images/s${i}/file`,captured_at:ago(i+1),camera:'Charca',group_size:5}));
  let role='admin';const patches=[];
@@ -106,14 +106,14 @@ const assert=require('node:assert/strict');
  // "usual", this week's the only one in the accent, a week that can't be compared no bar.
  const weeks=page.locator('#tn-weeks-h').locator('..');
  const wk=await weeks.innerText();
- assert.match(wk,/Activity this week\s*Last 7 nights\s*62% more visits than usual\s*Busier than each of the 6 weeks before\.\s*Usual/);
- assert.match(wk,/6 Dec to 12 Dec\s*1,240 visits · 38 nights counted across 6 cameras/);
- assert.match(wk,/Nights a camera sent no photos \(out of credits, switched off, not yet put up\) are left out, not counted as quiet\.\s*Loma is too new to compare yet/);
+ assert.match(wk,/Activity this week\s*Last 7 days\s*62% more visits than usual\s*Busier than each of the 6 weeks before\.\s*Usual/);
+ assert.match(wk,/6 Dec to 12 Dec\s*1,240 visits · 38 days counted across 6 cameras/);
+ assert.match(wk,/Days a camera sent no photos \(out of credits, switched off, not yet put up\) are left out, not counted as quiet\.\s*Loma is too new to compare yet/);
  assert.doesNotMatch(wk,/Only the animals picked/);
  const cols=await weeks.locator('.aw-col').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.aw-bar');return {label:c.getAttribute('aria-label'),pressed:c.getAttribute('aria-pressed'),bar:b?getComputedStyle(b).backgroundColor:null,h:b?b.offsetHeight:0}}));
  assert.equal(cols.length,8);
  assert.deepEqual(cols.map(c=>c.pressed),['false','false','false','false','false','false','false','true'],'this week is the one read first');
- assert.equal(cols[2].bar,null,'a week that cannot be compared has no bar');assert.equal(cols[2].label,'1 Nov to 7 Nov: Too few nights with photos to compare');
+ assert.equal(cols[2].bar,null,'a week that cannot be compared has no bar');assert.equal(cols[2].label,'1 Nov to 7 Nov: Too few days with photos to compare');
  assert.equal(cols.filter(c=>c.bar===cols[7].bar).length,1,'only this week wears the accent');
  assert.ok(cols[7].h>cols[1].h&&cols[1].h>cols[4].h,'a bar is as tall as its week against usual');
  assert.deepEqual(await weeks.locator('.aw-value').allInnerTexts(),['+62%'],'one figure, on this week');
@@ -123,7 +123,7 @@ const assert=require('node:assert/strict');
  assert.ok(Math.abs(usual-1/1.62)<0.03,`the line sits at usual, not ${usual}`);
  // A tap on a week says what it was made of; the headline stays this week's.
  await weeks.locator('.aw-col').nth(4).click();
- assert.match(await weeks.locator('.aw-detail').innerText(),/15 Nov to 21 Nov\s*29% fewer visits than usual\s*70 visits · 26 nights counted across 4 cameras/);
+ assert.match(await weeks.locator('.aw-detail').innerText(),/15 Nov to 21 Nov\s*29% fewer visits than usual\s*70 visits · 26 days counted across 4 cameras/);
  assert.deepEqual(await weeks.locator('.aw-value').allInnerTexts(),['-29%','+62%'],'and one on the week tapped');assert.equal(await weeks.locator('.aw-headline').innerText(),'62% more visits than usual');
  await weeks.getByText('Week by week').click();
  const rows=await weeks.locator('.aw-table tbody tr').evaluateAll(rs=>rs.map(r=>[...r.children].map(c=>c.textContent).join('|')));
@@ -159,25 +159,25 @@ const assert=require('node:assert/strict');
  await page.locator('.tn-verdict-label').waitFor();
  const rare=page.locator('#tn-weeks-h').locator('..');
  const rareText=await rare.innerText();
- assert.match(rareText,/Activity this week\s*Last 7 nights\s*3 visits\s*Visits in 3 of the 6 weeks before\./);
- assert.match(rareText,/6 Dec to 12 Dec\s*3 visits · 7 nights counted across 1 camera/);
- assert.match(rareText,/Too little to compare with usual, so the bars are the visits each week\. Nights a camera sent no photos/);
+ assert.match(rareText,/Activity this week\s*Last 7 days\s*3 visits\s*Visits in 3 of the 6 weeks before\./);
+ assert.match(rareText,/6 Dec to 12 Dec\s*3 visits · 7 days counted across 1 camera/);
+ assert.match(rareText,/Too little to compare with usual, so the bars are the visits each week\. Days a camera sent no photos/);
  assert.doesNotMatch(rareText,/Too few visits to compare|Usual is what each camera/);
  assert.equal(await rare.locator('.aw-line, .aw-usual').count(),0,'no "usual" to read the bars against');
  const rcols=await rare.locator('.aw-col').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.aw-bar');return {label:c.getAttribute('aria-label'),bar:b?getComputedStyle(b).backgroundColor:null,h:b?b.offsetHeight:0}}));
  assert.equal(rcols.length,8);
  assert.equal(rcols[7].label,'6 Dec to 12 Dec: 3 visits');assert.equal(rcols[0].label,'18 Oct to 24 Oct: No visits');
- assert.equal(rcols[3].label,'8 Nov to 14 Nov: No camera sent photos these nights');assert.equal(rcols[3].bar,null,'a week with no photos has no bar');
+ assert.equal(rcols[3].label,'8 Nov to 14 Nov: No camera sent photos');assert.equal(rcols[3].bar,null,'a week with no photos has no bar');
  assert.ok(rcols[7].h>rcols[4].h&&rcols[4].h>rcols[1].h&&rcols[1].h>rcols[0].h&&rcols[0].h<=2,'a bar is as tall as its visits, a week with none a tick');
  assert.equal(rcols.filter(c=>c.bar===rcols[7].bar).length,1,'only this week wears the accent');
  assert.deepEqual(await rare.locator('.aw-value').allInnerTexts(),['3']);
  await rare.locator('.aw-col').nth(4).click();
- assert.match(await rare.locator('.aw-detail').innerText(),/^15 Nov to 21 Nov\s*2 visits · 6 nights counted across 1 camera$/);
+ assert.match(await rare.locator('.aw-detail').innerText(),/^15 Nov to 21 Nov\s*2 visits · 6 days counted across 1 camera$/);
  assert.deepEqual(await rare.locator('.aw-value').allInnerTexts(),['2','3']);
  await rare.locator('.aw-col').nth(3).click();
- assert.match(await rare.locator('.aw-detail').innerText(),/^8 Nov to 14 Nov\s*No camera sent photos these nights\s*0 visits$/);
+ assert.match(await rare.locator('.aw-detail').innerText(),/^8 Nov to 14 Nov\s*No camera sent photos\s*0 visits$/);
  await rare.getByText('Week by week').click();
- assert.deepEqual(await rare.locator('.aw-table thead th').allInnerTexts(),['Week from','Visits','Cameras','Nights counted']);
+ assert.deepEqual(await rare.locator('.aw-table thead th').allInnerTexts(),['Week from','Visits','Cameras','Days counted']);
  assert.equal(await rare.locator('.aw-table tbody tr').first().evaluate(r=>[...r.children].map(c=>c.textContent).join('|')),'6 Dec|3|1|7');
  await page.close();
  plan=newer;
@@ -188,7 +188,7 @@ const assert=require('node:assert/strict');
  await page.getByText('No nights of camera photos yet.').waitFor();
  assert.equal(await page.getByText(/From 1 nights/).count(),0);
  // Nothing to compare yet: the words say so, and no empty plot is drawn.
- assert.match(await page.locator('#tn-weeks-h').locator('..').innerText(),/Cameras too new to compare\s*6 Dec to 12 Dec\s*14 visits · 5 nights counted across 1 camera/);
+ assert.match(await page.locator('#tn-weeks-h').locator('..').innerText(),/Cameras too new to compare\s*6 Dec to 12 Dec\s*14 visits · 5 days counted across 1 camera/);
  assert.equal(await page.locator('.aw-plot, .aw-table').count(),0);
  await page.close();
 

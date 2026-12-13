@@ -64,7 +64,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await ready();const layers={bedding:await count('bedding'),wind:await count('wind'),pins:await page.locator('.map-pin').count()};
  assert.deepEqual(layers,{bedding:1,wind:2,pins:5});
  failing.add('aerial');await page.evaluate(()=>window.__gsMap.panBy([1500,0],{duration:0}));
- await page.getByText('Part of the map picture didn’t load. Your stands and cameras are still on it.').waitFor({timeout:10000});
+ await page.getByText('Part of the map picture didn’t load. The stands and cameras are still on it.').waitFor({timeout:10000});
  assert.equal(await vis('base-aerial'),'visible','some aerial loaded before, so this is a gap, not a reason to switch');
  failing.delete('aerial');const before=tiles;await pill().getByRole('button',{name:'Try again'}).click();
  await page.waitForFunction(()=>!document.body.innerText.includes('Part of the map picture didn’t load'),null,{timeout:10000});

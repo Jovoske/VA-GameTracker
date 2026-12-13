@@ -76,20 +76,20 @@ class InsightsCopyTests(unittest.TestCase):
 
         self.assertIn("between 21:00 and midnight", summaries[0]["statement"])
         # 55 / 30 / 15: the third camera sees half the second, not "far less".
-        self.assertEqual(summaries[2]["statement"], "Hill and River are your busiest cameras.")
+        self.assertEqual(summaries[2]["statement"], "Hill and River are the busiest cameras.")
 
     def test_two_cameras_are_never_the_other_cameras(self):
         """G-24: with two cameras the top two always hold everything."""
         visits = (rows("Track", "wild_boar", "Wild boar", [(22, 90)])
                   + rows("Wallow", "wild_boar", "Wild boar", [(22, 10)]))
         location = [s for s in self.summaries(visits) if s["kind"] == "location"][0]
-        self.assertEqual(location["statement"], "Track and Wallow are your busiest cameras.")
+        self.assertEqual(location["statement"], "Track and Wallow are the busiest cameras.")
 
     def test_near_equal_cameras_are_not_far_apart(self):
         visits = [(cam, "wild_boar", "Wild boar", 22, n)
                   for cam, n in (("A", 30), ("B", 25), ("C", 25), ("D", 20))]
         location = [s for s in self.summaries(visits) if s["kind"] == "location"][0]
-        self.assertEqual(location["statement"], "A and B are your busiest cameras.")
+        self.assertEqual(location["statement"], "A and B are the busiest cameras.")
 
     def test_small_sample_has_no_summary(self):
         self.assertEqual(self.summaries(rows("River", "wild_boar", "Wild boar", [(22, 19)])), [])

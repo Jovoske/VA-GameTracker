@@ -460,7 +460,7 @@ export default function Animals() {
         </div>
       </header>
 
-      {/* ── On your cameras: one card per kind of animal ── */}
+      {/* ── On the cameras: one card per kind of animal ── */}
       <section aria-labelledby="an-species-title">
         <h2 className="sect an-sect" id="an-species-title">{t('animals.onCameras')}</h2>
         {spErr && (

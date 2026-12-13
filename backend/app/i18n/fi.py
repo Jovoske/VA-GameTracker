@@ -824,12 +824,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.darkness.low": "lyhyt yö",
     "patterns.statement": "{hi_desc}: noin {hi} käyntiä yössä; {lo_desc}: noin {lo}.",
     "insights.midnight": "keskiyö",
-    "insights.busiest": "Kamerasi ovat vilkkaimmillaan {start}–{end}.",
+    "insights.busiest": "Kamerat ovat vilkkaimmillaan {start}–{end}.",
     "insights.species_mostly": "Kamerat näkevät lajia {species} enimmäkseen {start}–{end}.",
     "insights.concentrated": (
         "Suurin osa liikkeestä on kameroilla {cameras}. Muut kamerat näkevät paljon vähemmän."
     ),
-    "insights.busiest_cameras": "{cameras} ovat vilkkaimmat kamerasi.",
+    "insights.busiest_cameras": "{cameras} ovat vilkkaimmat kamerat.",
     "insights.class_missing": "Valitse, mitkä eläimet näytetään.",
 
     # ---- species in Settings -------------------------------------------------

@@ -853,12 +853,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.darkness.low": "noche corta",
     "patterns.statement": "Unas {hi} visitas por noche con {hi_desc}, unas {lo} con {lo_desc}.",
     "insights.midnight": "medianoche",
-    "insights.busiest": "Tus cámaras tienen más movimiento entre {start} y {end}.",
+    "insights.busiest": "Las cámaras tienen más movimiento entre {start} y {end}.",
     "insights.species_mostly": "Las cámaras ven {species} sobre todo entre {start} y {end}.",
     "insights.concentrated": (
         "Casi todo el movimiento está en {cameras}. Las demás cámaras ven mucho menos."
     ),
-    "insights.busiest_cameras": "{cameras} son tus cámaras con más movimiento.",
+    "insights.busiest_cameras": "{cameras} son las cámaras con más movimiento.",
     "insights.class_missing": "Elige qué animales mostrar.",
 
     # ---- species in Settings -------------------------------------------------

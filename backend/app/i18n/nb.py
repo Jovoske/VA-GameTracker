@@ -797,12 +797,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.darkness.low": "kort natt",
     "patterns.statement": "Omtrent {hi} besøk per natt med {hi_desc}, omtrent {lo} med {lo_desc}.",
     "insights.midnight": "midnatt",
-    "insights.busiest": "Kameraene dine har mest liv mellom {start} og {end}.",
+    "insights.busiest": "Kameraene har mest liv mellom {start} og {end}.",
     "insights.species_mostly": "Kameraene ser {species} mest mellom {start} og {end}.",
     "insights.concentrated": (
         "Mesteparten skjer ved {cameras}. De andre kameraene ser langt mindre."
     ),
-    "insights.busiest_cameras": "{cameras} er de travleste kameraene dine.",
+    "insights.busiest_cameras": "{cameras} er de travleste kameraene.",
     "insights.class_missing": "Velg hvilke dyr som skal vises.",
 
     # ---- species in Settings -------------------------------------------------

@@ -94,7 +94,7 @@ export default function ActivityWeeks({ activity, picked }: { activity: Activity
 
   return (
     <div className="card group-pad aw">
-      <p className="aw-kicker">{t('lately.title', { count: activity.week_nights })}</p>
+      <p className="aw-kicker">{t('weeks.last', { count: activity.week_nights })}</p>
       <p className="aw-headline">{headline}</p>
       {rank && <p className="aw-rank">{rank}</p>}
 

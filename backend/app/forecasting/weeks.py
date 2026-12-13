@@ -1,5 +1,10 @@
-"""Activity week by week, for the chart on Tonight: where the last seven nights stand
+"""Activity week by week, for the chart on Tonight: where the last seven days stand
 against the weeks before them.
+
+Every visit counts, by day and by night. The plan above the chart reads the nights
+only (18:00 to 06:00, when somebody sits); the chart is how much is moving, and an
+ibex at three in the afternoon is part of that. A day is the app's night key, 06:00
+to 06:00 (exposure.night_expr), so "night" below is that whole day.
 
 The estate's cameras are not the same from week to week. One was added a month ago,
 one ran out of credits for ten days, one sits on a feeder and counts more visits than
@@ -89,29 +94,24 @@ def against_usual(cells: dict, bucket, *, min_other: int = MIN_OTHER_NIGHTS,
     }
 
 
-def weekly_activity(cams: list, ev: dict, tonight: date) -> dict | None:
+def weekly_activity(cams: list, watched: dict, by_day: dict, tonight: date) -> dict | None:
     """The last WEEKS weeks, oldest first, each with its level against usual.
 
-    `ev` is the plan's own evidence (model._evidence): per camera, the nights that
-    count and its visits per species and night, already narrowed to the animals the
-    plan is about. A camera that has not had one of those animals in all of it is
-    left out. None when no camera that has counted a night in the window."""
+    `watched[camera]` is the days that count for it (camera_nights CONFIRMED or
+    PRESUMED_UP); `by_day[camera][day]` its visits, round the clock, of the animals
+    the plan is about (model._visits_by_day), over as far back as the plan reads. A
+    camera that has not had one of those animals in all of it is left out. None when
+    no camera that has counted a day in the window."""
     first = tonight - timedelta(days=WEEK_NIGHTS * WEEKS)
     nights: dict = {}
     visits: dict = {}
     names: dict = {}
     for cam in cams:
-        e = ev.get(cam.id)
-        if not e:
-            continue
-        per_night: dict[date, int] = {}
-        for sp in e["species"].values():
-            for night, n in sp["nights"].items():
-                per_night[night] = per_night.get(night, 0) + n
+        per_night: dict[date, int] = by_day.get(cam.id) or {}
         if not any(per_night.values()):
             continue
         n_w, v_w = [0] * WEEKS, [0] * WEEKS
-        for night in e["watched"]:
+        for night in watched.get(cam.id, ()):
             if not first <= night < tonight:
                 continue
             i = _week_of(night, tonight)

@@ -96,34 +96,34 @@ const assert=require('node:assert/strict');
 
  // ── Read first: what is on now, with what the cameras saw of it
  assert.deepEqual(await lanes.evaluateAll(ls=>ls.map(l=>l.getAttribute('aria-pressed'))),['true','false','false']);
- assert.match(await detail(page),/^Rut\s*1 Nov to 15 Jan\s*On now, 33 days left\s*Males roam, fight and move in daylight[^\n]*\s*On your cameras: 41% more visits in this period than on the same cameras’ other nights\. 380 visits on 290 counted nights\.$/);
+ assert.match(await detail(page),/^Rut\s*1 Nov to 15 Jan\s*On now, 33 days left\s*Males roam, fight and move in daylight[^\n]*\s*On the cameras: 41% more visits in this period than on the same cameras’ other days\. 380 visits on 290 counted days\.$/);
  await lanes.nth(1).click();
- assert.match(await detail(page),/^Births\s*15 Feb to 30 Apr\s*Starts in 9 weeks\s*Females keep apart[^\n]*\s*On your cameras: 38% fewer visits in this period than on the same cameras’ other nights\. 140 visits on 300 counted nights\.\s*Sow \+ piglets: on the cameras in April and May \(46 visits\)\.$/);
+ assert.match(await detail(page),/^Births\s*15 Feb to 30 Apr\s*Starts in 9 weeks\s*Females keep apart[^\n]*\s*On the cameras: 38% fewer visits in this period than on the same cameras’ other days\. 140 visits on 300 counted days\.\s*Sow \+ piglets: on the cameras in April and May \(46 visits\)\.$/);
  await lanes.nth(2).click();
- assert.match(await detail(page),/^Acorn drop\s*15 Oct to 31 Jan\s*On now, 49 days left\s*Acorns are on the ground[^\n]*\s*On your cameras: about as many visits in this period as on the same cameras’ other nights\. 310 visits on 420 counted nights\.$/);
+ assert.match(await detail(page),/^Acorn drop\s*15 Oct to 31 Jan\s*On now, 49 days left\s*Acorns are on the ground[^\n]*\s*On the cameras: about as many visits in this period as on the same cameras’ other days\. 310 visits on 420 counted days\.$/);
 
  // ── The months on the cameras: a bar against "usual", this month the only accent
  const strip=page.locator('.cal-strip');
  const cols=await strip.locator('.cal-month').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.cal-bar');return {label:c.getAttribute('aria-label'),bar:b?getComputedStyle(b).backgroundColor:null,h:b?b.offsetHeight:0,dash:!!c.querySelector('.cal-dash')}}));
  assert.equal(cols.length,12);
- assert.equal(cols[2].label,'March: No camera sent photos these nights');assert.equal(cols[2].bar,null,'a month with no photos has no bar');assert.equal(cols[2].dash,false);
- assert.equal(cols[3].label,'April: Too few nights with photos to compare');assert.equal(cols[3].bar,null);assert.equal(cols[3].dash,true,'counted, but too little to compare');
+ assert.equal(cols[2].label,'March: No camera sent photos');assert.equal(cols[2].bar,null,'a month with no photos has no bar');assert.equal(cols[2].dash,false);
+ assert.equal(cols[3].label,'April: Too few days with photos to compare');assert.equal(cols[3].bar,null);assert.equal(cols[3].dash,true,'counted, but too little to compare');
  assert.equal(cols[10].label,'November: 60% more visits than usual');assert.equal(cols[5].label,'June: About as many visits as usual');assert.equal(cols[1].label,'February: 45% fewer visits than usual');
  assert.equal(cols.filter(c=>c.bar===cols[11].bar).length,1,'only this month wears the accent');
  assert.ok(cols[10].h>cols[11].h&&cols[11].h>cols[5].h&&cols[5].h>cols[1].h,'a bar is as tall as its month against usual');
  const usual=await strip.evaluate(s=>{const l=s.querySelector('.cal-usual').getBoundingClientRect(),r=s.getBoundingClientRect();return (r.bottom-l.bottom)/r.height});
  assert.ok(Math.abs(usual-1/1.6)<0.04,`the dashed line sits at usual, not ${usual}`);
  await strip.locator('.cal-month').nth(10).click();
- assert.match(await detail(page),/^November\s*60% more visits than usual\s*120 visits · 110 nights counted across 4 cameras$/);
+ assert.match(await detail(page),/^November\s*60% more visits than usual\s*120 visits · 110 days counted across 4 cameras$/);
  assert.deepEqual(await lanes.evaluateAll(ls=>ls.map(l=>l.getAttribute('aria-pressed'))),['false','false','false'],'a month or a period, one at a time');
  await strip.locator('.cal-month').nth(2).click();
- assert.match(await detail(page),/^March\s*No camera sent photos these nights$/);
+ assert.match(await detail(page),/^March\s*No camera sent photos$/);
  // The same as a table: only the months a camera counted in.
  await page.getByText('Month by month').click();
  const rows=await page.locator('.aw-table tbody tr').evaluateAll(rs=>rs.map(r=>[...r.children].map(c=>c.textContent).join('|')));
  assert.equal(rows.length,11);assert.equal(rows[0],'January|42|4|110|-30%');assert.equal(rows[2],'April|4|1|3|–');assert.equal(rows[10],'December|84|4|45|+30%');
  const card=await page.locator('.cal').innerText();
- assert.match(card,/Usual dates for Spain\. They shift a few weeks with the region, the altitude and the year\.\s*Only the cameras that have seen this animal are counted, each against its own other months\. Nights a camera sent no photos are left out, not counted as quiet\./);
+ assert.match(card,/Usual dates for Spain\. They shift a few weeks with the region, the altitude and the year\.\s*Visits are counted round the clock, at the cameras that have seen this animal only, each against its own other months\. Days a camera sent no photos are left out, not counted as quiet\./);
 
  // ── On now: the animals the cameras see, each with what is on; a tap opens its year
  const now=page.locator('#cal-now-h').locator('..');
@@ -137,37 +137,37 @@ const assert=require('node:assert/strict');
   ['Rut 10 Sep to 15 Oct','Births 10 May to 20 Jun','Antlers cast 1 Mar to 30 Apr','Antlers in velvet 1 Apr to 31 Jul','Acorn drop Now 15 Oct to 31 Jan']);
  assert.match(await detail(page),/^Acorn drop/,'what is on now is read first');
  await lanes.nth(0).click();
- assert.match(await detail(page),/^Rut\s*10 Sept? to 15 Oct\s*Starts in 39 weeks\s*[^\n]*\s*On your cameras: 80% more visits in this period[^\n]*150 visits on 120 counted nights\.$/);
+ assert.match(await detail(page),/^Rut\s*10 Sept? to 15 Oct\s*Starts in 39 weeks\s*[^\n]*\s*On the cameras: 80% more visits in this period[^\n]*150 visits on 120 counted days\.$/);
  await lanes.nth(1).click();
  assert.match(await detail(page),/Hind \+ calf: no photos on the cameras in the last 12 months\.$/);
  await lanes.nth(2).click();
- assert.match(await detail(page),/^Antlers cast\s*1 Mar to 30 Apr\s*Starts in 11 weeks\s*[^\n]*\s*On your cameras: no photos from this period in the last 12 months\.$/);
+ assert.match(await detail(page),/^Antlers cast\s*1 Mar to 30 Apr\s*Starts in 11 weeks\s*[^\n]*\s*On the cameras: no photos from this period in the last 12 months\.$/);
 
  // ── A rare animal: too little to compare with usual, so the bars are its visits
  await chips.nth(2).click();
  await page.waitForURL(/animal=ibex$/);
  const rare=await page.locator('.cal').innerText();
- assert.match(rare,/On your cameras\s*Visits each month, last 12 months\. Too few to compare with usual\./);
- assert.match(rare,/Only the cameras that have seen this animal are counted\. Nights a camera sent no photos are left out, not counted as quiet\./);
+ assert.match(rare,/On the cameras\s*Visits each month, last 12 months\. Too few to compare with usual\./);
+ assert.match(rare,/Visits are counted round the clock, at the cameras that have seen this animal only\. Days a camera sent no photos are left out, not counted as quiet\./);
  assert.equal(await page.locator('.cal-usual').count(),0,'no "usual" line to read them against');
  const ib=await page.locator('.cal-month').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.cal-bar');return {label:c.getAttribute('aria-label'),h:b?b.offsetHeight:null,dash:!!c.querySelector('.cal-dash')}}));
  assert.equal(ib[4].label,'May: 1 visit');assert.equal(ib[10].label,'November: 2 visits');assert.equal(ib[0].label,'January: No visits');
  assert.ok(ib.every(c=>c.h!=null&&!c.dash),'every counted month has a bar, a month with none a tick');
  assert.ok(ib[10].h>ib[4].h&&ib[4].h>ib[0].h&&ib[0].h<=2,'a bar is as tall as its visits');
- assert.match(await detail(page),/^Rut\s*1 Nov to 31 Dec\s*On now, 18 days left\s*[^\n]*\s*On your cameras: too few visits to compare\. 2 visits on 42 counted nights\.$/);
+ assert.match(await detail(page),/^Rut\s*1 Nov to 31 Dec\s*On now, 18 days left\s*[^\n]*\s*On the cameras: too few visits to compare\. 2 visits on 42 counted days\.$/);
  await page.locator('.cal-month').nth(10).click();
- assert.match(await detail(page),/^November\s*2 visits · 30 nights counted across 1 camera$/);
+ assert.match(await detail(page),/^November\s*2 visits · 30 days counted across 1 camera$/);
  await page.getByText('Month by month').click();
- assert.deepEqual(await page.locator('.aw-table thead th').allInnerTexts(),['Month','Visits','Cameras','Nights counted']);
+ assert.deepEqual(await page.locator('.aw-table thead th').allInnerTexts(),['Month','Visits','Cameras','Days counted']);
  assert.equal(await page.locator('.aw-table tbody tr').nth(10).evaluate(r=>[...r.children].map(c=>c.textContent).join('|')),'November|2|1|30');
 
  // ── An animal the cameras never saw: its year, and no chart of nothing
  await chips.nth(3).click();
  await page.waitForURL(/animal=mouflon$/);
  const mou=await page.locator('.cal').innerText();
- assert.match(mou,/On your cameras\s*Mouflon has not been on the cameras in the last 12 months\./);
+ assert.match(mou,/On the cameras\s*Mouflon has not been on the cameras in the last 12 months\./);
  assert.match(await detail(page),/^Rut\s*15 Oct to 15 Dec\s*On now, 2 days left/);
- assert.doesNotMatch(await detail(page),/On your cameras/,'said once, above');
+ assert.doesNotMatch(await detail(page),/On the cameras/,'said once, above');
  assert.equal(await page.locator('.cal-strip').count(),0);assert.equal(await page.locator('.aw-fold').count(),0);
  assert.doesNotMatch(mou,/Only the cameras that have seen/);
  await page.close();

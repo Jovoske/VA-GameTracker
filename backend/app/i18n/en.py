@@ -755,10 +755,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.darkness.low": "a short night",
     "patterns.statement": "About {hi} visits a night with {hi_desc}, about {lo} with {lo_desc}.",
     "insights.midnight": "midnight",
-    "insights.busiest": "Your cameras are busiest between {start} and {end}.",
+    "insights.busiest": "The cameras are busiest between {start} and {end}.",
     "insights.species_mostly": "The cameras see {species} mostly between {start} and {end}.",
     "insights.concentrated": "Most of the action is at {cameras}. The other cameras see far less.",
-    "insights.busiest_cameras": "{cameras} are your busiest cameras.",
+    "insights.busiest_cameras": "{cameras} are the busiest cameras.",
     "insights.class_missing": "Pick which animals to show.",
 
     # ---- species in Settings -------------------------------------------------

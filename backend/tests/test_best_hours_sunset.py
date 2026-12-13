@@ -241,7 +241,7 @@ def test_insights_names_tonights_hours(db_session):
         db_session.add(Detection(image_id=img.id, species_id="wild_boar", group_size=1))
     db_session.commit()
     busiest = compute_insights(db_session)["correlations"][0]
-    assert busiest["statement"].startswith("Your cameras are busiest between ")
+    assert busiest["statement"].startswith("The cameras are busiest between ")
     start = int(busiest["statement"].split("between ")[1][:2])
     arrival = _sunset(tonight) + timedelta(minutes=97)
     for when in (arrival - timedelta(minutes=8), arrival + timedelta(minutes=8)):

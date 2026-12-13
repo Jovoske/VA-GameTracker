@@ -823,12 +823,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.darkness.low": "kort natt",
     "patterns.statement": "Cirka {hi} besök per natt med {hi_desc}, cirka {lo} med {lo_desc}.",
     "insights.midnight": "midnatt",
-    "insights.busiest": "Mest rörelse vid dina kameror mellan {start} och {end}.",
+    "insights.busiest": "Mest rörelse vid kamerorna mellan {start} och {end}.",
     "insights.species_mostly": "Kamerorna ser {species} mest mellan {start} och {end}.",
     "insights.concentrated": (
         "Det mesta händer vid {cameras}. De andra kamerorna ser betydligt mindre."
     ),
-    "insights.busiest_cameras": "{cameras} är dina livligaste kameror.",
+    "insights.busiest_cameras": "{cameras} är de livligaste kamerorna.",
     "insights.class_missing": "Välj vilka djur som ska visas.",
 
     # ---- species in Settings -------------------------------------------------

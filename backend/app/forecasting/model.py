@@ -252,12 +252,9 @@ def _evidence(
 
     # Frames up to 06:00 this morning: tonight's night is not over, so it is neither
     # a night seen nor one missed.
-    wanted = select(Species.id).where(Species.huntable.is_(True), Species.hidden.is_(False))
-    if species_ids:
-        wanted = wanted.where(Species.id.in_(species_ids))
     v = visit_rows(start=night_key_start(first - timedelta(days=1)),
                    end=night_key_start(tonight), camera_ids=cam_ids,
-                   species_ids=list(db.scalars(wanted).all()), nights=True)
+                   species_ids=_wanted_species(db, species_ids), nights=True)
     # The quarter hour of the estate's clock each visit arrived in: best hours are
     # worked out from its minutes after that night's sunset (_sunset_window).
     local = func.timezone(_TZ, v.c.first_at)
@@ -290,6 +287,42 @@ def _evidence(
     ).all():
         ev[cam_id]["newest"] = newest
     return ev
+
+
+def _wanted_species(db: Session, species_ids: list[str] | None) -> list[str]:
+    """The animals the plan is about: the huntable ones nobody hid, or those of them
+    picked at the top."""
+    wanted = select(Species.id).where(Species.huntable.is_(True), Species.hidden.is_(False))
+    if species_ids:
+        wanted = wanted.where(Species.id.in_(species_ids))
+    return list(db.scalars(wanted).all())
+
+
+def _visits_by_day(
+    db: Session, cams: list[Camera], species_ids: list[str] | None, tonight
+) -> dict:
+    """The same animals' visits per camera and day, round the clock: what the week
+    chart counts (weeks.py).
+
+    The ranking reads the nights only (18:00 to 06:00, the hours somebody sits). An
+    ibex at three in the afternoon is no night's visit, and it is this week's
+    activity all the same: counted by night, a week with ibex on two cameras read
+    "No visits". A day here is the app's night key, 06:00 to 06:00: the days
+    camera_nights vouches for, so the counted ones are the same."""
+    from app.forecasting.visits import visit_rows
+
+    cam_ids = [c.id for c in cams]
+    if not cam_ids:
+        return {}
+    first = tonight - timedelta(days=HISTORY_NIGHTS)
+    v = visit_rows(start=night_key_start(first), end=night_key_start(tonight),
+                   camera_ids=cam_ids, species_ids=_wanted_species(db, species_ids))
+    out: dict = {}
+    for cam_id, day, visits in db.execute(
+        select(v.c.camera_id, v.c.night, func.count()).group_by(v.c.camera_id, v.c.night)
+    ).tuples().all():
+        out.setdefault(cam_id, {})[day] = visits
+    return out
 
 
 def _lately(tonight) -> set:
@@ -856,6 +889,11 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
     health = {c.id: camera_health(c, now, login_states.get(c.id)) for c in cams}
     fresh = _freshness(db, now)
     ev = _evidence(db, cams, species_ids, tonight)
+    # The last seven days against the weeks before, each camera against itself: every
+    # visit of the day, not the nights' only.
+    activity = weekly_activity(
+        cams, {c.id: ev[c.id]["watched"] for c in cams},
+        _visits_by_day(db, cams, species_ids, tonight), tonight)
 
     alerts, ranked = [], []
     for c in cams:
@@ -902,7 +940,7 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
         # same as telling somebody their evening isn't worth having.
         return {"verdict": "NO_DATA", "reason": reason, "nights_of_data": nights_of_data,
                 "conditions": cond, "alternates": [], "alerts": alerts, "freshness": fresh,
-                "activity": weekly_activity(cams, ev, tonight)}
+                "activity": activity}
 
     top = forecasts[0]
     # The nights the ranking counts: the classes listed are what came on those.
@@ -978,7 +1016,6 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
         "lately_nights": LATELY_NIGHTS,
         # What each place is usually like, beside tonight's ranking, never in it.
         "overall": _overall(cams, ev),
-        # The last seven nights against the weeks before, each camera against itself.
-        "activity": weekly_activity(cams, ev, tonight),
+        "activity": activity,
         "freshness": fresh,
     }

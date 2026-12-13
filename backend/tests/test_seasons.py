@@ -236,6 +236,9 @@ def test_the_calendar_reads_the_cameras_and_leaves_a_hidden_species_out(db_sessi
         if n % 5 == 0:
             photo(db_session, charca, night, 2, "red_deer")
         photo(db_session, charca, night, 22, "fallow_deer")
+    # In daylight, on two of those days: an animal's year is not only its nights.
+    photo(db_session, charca, NOW - timedelta(days=3), 15, "red_deer")
+    photo(db_session, charca, NOW - timedelta(days=9), 11, "red_deer")
     db_session.commit()
     recompute_camera_nights(db_session)
 
@@ -250,7 +253,7 @@ def test_the_calendar_reads_the_cameras_and_leaves_a_hidden_species_out(db_sessi
     assert [s["id"] for s in year["species"]] == [
         "wild_boar", "red_deer", "roe_deer", "mouflon", "ibex"]
     boar, deer, roe = year["species"][:3]
-    assert (boar["name"], boar["visits"], deer["visits"], roe["visits"]) == ("Wild boar", 50, 8, 0)
+    assert (boar["name"], boar["visits"], deer["visits"], roe["visits"]) == ("Wild boar", 50, 10, 0)
     assert sum(m["nights"] for m in boar["months"]) == 40
     assert [p["kind"] for p in deer["periods"]] == ["rut", "births", "cast", "velvet", "mast"]
     young = by_kind(boar)["births"]["young"]

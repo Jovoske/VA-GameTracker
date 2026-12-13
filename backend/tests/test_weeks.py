@@ -45,6 +45,18 @@ def evidence(per_week: list[int | None], *, a_night: int | None = None) -> dict:
     return {"watched": watched, "species": {"wild_boar": {"nights": nights}}}
 
 
+def weekly(cams: list, ev: dict, tonight: date = TONIGHT) -> dict | None:
+    """weekly_activity on evidence written a camera at a time: the days that count,
+    and the visits of every species together per day."""
+    by_day: dict = {}
+    for c, e in ev.items():
+        days = by_day.setdefault(c, {})
+        for sp in e["species"].values():
+            for night, n in sp["nights"].items():
+                days[night] = days.get(night, 0) + n
+    return weekly_activity(cams, {c: e["watched"] for c, e in ev.items()}, by_day, tonight)
+
+
 def levels(out: dict) -> list[float | None]:
     """Newest first, as the tests write their weeks."""
     return [w["level"] for w in out["weeks"]][::-1]
@@ -53,7 +65,7 @@ def levels(out: dict) -> list[float | None]:
 def test_a_steady_estate_is_a_usual_week():
     cams = [cam("Puente"), cam("Charca")]
     ev = {"Puente": evidence([2] * WEEKS), "Charca": evidence([5] * WEEKS)}
-    out = weekly_activity(cams, ev, TONIGHT)
+    out = weekly(cams, ev)
     assert levels(out) == [1.0] * WEEKS
     assert out["this"] == {
         "why": None, "pct": 0, "tone": "same", "quieter": 0, "busier": 0, "of": WEEKS - 1,
@@ -67,7 +79,7 @@ def test_a_steady_estate_is_a_usual_week():
 def test_a_busier_week_is_said_against_the_cameras_own_other_weeks():
     """Three a night where it is usually two: half as many again, and busier than
     every one of the seven weeks before it."""
-    out = weekly_activity([cam("Puente")], {"Puente": evidence([3] + [2] * 7)}, TONIGHT)
+    out = weekly([cam("Puente")], {"Puente": evidence([3] + [2] * 7)})
     assert levels(out)[0] == 1.5
     assert out["this"] == {
         "why": None, "pct": 50, "tone": "more", "quieter": 7, "busier": 0, "of": 7,
@@ -79,9 +91,9 @@ def test_a_camera_put_up_this_week_does_not_make_the_week_busy():
     old camera had a usual week. Added up, the week is six times any other; against
     each camera's own usual it is a usual week, and the new one is named."""
     feeder = evidence([10] + [None] * 7)
-    out = weekly_activity(
+    out = weekly(
         [cam("Puente"), cam("Feeder")],
-        {"Puente": evidence([2] * WEEKS), "Feeder": feeder}, TONIGHT)
+        {"Puente": evidence([2] * WEEKS), "Feeder": feeder})
     now = out["weeks"][-1]
     assert (now["visits"], now["cameras"], now["compared"]) == (84, 2, 1)
     assert now["level"] == 1.0
@@ -92,9 +104,9 @@ def test_a_camera_put_up_this_week_does_not_make_the_week_busy():
 def test_a_camera_out_of_credits_is_left_out_not_counted_as_quiet():
     """Charca counted no night this week (out of credits). Its five a night are not
     missing visits: the week is judged on Puente alone, which had a usual week."""
-    out = weekly_activity(
+    out = weekly(
         [cam("Puente"), cam("Charca")],
-        {"Puente": evidence([2] * WEEKS), "Charca": evidence([None] + [5] * 7)}, TONIGHT)
+        {"Puente": evidence([2] * WEEKS), "Charca": evidence([None] + [5] * 7)})
     now = out["weeks"][-1]
     assert (now["visits"], now["nights"], now["cameras"]) == (14, 7, 1)
     assert now["level"] == 1.0
@@ -109,9 +121,9 @@ def test_only_the_nights_a_camera_counted_are_its_week():
     for d in range(1, 5):  # the four newest nights sent nothing
         part["watched"].discard(ago(d))
         part["species"]["wild_boar"]["nights"].pop(ago(d), None)
-    out = weekly_activity(
+    out = weekly(
         [cam("Puente"), cam("Charca")],
-        {"Puente": part, "Charca": evidence([5] * WEEKS)}, TONIGHT)
+        {"Puente": part, "Charca": evidence([5] * WEEKS)})
     now = out["weeks"][-1]
     assert (now["visits"], now["nights"]) == (3 * 2 + 7 * 5, 10)
     assert now["level"] == 1.0
@@ -120,7 +132,7 @@ def test_only_the_nights_a_camera_counted_are_its_week():
 def test_visits_on_a_night_that_does_not_count_are_not_counted():
     ev = evidence([2] * WEEKS)
     ev["watched"].discard(ago(1))  # out of credits last night, two throttled photos
-    out = weekly_activity([cam("Puente")], {"Puente": ev}, TONIGHT)
+    out = weekly([cam("Puente")], {"Puente": ev})
     assert (out["weeks"][-1]["visits"], out["weeks"][-1]["nights"]) == (12, 6)
     assert out["weeks"][-1]["level"] == 1.0
 
@@ -130,7 +142,7 @@ def test_too_few_nights_or_visits_is_no_level():
     few = evidence([2] * WEEKS)
     for d in range(1, 5):
         few["watched"].discard(ago(d))
-    out = weekly_activity([cam("Puente")], {"Puente": few}, TONIGHT)
+    out = weekly([cam("Puente")], {"Puente": few})
     assert (out["weeks"][-1]["level"], out["weeks"][-1]["why"]) == (None, "few_nights")
     assert out["this"] == {"why": "few_nights"}
 
@@ -138,7 +150,7 @@ def test_too_few_nights_or_visits_is_no_level():
     rare = evidence([0] * WEEKS)
     for week in range(WEEKS):
         rare["species"]["wild_boar"]["nights"][ago(week * WEEK_NIGHTS + 1)] = 3 if week == 0 else 1
-    out = weekly_activity([cam("Puente")], {"Puente": rare}, TONIGHT)
+    out = weekly([cam("Puente")], {"Puente": rare})
     assert (out["weeks"][-1]["level"], out["weeks"][-1]["why"]) == (None, "few_visits")
 
 
@@ -151,9 +163,9 @@ def test_only_the_cameras_that_have_seen_the_animal_are_counted():
 
     risco = evidence([0] * WEEKS)
     risco["species"] = {"ibex": {"nights": {ago(2): 2, ago(9): 1, ago(50): 1}}}
-    out = weekly_activity(
+    out = weekly(
         [cam("Risco"), cam("Puente"), cam("Charca")],
-        {"Risco": risco, "Puente": never(), "Charca": never()}, TONIGHT)
+        {"Risco": risco, "Puente": never(), "Charca": never()})
     now = out["weeks"][-1]
     assert (now["visits"], now["nights"], now["cameras"]) == (2, 7, 1)
     # Four visits in eight weeks is nothing to call a level off; the visits and the
@@ -167,29 +179,29 @@ def test_only_the_cameras_that_have_seen_the_animal_are_counted():
     # eight weeks with none are ibex's eight weeks.
     once = evidence([0] * WEEKS)
     once["species"] = {"ibex": {"nights": {ago(200): 1}}}
-    out = weekly_activity([cam("Risco"), cam("Puente")],
-                          {"Risco": once, "Puente": never()}, TONIGHT)
+    out = weekly([cam("Risco"), cam("Puente")],
+                          {"Risco": once, "Puente": never()})
     assert [(w["visits"], w["nights"], w["cameras"]) for w in out["weeks"]] == [(0, 7, 1)] * WEEKS
 
     # No camera has ever had one: nothing to draw.
-    assert weekly_activity([cam("Puente")], {"Puente": never()}, TONIGHT) is None
+    assert weekly([cam("Puente")], {"Puente": never()}) is None
 
 
 def test_every_camera_new_is_said_and_no_camera_at_all_is_nothing():
-    out = weekly_activity([cam("Puente")], {"Puente": evidence([4] + [None] * 7)}, TONIGHT)
+    out = weekly([cam("Puente")], {"Puente": evidence([4] + [None] * 7)})
     assert out["this"] == {"why": "new"}
     assert out["too_new"] == ["Puente"]
     assert out["weeks"][0]["why"] == "no_photos"
 
     nothing = {"watched": set(), "species": {}}
-    assert weekly_activity([cam("Puente")], {"Puente": nothing}, TONIGHT) is None
+    assert weekly([cam("Puente")], {"Puente": nothing}) is None
 
 
 def test_the_rank_counts_only_weeks_that_have_a_level():
     """Quieter than the two weeks before, busier than the four before those; the
     oldest week had no camera, so it is not one of the weeks it is ranked among."""
-    out = weekly_activity(
-        [cam("Puente")], {"Puente": evidence([3, 5, 5, 2, 2, 2, 2, None])}, TONIGHT)
+    out = weekly(
+        [cam("Puente")], {"Puente": evidence([3, 5, 5, 2, 2, 2, 2, None])})
     assert out["this"]["quieter"] == 4 and out["this"]["busier"] == 2
     assert out["this"]["of"] == 6
     assert out["weeks"][0]["why"] == "no_photos"
@@ -256,3 +268,41 @@ def test_the_plan_carries_the_weeks_and_a_silent_week_is_not_a_quiet_one(db_sess
     back = out["weeks"][-5]
     assert (back["visits"], back["nights"], back["cameras"]) == (21, 14, 2)
     assert back["level"] == pytest.approx(0.96, abs=0.02)
+
+
+@requires_db
+def test_the_weeks_count_the_day_as_well_as_the_night(db_session):
+    """Ibex are out in daylight. Risco had one at 14:50 on three days of this week
+    and one at 09:00 three weeks ago, and never one after dark: the plan, which reads
+    the nights, has nothing on ibex; the week's activity has all four."""
+    estate = Estate(name="Piedras Lisas", timezone="Europe/Madrid", lat=39.09, lon=-1.36)
+    db_session.add_all([
+        estate, Species(id="ibex", common_name="Ibex", huntable=True, is_priority=True)])
+    db_session.flush()
+    risco = Camera(estate_id=estate.id, name="Risco", active=True,
+                   last_report_at=datetime.now(UTC))
+    db_session.add(risco)
+    db_session.flush()
+
+    def ibex(night: date, when: datetime) -> None:
+        img = Image(camera_id=risco.id, captured_at=when, is_empty_frame=False,
+                    processed_at=when, reviewed=False)
+        db_session.add(img)
+        db_session.flush()
+        db_session.add(Detection(image_id=img.id, species_id="ibex", group_size=1))
+
+    for n in range(1, WEEKS * WEEK_NIGHTS + 1):
+        frame(db_session, risco, NOW - timedelta(days=n))
+    for n in (2, 4, 6):
+        day = NOW - timedelta(days=n)
+        ibex(day, datetime.combine(day, time(14, 50), tzinfo=MADRID).astimezone(UTC))
+    day = NOW - timedelta(days=23)
+    ibex(day, datetime.combine(day, time(9), tzinfo=MADRID).astimezone(UTC))
+    db_session.commit()
+    recompute_camera_nights(db_session)
+
+    plan = forecast_tonight(db_session, species_ids=["ibex"])
+    assert plan["verdict"] == "NO_DATA"  # no ibex on any night: nothing to sit for
+    weeks = plan["activity"]["weeks"]
+    assert [w["visits"] for w in weeks] == [0, 0, 0, 0, 1, 0, 0, 3]
+    assert all((w["nights"], w["cameras"]) == (7, 1) for w in weeks)
