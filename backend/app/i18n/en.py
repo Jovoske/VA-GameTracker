@@ -267,7 +267,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "changed.about": "about {x}",
     "changed.no_cameras": "No cameras set up yet.",
     "changed.camera_down": (
-        "{camera} sent no photos last night, so it is not known whether any animals came by."
+        "{camera} sent no photos last night, so it is unknown whether any animals came by."
     ),
     "changed.return": {
         "one": "Animals back at {camera} after {n} quiet nights.",
