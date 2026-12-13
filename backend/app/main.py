@@ -10,6 +10,7 @@ from app.api import (
     routes_analytics,
     routes_animals,
     routes_auth,
+    routes_calendar,
     routes_camera_accounts,
     routes_cameras,
     routes_client_errors,
@@ -87,6 +88,7 @@ app.include_router(routes_map.router, prefix=API_PREFIX)
 app.include_router(routes_notes.router, prefix=API_PREFIX)
 app.include_router(routes_client_errors.router, prefix=API_PREFIX)
 app.include_router(routes_harvests.router, prefix=API_PREFIX)
+app.include_router(routes_calendar.router, prefix=API_PREFIX)
 
 import mimetypes
 import os

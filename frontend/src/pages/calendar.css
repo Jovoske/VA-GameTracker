@@ -1,0 +1,73 @@
+/* The Calendar: an animal's year as lanes over twelve equal months, and what the
+   cameras saw of it under the same months. One colour, and it means "now": a period
+   that is on, this month. Every lane is named, so nothing is read from colour alone. */
+.calendar-page .cal-chips { margin-bottom: var(--s-4); }
+.calendar-page .cal-sect { margin: var(--s-6) 0 var(--s-3); }
+.cal-section { margin: 0; scroll-margin-top: var(--s-4); }
+.cal-error { margin-bottom: var(--s-4); }
+.cal-skel { height: 420px; border-radius: var(--r-card); }
+
+/* minmax(0, 1fr): a lane is as wide as the card, never as wide as its longest heading. */
+.cal-lanes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-2)) 0; }
+.cal-lane {
+  display: block; width: 100%; margin: 0; padding: var(--s-2); border: 0; border-radius: 10px;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cal-lane[aria-pressed='true'] { background: var(--surface-2); }
+@media (hover: hover) { .cal-lane:hover { background: var(--surface-2); } }
+.cal-lane:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* A long name with "Now" beside it can leave no room for the dates on a small phone
+   (a browser that writes them "15. lokak.–31. tammik."): they drop to a line of
+   their own, still at the right edge. */
+.cal-lane-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-2); min-height: 24px; }
+.cal-kind { min-width: 0; font-size: var(--fs-sub); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.cal-now { min-height: 20px; padding: 1px 8px; }
+.cal-dates { margin-left: auto; font-size: var(--fs-caption); line-height: 1.3; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Twelve months, a hairline between them, so a band's ends can be read off the letters. */
+.cal-track {
+  position: relative; display: block; height: 12px; margin-top: 6px; border-radius: 6px;
+  background: var(--surface-2) repeating-linear-gradient(to right, transparent 0, transparent calc(100% / 12 - 1px), var(--surface) calc(100% / 12 - 1px), var(--surface) calc(100% / 12));
+}
+.cal-lane[aria-pressed='true'] .cal-track { background-color: var(--surface-3); }
+@media (hover: hover) { .cal-lane:hover .cal-track { background-color: var(--surface-3); } }
+.cal-band { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 6px; background: var(--text-faint); }
+/* A period that runs over New Year is one band cut by the edge of the year. */
+.cal-band--left { border-radius: 0 6px 6px 0; }
+.cal-band--right { border-radius: 6px 0 0 6px; }
+.cal-track--now .cal-band { background: var(--accent); }
+/* Today, in every lane: a tick with the card's colour round it so it reads on a band. */
+.cal-today { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
+.cal-lane[aria-pressed='true'] .cal-today { box-shadow: 0 0 0 2px var(--surface-2); }
+
+.cal-axis, .cal-strip { display: flex; }
+.cal-axis { margin-top: var(--s-1); }
+.cal-axis > span { flex: 1 1 0; min-width: 0; text-align: center; font-size: var(--fs-micro); line-height: 1.4; color: var(--text-dim); }
+.cal-axis > .is-now { font-weight: 700; color: var(--text); }
+
+.cal-sub { margin: var(--s-4) 0 0; font-size: var(--fs-sub); font-weight: 600; line-height: 1.3; }
+.cal-sub-note, .cal-none { margin: 2px 0 0; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
+.cal-strip { position: relative; height: 64px; margin-top: var(--s-3); border-bottom: 1px solid var(--border-strong); }
+.cal-usual { position: absolute; left: 0; right: 0; z-index: 1; border-top: 1.5px dashed var(--text-dim); pointer-events: none; }
+.cal-month {
+  position: relative; flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0 1px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  border: 0; border-radius: 6px 6px 0 0; background: none; color: inherit; font: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cal-month[aria-pressed='true'] { background: var(--surface-2); }
+@media (hover: hover) { .cal-month:hover { background: var(--surface-2); } }
+.cal-month:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cal-bar { width: min(18px, 100%); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--border-strong); transform: scaleY(0); }
+.cal-month--now .cal-bar { background: var(--accent); }
+.cal-strip[data-grown='true'] .cal-bar { transform: scaleY(1); }
+.cal-dash { padding-bottom: 2px; font-size: var(--fs-sub); line-height: 1; color: var(--text-faint); }
+
+.cal-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); margin-top: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--border); font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+.cal-detail p { margin: 0; }
+.cal-detail-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-3); }
+.cal-detail-head strong { font-size: var(--fs-body); font-weight: 600; color: var(--text); }
+.cal-detail-head span { font-size: var(--fs-caption); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cal-status { font-weight: 600; color: var(--text); }
+.cal-status--now { color: var(--accent); }
+.cal-now-row { width: 100%; text-align: left; }

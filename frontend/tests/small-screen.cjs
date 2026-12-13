@@ -91,7 +91,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(bar.shown,['Tonight','Photos','Map','More']);
  await page.getByRole('button',{name:'More'}).click();
  const menu=page.locator('#more-menu');await menu.waitFor();
- assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Animals','Insights','Settings']);
+ assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Animals','Calendar','Insights','Settings']);
  for(const h of await menu.locator('a').evaluateAll(as=>as.map(a=>a.getBoundingClientRect().height)))assert.ok(h>=56,`a More row is ${h}px`);
  await page.keyboard.press('Escape');await menu.waitFor({state:'detached'});
  await page.getByRole('button',{name:'More'}).click();await menu.getByRole('link',{name:'Settings'}).click();

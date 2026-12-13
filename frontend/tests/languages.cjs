@@ -301,7 +301,11 @@ const assert=require('node:assert/strict');
   // Every page, every language, 320 px: nothing spills.
   const spills=vw=>{
    const out=[];
-   if(innerWidth>vw+1||document.documentElement.scrollWidth>vw+1)out.push(`the page is ${Math.max(innerWidth,document.documentElement.scrollWidth)} px wide`);
+   if(innerWidth>vw+1||document.documentElement.scrollWidth>vw+1){
+    // Which page, and what runs off it: the innermost things past the right edge.
+    const past=[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>vw+1&&el.getBoundingClientRect().width>2),inner=past.filter(el=>!past.some(o=>o!==el&&el.contains(o))).slice(0,3);
+    out.push(`the page is ${Math.max(innerWidth,document.documentElement.scrollWidth)} px wide (${document.documentElement.lang} ${location.pathname}): ${inner.map(el=>`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} "${(el.innerText||'').trim().slice(0,40)}" to ${Math.round(el.getBoundingClientRect().right)}`).join('; ')}`);
+   }
    const scrolls=el=>{for(let p=el.parentElement;p;p=p.parentElement){const o=getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll')return true}return false};
    for(const el of document.querySelectorAll('button, a, select, summary, [role=radio], .tab-label, h1, h2, h3, .bsheet, .more-menu')){
     const st=getComputedStyle(el),r=el.getBoundingClientRect();
@@ -331,7 +335,7 @@ const assert=require('node:assert/strict');
     body.forEach((c,i)=>{const q=quiet[i];if(q){c.health={...(c.health||{}),status:q.status};c.last_report_at=q.iso}});
     return route.fulfill({response:res,json:body});
    });
-   for(const path of ['/','/photos','/stands','/cameras','/map','/insights','/animals','/settings']){
+   for(const path of ['/','/photos','/stands','/cameras','/map','/insights','/animals','/calendar','/settings']){
     await page.goto(base+path);
     await page.locator('.tabbar .tab-label',{hasText:TONIGHT[lang]}).first().waitFor();
     await page.waitForTimeout(path==='/map'?2500:1500);

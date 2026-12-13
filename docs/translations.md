@@ -85,6 +85,11 @@ Chosen on purpose, and worth keeping when a sentence is reworded:
   torni.
 - Norwegian: villsvin, hjort, rådyr, dåhjort, foringsplass, post, tårn.
 - Spanish: jabalí, ciervo, corzo, gamo, comedero, puesto, torreta, aguardo.
+- The year (Calendar): rut, births, antlers cast, antlers in velvet, acorn drop are
+  brunst, födslar, hornfällning, horn i bast, ollonfall (Swedish); kiima, poikiminen,
+  sarvien pudotus, nukkasarvet, tammenterhot (Finnish); brunst, fødsler, gevirfelling,
+  gevir i bast, eikenøttfall (Norwegian); celo, partos, desmogue, cuerna en borra,
+  montanera (Spanish).
 
 ## Plain words
 

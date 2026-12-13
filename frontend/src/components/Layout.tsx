@@ -1,4 +1,5 @@
 import type { Icon } from '@phosphor-icons/react'
+import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
 import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
 import { ChartLineUpIcon } from '@phosphor-icons/react/dist/csr/ChartLineUp'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
@@ -42,6 +43,7 @@ const PAGES: Page[] = [
   { to: '/map', label: 'nav.map', Ico: MapTrifoldIcon, bar: true, wide: true },
   { to: '/cameras', label: 'nav.cameras', Ico: CameraIcon, wide: true },
   { to: '/animals', label: 'nav.animals', Ico: PawPrintIcon, wide: true },
+  { to: '/calendar', label: 'nav.calendar', Ico: CalendarDotsIcon },
   { to: '/insights', label: 'nav.insights', Ico: ChartLineUpIcon },
   { to: '/settings', label: 'nav.settings', Ico: GearIcon },
 ]

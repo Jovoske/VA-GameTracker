@@ -5,6 +5,8 @@
 .aw-rank { margin: var(--s-1) 0 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--text-dim); }
 
 .aw-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-2); margin-top: var(--s-4); }
+/* The visits themselves, with no "usual" to read them against: no axis column. */
+.aw-chart--plain { grid-template-columns: minmax(0, 1fr); }
 /* Room above the tallest bar for its figure. */
 .aw-axis, .aw-plot { height: 132px; margin-top: 22px; }
 .aw-axis { display: flex; flex-direction: column; }

@@ -21,7 +21,11 @@ cameras saw over everything they would usually have seen: 1.0 is a usual week, 1
   to compare with yet, so it is left out of that week's level (and named, for the last
   week, as too new). Its visits still show in the week's count.
 - A week with too few counted nights, or cameras that usually see next to nothing, is
-  not given a level at all: a ratio off three visits is noise.
+  not given a level at all: a ratio off three visits is noise. Its visits and counted
+  nights are still there, and with no level in any week the chart draws those.
+- Only the cameras that have seen the animals at all are counted. With the plan
+  narrowed to ibex, the twelve cameras that never had one say nothing about ibex:
+  their nights would only bury the one camera that does.
 """
 from __future__ import annotations
 
@@ -45,12 +49,53 @@ def _week_of(night: date, tonight: date) -> int:
     return ((tonight - night).days - 1) // WEEK_NIGHTS
 
 
+def against_usual(cells: dict, bucket, *, min_other: int = MIN_OTHER_NIGHTS,
+                  min_nights: int = MIN_WEEK_NIGHTS,
+                  min_usual: float = MIN_USUAL_VISITS) -> dict:
+    """One stretch of time (a week, a month, a season) against what the same cameras
+    usually see. `cells[camera][bucket]` is (counted nights, visits on them); a
+    camera's usual is its visits a night over its other buckets.
+
+    {"visits", "nights", "cameras": everything counted in the bucket, compared or not;
+    "compared": the cameras with a usual; "level": seen over usual, or None with
+    "why": "no_photos", "new", "few_nights" or "few_visits"}."""
+    working = [c for c, row in cells.items() if row.get(bucket, (0, 0))[0]]
+    seen = expected = 0.0
+    compared = compared_nights = 0
+    for c in working:
+        n, v = cells[c][bucket]
+        other_n = sum(x[0] for k, x in cells[c].items() if k != bucket)
+        if other_n < min_other:
+            continue
+        other_v = sum(x[1] for k, x in cells[c].items() if k != bucket)
+        seen += v
+        expected += other_v / other_n * n
+        compared += 1
+        compared_nights += n
+    why = (
+        "no_photos" if not working
+        else "new" if not compared
+        else "few_nights" if compared_nights < min_nights
+        else "few_visits" if expected < min_usual
+        else None
+    )
+    return {
+        "visits": sum(cells[c][bucket][1] for c in working),
+        "nights": sum(cells[c][bucket][0] for c in working),
+        "cameras": len(working),
+        "compared": compared,
+        "level": None if why else round(seen / expected, 2),
+        "why": why,
+    }
+
+
 def weekly_activity(cams: list, ev: dict, tonight: date) -> dict | None:
     """The last WEEKS weeks, oldest first, each with its level against usual.
 
     `ev` is the plan's own evidence (model._evidence): per camera, the nights that
     count and its visits per species and night, already narrowed to the animals the
-    plan is about. None when no camera counted a night in the window."""
+    plan is about. A camera that has not had one of those animals in all of it is
+    left out. None when no camera that has counted a night in the window."""
     first = tonight - timedelta(days=WEEK_NIGHTS * WEEKS)
     nights: dict = {}
     visits: dict = {}
@@ -63,6 +108,8 @@ def weekly_activity(cams: list, ev: dict, tonight: date) -> dict | None:
         for sp in e["species"].values():
             for night, n in sp["nights"].items():
                 per_night[night] = per_night.get(night, 0) + n
+        if not any(per_night.values()):
+            continue
         n_w, v_w = [0] * WEEKS, [0] * WEEKS
         for night in e["watched"]:
             if not first <= night < tonight:
@@ -77,44 +124,17 @@ def weekly_activity(cams: list, ev: dict, tonight: date) -> dict | None:
     if not nights:
         return None
 
-    def usual(cam_id, i: int) -> tuple[int, float] | None:
-        """(nights in its other weeks, visits a night over them), once there are enough."""
-        other = sum(nights[cam_id]) - nights[cam_id][i]
-        if other < MIN_OTHER_NIGHTS:
-            return None
-        return other, (sum(visits[cam_id]) - visits[cam_id][i]) / other
-
-    weeks = []
-    for i in range(WEEKS):
-        working = [c for c in nights if nights[c][i]]
-        seen = expected = 0.0
-        compared = compared_nights = 0
-        for c in working:
-            u = usual(c, i)
-            if u is None:
-                continue
-            seen += visits[c][i]
-            expected += u[1] * nights[c][i]
-            compared += 1
-            compared_nights += nights[c][i]
-        why = (
-            "no_photos" if not working
-            else "new" if not compared
-            else "few_nights" if compared_nights < MIN_WEEK_NIGHTS
-            else "few_visits" if expected < MIN_USUAL_VISITS
-            else None
-        )
-        weeks.append({
+    cells = {
+        c: {i: (nights[c][i], visits[c][i]) for i in range(WEEKS)} for c in nights
+    }
+    weeks = [
+        {
             "from": (tonight - timedelta(days=WEEK_NIGHTS * (i + 1))).isoformat(),
             "to": (tonight - timedelta(days=WEEK_NIGHTS * i + 1)).isoformat(),
-            # Everything the cameras counted that week, compared or not.
-            "visits": sum(visits[c][i] for c in working),
-            "nights": sum(nights[c][i] for c in working),
-            "cameras": len(working),
-            "compared": compared,
-            "level": None if why else round(seen / expected, 2),
-            "why": why,
-        })
+            **against_usual(cells, i),
+        }
+        for i in range(WEEKS)
+    ]
 
     now = weeks[0]
     this: dict = {"why": now["why"]}
@@ -131,7 +151,8 @@ def weekly_activity(cams: list, ev: dict, tonight: date) -> dict | None:
             "of": len(others),
         }
     too_new = sorted(
-        names[c] for c in nights if nights[c][0] and usual(c, 0) is None
+        names[c] for c in nights
+        if nights[c][0] and sum(nights[c]) - nights[c][0] < MIN_OTHER_NIGHTS
     )
     return {
         "week_nights": WEEK_NIGHTS,
