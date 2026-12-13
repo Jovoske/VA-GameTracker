@@ -32,6 +32,7 @@ from app.forecasting.conditions import (
 )
 from app.forecasting.exposure import current_night, night_key_start
 from app.forecasting.scoring import calibration
+from app.forecasting.weeks import weekly_activity
 from app.i18n import species_name, t
 from app.models import Camera, CameraNight, Detection, Image, Species
 
@@ -900,7 +901,8 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
         # NO_DATA, not SKIP: we have nothing to say about the ground, which is not the
         # same as telling somebody their evening isn't worth having.
         return {"verdict": "NO_DATA", "reason": reason, "nights_of_data": nights_of_data,
-                "conditions": cond, "alternates": [], "alerts": alerts, "freshness": fresh}
+                "conditions": cond, "alternates": [], "alerts": alerts, "freshness": fresh,
+                "activity": weekly_activity(cams, ev, tonight)}
 
     top = forecasts[0]
     # The nights the ranking counts: the classes listed are what came on those.
@@ -976,5 +978,7 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
         "lately_nights": LATELY_NIGHTS,
         # What each place is usually like, beside tonight's ranking, never in it.
         "overall": _overall(cams, ev),
+        # The last seven nights against the weeks before, each camera against itself.
+        "activity": weekly_activity(cams, ev, tonight),
         "freshness": fresh,
     }

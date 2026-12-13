@@ -56,6 +56,17 @@ For tonight, for each stand: combine presence probability + wind-safe verdict + 
 
 Forecasting gets tests on the feature builder (correct env join on `captured_at`, no leakage), the wind-safe geometry (known wind/approach combos → expected verdict), and calibration plumbing (outcomes scored correctly).
 
+## As built (December 2026): this week against the weeks before
+
+Under the plan, Tonight draws the last seven nights against the seven weeks before them (`forecasting/weeks.py`, `components/ActivityWeeks.tsx`): one bar a week against a dashed line, "usual", this week's in the accent, and the week in words above it ("32% more visits than usual. Busier than 5 of the 7 weeks before.").
+
+- **Each camera is compared with itself.** The cameras are not the same from week to week: one went up a month ago, one sits on a feeder. A week's level is the visits its cameras had over what those same cameras usually have on that many nights, their usual being their visits a night in the other seven weeks. Adding a camera, or a busy one, does not make a week look busier.
+- **Only nights a camera was sending count** (`camera_nights` CONFIRMED or PRESUMED_UP), on both sides. A night it was out of credits, switched off, not yet put up, or with photos still unchecked is left out, never counted as a quiet night.
+- **A camera needs 7 counted nights in its other weeks** to have a usual. Until then its visits show in the week's count and it is named as too new to compare.
+- **No level off a handful**: under 4 compared camera-nights in the week, or under 5 visits expected, the week has no bar and says why.
+- It follows the animals picked at the top, like the plan. A tap on a week gives its dates, visits, cameras and counted nights; "Week by week" is the same as a table.
+- Insights' "Last 7 nights" is a different question (why this week moved: all cameras pooled, against the four weeks before, with the weather), so its percentage can differ from this one.
+
 ## As built (December 2026): Tonight is about now
 
 On 12 December MP14-waterhole was "Best odds" for red deer on "seen 75 of 133 nights", ten days after its last deer: the odds were the rate over the whole year, and the week's silence cost nothing because only one of its last seven nights counted as watched ("Going on its history"). A waterhole that was busy all summer stayed the headline into winter.

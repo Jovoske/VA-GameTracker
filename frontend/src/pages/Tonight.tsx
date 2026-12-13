@@ -33,6 +33,7 @@ import {
   noAnswerWords,
   peek,
 } from '../api'
+import ActivityWeeks, { type Activity } from '../components/ActivityWeeks'
 import PhotoFreshness, { type Freshness } from '../components/PhotoFreshness'
 import HarvestPrompt from '../components/Harvest'
 import { useSitPrompts } from '../components/SitPrompts'
@@ -126,6 +127,9 @@ type Forecast = {
   lately_nights?: number
   // What each place is usually like over the year, beside tonight's ranking.
   overall?: { camera: string; camera_id?: string; species: string; nights_present: number; active_nights: number }[]
+  // The last weeks against each other (forecasting/weeks.py). Not on a plan kept from
+  // before it was sent, and null when no camera sent photos in those weeks.
+  activity?: Activity | null
   nights_of_data: number
   freshness?: Freshness | null
 }
@@ -740,6 +744,14 @@ export default function Tonight() {
     ),
     after: (
       <>
+        {/* Where this week stands against the weeks before it, for the animals picked. */}
+        {f.activity && f.activity.weeks.length > 0 && (
+          <section className={`tn-section${settling ? ' settling' : ''}`} aria-labelledby="tn-weeks-h">
+            <h2 id="tn-weeks-h" className="sect tn-sect">{t('weeks.title')}</h2>
+            <ActivityWeeks activity={f.activity} picked={confirmed.current.length > 0} />
+          </section>
+        )}
+
         {/* Cameras that are not sending. Their silence is a hardware fact, not an
             empty wood, so it is reported rather than folded into the ranking. */}
         {f.alerts && f.alerts.length > 0 && (

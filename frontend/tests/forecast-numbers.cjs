@@ -2,7 +2,8 @@
 // hour chart's green band is the headline's Best hours, the footnote counts the nights
 // the cameras were sending photos, the track record is graded per verdict, a camera left
 // out of the ranking says so, the places are judged on the last nights with what they
-// are usually like in a list of its own ("Most visited overall"); Insights states a weather finding only when it beat the
+// are usually like in a list of its own ("Most visited overall"), and the last seven
+// nights stand against the weeks before them in a chart; Insights states a weather finding only when it beat the
 // shuffle test, reads the makeup in visits and pages a class's photos; an admin can
 // retire a camera and a member can't.
 // Run like map-and-stands.cjs (BASE_URL, PW_CHANNEL).
@@ -34,6 +35,13 @@ const assert=require('node:assert/strict');
   lately_nights:14,overall:[{camera:'MP14-waterhole',camera_id:'c4',species:'Red deer',nights_present:75,active_nights:133},
    {camera:'Charca',camera_id:'c1',species:'Wild boar',nights_present:21,active_nights:30}],
   alerts:[{camera:'PL07',camera_id:'c7',status:'offline',detail:'No check-in for 480h. No photos for 20 days, so it is left out of tonight’s ranking',ranked:false}],
+  // Eight weeks, oldest first. The third had too few nights to compare; in the last the
+  // cameras saw 62% more than they usually do, and Loma is too new to be compared.
+  activity:{week_nights:7,this:{why:null,pct:62,tone:'more',quieter:6,busier:0,of:6},too_new:['Loma'],weeks:[
+   ['2026-10-18','2026-10-24',31,14,2,0.84],['2026-10-25','2026-10-31',44,14,2,1.18],['2026-11-01','2026-11-07',9,3,1,null,'few_nights'],
+   ['2026-11-08','2026-11-14',52,21,3,0.92],['2026-11-15','2026-11-21',70,26,4,0.71],['2026-11-22','2026-11-28',118,33,5,1.04],
+   ['2026-11-29','2026-12-05',131,35,5,0.9],['2026-12-06','2026-12-12',1240,38,6,1.62]]
+   .map(([from,to,visits,nights,cameras,level,why=null])=>({from,to,visits,nights,cameras,compared:cameras,level,why}))},
   exposure:{excluded_nights:2,note:'2 nights at Charca left out: photos not checked yet.'},nights_of_data:30,freshness:null};
  // The busiest hours of the whole day are 03-06; the plan's are 21-00.
  const overview={totals:{sightings:100,empty:5,nights:30,cameras:1},by_hour:Array.from({length:24},(_,h)=>({hour:h,count:h>=3&&h<6?30:h>=21?10:1})),
@@ -93,7 +101,34 @@ const assert=require('node:assert/strict');
  assert.ok(hero.indexOf('Other places')<hero.indexOf('Most visited overall'),'tonight first, the year after it');
  const cams=await page.locator('#tn-cams-h').locator('..').innerText();
  assert.match(cams,/left out of tonight’s ranking/);assert.doesNotMatch(cams,/ranked on what they saw/);
- await page.getByText('Show the numbers').click();
+ // The week against the weeks before it: this week in words, each week a bar against
+ // "usual", this week's the only one in the accent, a week that can't be compared no bar.
+ const weeks=page.locator('#tn-weeks-h').locator('..');
+ const wk=await weeks.innerText();
+ assert.match(wk,/Activity this week\s*Last 7 nights\s*62% more visits than usual\s*Busier than each of the 6 weeks before\.\s*Usual/);
+ assert.match(wk,/6 Dec to 12 Dec\s*1,240 visits · 38 nights counted across 6 cameras/);
+ assert.match(wk,/Nights a camera sent no photos \(out of credits, switched off, not yet put up\) are left out, not counted as quiet\.\s*Loma is too new to compare yet/);
+ assert.doesNotMatch(wk,/Only the animals picked/);
+ const cols=await weeks.locator('.aw-col').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.aw-bar');return {label:c.getAttribute('aria-label'),pressed:c.getAttribute('aria-pressed'),bar:b?getComputedStyle(b).backgroundColor:null,h:b?b.offsetHeight:0}}));
+ assert.equal(cols.length,8);
+ assert.deepEqual(cols.map(c=>c.pressed),['false','false','false','false','false','false','false','true'],'this week is the one read first');
+ assert.equal(cols[2].bar,null,'a week that cannot be compared has no bar');assert.equal(cols[2].label,'1 Nov to 7 Nov: Too few nights with photos to compare');
+ assert.equal(cols.filter(c=>c.bar===cols[7].bar).length,1,'only this week wears the accent');
+ assert.ok(cols[7].h>cols[1].h&&cols[1].h>cols[4].h,'a bar is as tall as its week against usual');
+ assert.deepEqual(await weeks.locator('.aw-value').allInnerTexts(),['+62%'],'one figure, on this week');
+ assert.equal(cols[4].label,'15 Nov to 21 Nov: 29% fewer visits than usual');assert.equal(cols[5].label,'22 Nov to 28 Nov: About as many visits as usual');
+ // The dashed line is "usual": level 1 of a scale that tops out at this week's 1.62.
+ const usual=await weeks.locator('.aw-plot').evaluate(p=>{const l=p.querySelector('.aw-line').getBoundingClientRect(),r=p.getBoundingClientRect();return (r.bottom-l.top)/r.height});
+ assert.ok(Math.abs(usual-1/1.62)<0.03,`the line sits at usual, not ${usual}`);
+ // A tap on a week says what it was made of; the headline stays this week's.
+ await weeks.locator('.aw-col').nth(4).click();
+ assert.match(await weeks.locator('.aw-detail').innerText(),/15 Nov to 21 Nov\s*29% fewer visits than usual\s*70 visits · 26 nights counted across 4 cameras/);
+ assert.deepEqual(await weeks.locator('.aw-value').allInnerTexts(),['-29%','+62%'],'and one on the week tapped');assert.equal(await weeks.locator('.aw-headline').innerText(),'62% more visits than usual');
+ await weeks.getByText('Week by week').click();
+ const rows=await weeks.locator('.aw-table tbody tr').evaluateAll(rs=>rs.map(r=>[...r.children].map(c=>c.textContent).join('|')));
+ assert.equal(rows[0],'6 Dec|1,240|6|38|+62%');assert.equal(rows[5],'1 Nov|9|1|3|–');assert.equal(rows.length,8);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0,'the chart and its table fit the phone');
+ await page.locator('.tn-details > summary').click();
  const fold=await page.locator('.tn-details').innerText();
  assert.match(fold,/Sow \+ piglets\s*12 visits \(120 photos\)/);assert.match(fold,/A visit is one arrival/);
  assert.match(fold,/Charca\s*Best odds\s*Seen on 9 of the last 14 nights\s/);
@@ -105,19 +140,24 @@ const assert=require('node:assert/strict');
  // A plan kept from before the ranking counted the last nights: its counts are over
  // the year, and it says them as it did; it has no list of the year to show.
  const newer=plan;
- plan={...plan,lately_nights:undefined,overall:undefined,alternates:[{camera:'Vega',camera_id:'c3',species:'Red deer',verdict:'QUIET',nights_present:4,active_nights:40}]};
+ plan={...plan,lately_nights:undefined,overall:undefined,activity:undefined,alternates:[{camera:'Vega',camera_id:'c3',species:'Red deer',verdict:'QUIET',nights_present:4,active_nights:40}]};
  page=await newPage();
  await page.goto(base+'/');
  await page.locator('.tn-verdict-label').waitFor();
  const kept=await page.locator('.tn-verdict').innerText();
  assert.match(kept,/Vega\s*Red deer · Seen on 4 of 40 nights/);assert.doesNotMatch(kept,/Most visited overall|· Seen on \d+ of the last/);
+ assert.equal(await page.locator('#tn-weeks-h').count(),0,'a plan from before the chart has none');
  await page.close();
  plan=newer;
- plan={...plan,verdict:'NO_DATA',reason:'No sightings yet.',recommended:undefined,where:[],factors:[],alternates:[],overall:[],alerts:[],exposure:undefined,nights_of_data:0};
+ plan={...plan,verdict:'NO_DATA',reason:'No sightings yet.',recommended:undefined,where:[],factors:[],alternates:[],overall:[],alerts:[],exposure:undefined,nights_of_data:0,
+  activity:{week_nights:7,this:{why:'new'},too_new:['Charca'],weeks:plan.activity.weeks.map((w,i)=>i<7?{...w,visits:0,nights:0,cameras:0,compared:0,level:null,why:'no_photos'}:{...w,visits:14,nights:5,cameras:1,compared:0,level:null,why:'new'})}};
  page=await newPage();
  await page.goto(base+'/');
  await page.getByText('No nights of camera photos yet.').waitFor();
  assert.equal(await page.getByText(/From 1 nights/).count(),0);
+ // Nothing to compare yet: the words say so, and no empty plot is drawn.
+ assert.match(await page.locator('#tn-weeks-h').locator('..').innerText(),/Cameras too new to compare\s*6 Dec to 12 Dec\s*14 visits · 5 nights counted across 1 camera/);
+ assert.equal(await page.locator('.aw-plot, .aw-table').count(),0);
  await page.close();
 
  // ── Insights
@@ -178,6 +218,6 @@ const assert=require('node:assert/strict');
  await page.close();
 
  assert.deepEqual(errors,[]);
- console.log('PASS: Tonight in visits with photos behind the fold, green band = best hours, watched nights and left-out note, no "1 nights", track record per verdict in times at a camera, a camera left out says so; Insights finding only when tested and only of the two ends it tested (never the middle bar), dry against wet, too few cloudy nights, makeup in visits, class photos paged; retire from the card menu, asked first, for admins only.');
+ console.log('PASS: Tonight in visits with photos behind the fold, green band = best hours, watched nights and left-out note, no "1 nights", track record per verdict in times at a camera, a camera left out says so, this week against the weeks before it (each camera against its own usual); Insights finding only when tested and only of the two ends it tested (never the middle bar), dry against wet, too few cloudy nights, makeup in visits, class photos paged; retire from the card menu, asked first, for admins only.');
  } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exit(1)});
