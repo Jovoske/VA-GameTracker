@@ -1,0 +1,55 @@
+/* Activity week by week (Tonight): eight columns against one line, "usual". This
+   week wears the accent; the others step back. A tap on a week says what it holds. */
+.aw-kicker { margin: 0; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
+.aw-headline { margin: 2px 0 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.2; }
+.aw-rank { margin: var(--s-1) 0 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--text-dim); }
+
+.aw-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-2); margin-top: var(--s-4); }
+/* Room above the tallest bar for its figure. */
+.aw-axis, .aw-plot { height: 132px; margin-top: 22px; }
+.aw-axis { display: flex; flex-direction: column; }
+.aw-axis > span:first-child { flex-shrink: 0; }
+.aw-usual { transform: translateY(-50%); font-size: var(--fs-micro); line-height: 1; color: var(--text-dim); white-space: nowrap; }
+.aw-plot { position: relative; display: flex; gap: 2px; border-bottom: 1px solid var(--border-strong); }
+.aw-line { position: absolute; left: 0; right: 0; z-index: 1; border-top: 1.5px dashed var(--text-dim); pointer-events: none; }
+.aw-col {
+  position: relative; flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  border: 0; border-radius: 6px 6px 0 0; background: none; color: inherit; font: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The band of the week being read reaches over the figure above its bar. */
+.aw-col::before { content: ''; position: absolute; inset: -22px 0 0; border-radius: 6px 6px 0 0; }
+.aw-col[aria-pressed='true']::before { background: var(--surface-2); }
+@media (hover: hover) { .aw-col:hover::before { background: var(--surface-2); } }
+.aw-col:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aw-bar { position: relative; width: min(24px, 100%); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--border-strong); transform: scaleY(0); }
+.aw-col--now .aw-bar { background: var(--accent); }
+.aw-plot[data-grown='true'] .aw-bar { transform: scaleY(1); }
+/* The figure over a bar sits on the card's own colour, so the "usual" line passes
+   behind it and never through it. */
+.aw-value { position: absolute; z-index: 2; transform: translateX(-50%); margin-bottom: 3px; pointer-events: none; padding: 2px 3px; border-radius: 3px; background: var(--surface); font-size: var(--fs-micro); font-weight: 600; line-height: 1; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.aw-value--sel { background: var(--surface-2); }
+/* This week's figure is the last one drawn; it follows its column's hover band. */
+@media (hover: hover) { .aw-plot:has(.aw-col--now:hover) .aw-value:last-child { background: var(--surface-2); } }
+.aw-none { position: relative; padding-bottom: 2px; font-size: var(--fs-sub); line-height: 1; color: var(--text-faint); }
+.aw-x { display: flex; gap: 2px; margin-top: var(--s-1); }
+.aw-x > span { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; white-space: nowrap; font-size: var(--fs-micro); line-height: 1.3; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+.aw-detail { display: grid; gap: 2px; margin: var(--s-3) 0 0; padding-top: var(--s-3); border-top: 1px solid var(--border); font-size: var(--fs-sub); line-height: 1.4; color: var(--text-dim); }
+.aw-detail strong { font-weight: 600; color: var(--text); }
+
+.aw-fold > summary { min-height: 36px; margin-top: var(--s-2); font-size: var(--fs-caption); }
+.aw-table { width: 100%; margin-bottom: var(--s-2); border-collapse: collapse; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.aw-table th, .aw-table td { padding: var(--s-2) var(--s-1); border-top: 1px solid var(--border); text-align: right; line-height: 1.3; }
+.aw-table tr > :first-child { padding-left: 0; text-align: left; }
+.aw-table tbody th { white-space: nowrap; }
+.aw-table tr > :last-child { padding-right: 0; }
+.aw-table thead th { border-top: 0; font-size: var(--fs-micro); font-weight: 600; color: var(--text-dim); vertical-align: bottom; }
+.aw-table tbody tr > th { font-weight: 400; }
+.aw-table tbody tr.is-now > * { font-weight: 600; }
+/* The narrowest phones: four columns fit, five do not. The cameras are still in the
+   line under the chart. */
+@media (max-width: 359px) { .aw-table tr > :nth-child(3) { display: none; } }
+
+.aw-note { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-faint); }
