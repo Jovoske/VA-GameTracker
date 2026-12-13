@@ -167,6 +167,8 @@ def test_a_moved_camera_starts_again_and_the_old_spot_keeps_its_history(
 @requires_db
 def test_a_move_that_makes_no_sense_is_refused_in_words(db_session, client, estate):
     db, cam, admin = db_session, estate["cam"], estate["admin"]
+    cam.name, cam.name_is_custom = "PL18", False       # nobody had given it a name
+    db.commit()
     url, head = f"/api/cameras/{cam.id}/moved", auth(admin)
 
     def refused(body: dict, user_head: dict = head) -> tuple[int, str]:
@@ -192,7 +194,9 @@ def test_a_move_that_makes_no_sense_is_refused_in_words(db_session, client, esta
     assert photos_of(db, cam.id) == 30 and db.get(Camera, cam.id).spypoint_id == "sp-A"
 
     # A spot with no camera has nothing to move.
-    assert refused({"moved_on": day, "name": "Old waterhole"})[0] == 200
+    got = client.post(url, headers=head, json={"moved_on": day, "name": "Old waterhole"})
+    assert (got.status_code, got.json()["old"]["name"], got.json()["camera"]["name"]) == (
+        200, "Old waterhole", "PL18")
     code, why = refused({"moved_on": day, "name": "Older"})
     assert code == 409 and "so there is nothing to move" in why
 
@@ -300,16 +304,32 @@ def test_a_move_can_name_the_camera_that_now_hangs_at_the_old_spot(db_session, c
 
 
 @requires_db
-def test_a_place_keeps_the_name_it_was_given_when_another_camera_takes_it(
-        db_session, client, estate):
+def test_a_camera_renamed_in_the_app_keeps_that_name_at_the_new_spot(db_session, client, estate):
+    """Renamed PL18 in the app while SPYPOINT still says MP14: the card that moved is
+    PL18 and stays PL18. It is not handed back the name it had at the old spot."""
     db, cam, admin = db_session, estate["cam"], estate["admin"]
-    mp14 = upsert_camera(
-        db, estate["estate"].id, SpypointCamera(spypoint_id="sp-B", name="MP14"))
+    cam.name, cam.provider_name, cam.name_is_custom = "PL18", "MP14", True
+    other = upsert_camera(
+        db, estate["estate"].id, SpypointCamera(spypoint_id="sp-B", name="Waterhole"))
     db.commit()
-    got = client.post(f"/api/cameras/{cam.id}/moved", headers=auth(admin),
-                      json={"moved_on": MOVED.isoformat(), "replaced_by": str(mp14.id)})
+    spot_id, head = cam.id, auth(admin)
+    got = client.post(f"/api/cameras/{spot_id}/moved", headers=head,
+                      json={"moved_on": MOVED.isoformat(), "replaced_by": str(other.id)})
     assert got.status_code == 200, got.text
+    assert (got.json()["old"]["name"], got.json()["camera"]["name"]) == ("Waterhole", "PL18")
     db.expire_all()
-    spot = db.get(Camera, cam.id)
-    assert (spot.name, spot.provider_name, spot.name_is_custom, spot.spypoint_id) == (
-        "MP14-waterhole", "MP14", True, "sp-B")
+    spot = db.get(Camera, spot_id)
+    pl18 = db.scalar(select(Camera).where(Camera.spypoint_id == "sp-A"))
+    assert (spot.name, spot.name_is_custom, spot.spypoint_id) == ("Waterhole", False, "sp-B")
+    assert (pl18.name, pl18.provider_name, pl18.name_is_custom) == ("PL18", "MP14", True)
+    assert (photos_of(db, spot.id), photos_of(db, pl18.id)) == (27, 3)
+    # The fetch still knows it as MP14 and leaves the name alone.
+    fetched = upsert_camera(
+        db, estate["estate"].id, SpypointCamera(spypoint_id="sp-A", name="MP14"))
+    assert (fetched.id, fetched.name) == (pl18.id, "PL18")
+
+    # With no camera at the old spot it is the same: the camera keeps its name.
+    got = client.post(f"/api/cameras/{pl18.id}/moved", headers=head, json={
+        "moved_on": (MOVED + timedelta(days=2)).isoformat(), "name": "Ridge"})
+    assert got.status_code == 200, got.text
+    assert (got.json()["old"]["name"], got.json()["camera"]["name"]) == ("Ridge", "PL18")

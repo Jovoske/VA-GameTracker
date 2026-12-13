@@ -298,8 +298,7 @@ def _fetch_held():
 
 class MovedBody(CameraNameBody):
     # The first day at the new spot. The old spot is called `name` from now, or it is
-    # where the camera `replaced_by` now stands (and keeps the name it was given, or
-    # else takes that camera's).
+    # where the camera `replaced_by` now stands, under that camera's name.
     moved_on: date
     name: str | None = None
     replaced_by: uuid.UUID | None = None
@@ -315,7 +314,7 @@ def camera_moved(
     """The camera stands at another spot from a day on. Admins only.
 
     What it saw before that day stays with the old spot, under the name given, out
-    of tonight's plan; the camera starts again at the new one under its own name
+    of tonight's plan; the camera starts again at the new one under the name it has
     (app.spots). Without this the new spot was judged on the old one's animals.
     """
     if body.replaced_by == camera_id:
@@ -332,24 +331,25 @@ def camera_moved(
             raise HTTPException(422, t("cameras.moved_future"))
         if not spots.photos_before(db, camera, body.moved_on):
             raise HTTPException(409, t("cameras.moved_nothing_before", name=camera.name))
-        own = spots.device_name(camera)
         if other is not None:
             if not spots.has_device(other):
                 raise HTTPException(409, t("cameras.no_device", name=other.name))
             if spots.stood_elsewhere(db, other, night_key_start(body.moved_on)):
                 raise HTTPException(409, t(
                     "cameras.replaces_earlier", name=other.name, spot=camera.name))
-            # The name somebody gave the place stays; otherwise it is the one the
-            # camera hanging there now goes by.
-            kept = camera.name_is_custom and camera.name.lower() != own.lower()
-            old_name = camera.name if kept else other.name
+            old_name = other.name
         else:
             old_name = body.name
             _name_free(db, user, old_name, camera.id)
-        if old_name.lower() == own.lower():
-            raise HTTPException(409, t("cameras.moved_same_name", name=own))
-        _name_free(db, user, own, *ids)
-        new = spots.move_to_new_spot(db, camera, body.moved_on, old_name)
+        # Both cameras keep the name they have. Only when the old spot is given the
+        # camera's very name does the camera go back to what it calls itself.
+        keeps = old_name.lower() != camera.name.lower()
+        if not keeps:
+            own = spots.device_name(camera)
+            if own.lower() == old_name.lower():
+                raise HTTPException(409, t("cameras.moved_same_name", name=own))
+            _name_free(db, user, own, *ids)
+        new = spots.move_to_new_spot(db, camera, body.moved_on, old_name, keep_name=keeps)
         if other is not None:
             spots.take_over_spot(db, other, camera)
         return {"old": {"id": str(camera.id), "name": camera.name},

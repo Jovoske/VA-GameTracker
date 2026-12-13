@@ -412,12 +412,13 @@ const sayWhy = (e: unknown) => {
  *  where one of `others` hangs now and carries on under that one's name (backend
  *  app/spots.py). */
 function MovedForm({ camera, others, onDone, onClose }: { camera: Camera; others: Camera[]; onDone: (said: string) => void; onClose: () => void }) {
-  const own = camera.provider_name || camera.name
   const [day, setDay] = useState(todayIso)
-  // The name somebody gave the place stays with it.
-  const given = camera.name_is_custom && camera.name !== own ? camera.name : ''
-  const [name, setName] = useState(given)
+  const [name, setName] = useState('')
   const [other, setOther] = useState('')
+  // The camera keeps the name it has. Only when the old spot is given that very
+  // name does the camera go back to what the provider calls it.
+  const takesName = !other && name.trim().toLowerCase() === camera.name.toLowerCase()
+  const after = takesName ? camera.provider_name || camera.name : camera.name
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const id = `camera-moved-${camera.id}`
@@ -468,8 +469,8 @@ function MovedForm({ camera, others, onDone, onClose }: { camera: Camera; others
         </div>
       )}
       <p className="field-hint">{other
-        ? t('cameras.movedHintReplaced', { name: own, other: given || (others.find((o) => o.id === other)?.name ?? '') })
-        : t('cameras.movedHint', { name: own })}</p>
+        ? t('cameras.movedHintReplaced', { name: after, other: others.find((o) => o.id === other)?.name ?? '' })
+        : t('cameras.movedHint', { name: after })}</p>
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="btn-row">
         <button className="btn btn--small" type="submit" disabled={saving || !day || (!other && !name.trim())}>

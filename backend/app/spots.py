@@ -59,7 +59,7 @@ def has_device(camera: Camera) -> bool:
 
 
 def device_name(camera: Camera) -> str:
-    """What the camera calls itself: the name its row takes at a new spot."""
+    """What the camera calls itself, at the provider."""
     return camera.provider_name or camera.name
 
 
@@ -95,18 +95,26 @@ def _hand_over(db: Session, src: Camera, dst: Camera) -> None:
     dst.import_failures = failures
 
 
-def move_to_new_spot(db: Session, camera: Camera, moved_on: date, old_name: str) -> Camera:
+def move_to_new_spot(db: Session, camera: Camera, moved_on: date, old_name: str,
+                     *, keep_name: bool = True) -> Camera:
     """The camera stands somewhere else from `moved_on`. Returns its new row.
 
     `camera` stays the old place under `old_name`: its photos up to that day, its
     stands, its spot on the map; no device, and retired, so it is out of tonight's
-    plan. The new row has the device, the camera's own name, the provider's position
-    and the photos from that day. The caller has checked the names and the day.
+    plan. The new row has the device, the provider's position and the photos from
+    that day, under the name the camera has now: whoever says it moved is looking at
+    that name (PL18), wherever it was changed. Only when the old place takes that
+    very name (`keep_name` false) does the camera go back to what it calls itself.
+    The caller has checked the names and the day.
     """
     cut = night_key_start(moved_on)
-    name = device_name(camera)
+    if keep_name:
+        name, provider, custom = camera.name, camera.provider_name, camera.name_is_custom
+    else:
+        name = provider = device_name(camera)
+        custom = False
     new = Camera(
-        estate_id=camera.estate_id, name=name, provider_name=name, name_is_custom=False,
+        estate_id=camera.estate_id, name=name, provider_name=provider, name_is_custom=custom,
         active=camera.active, altitude_m=None,
     )
     if geo.plausible_position(camera.provider_lat, camera.provider_lon):

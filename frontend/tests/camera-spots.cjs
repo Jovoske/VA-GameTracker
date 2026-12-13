@@ -29,7 +29,7 @@ const assert=require('node:assert/strict');
    if(p==='/api/cameras/c1/moved'){
     const body=JSON.parse(req.postData());posts.push([p,body]);
     if(body.name==='MP14')return json({detail:'Another camera is already called MP14. Pick another name.'},409);
-    if(body.replaced_by){cameras=[{...cameras[0],provider_name:'MP14'},cam('c3','PL18',{image_count:3})];return json({old:{id:'c1',name:'MP14-waterhole'},camera:{id:'c3',name:'PL18'}})}
+    if(body.replaced_by){cameras=[cam('c1','MP14'),cam('c3','MP14-waterhole',{provider_name:'PL18',name_is_custom:true,image_count:3})];return json({old:{id:'c1',name:'MP14'},camera:{id:'c3',name:'MP14-waterhole'}})}
     cameras=[{...cameras[0],provider_name:body.name,has_device:false,retired_at:new Date().toISOString(),health:{...ok,status:'retired',detail:'Retired',producing:false}},
      cameras[1],cam('c3','PL18',{image_count:3})];
     return json({old:{id:'c1',name:body.name},camera:{id:'c3',name:'PL18'}});
@@ -60,8 +60,9 @@ const assert=require('node:assert/strict');
  const day=moved.getByLabel('First day at the new spot'),old=moved.getByLabel('Name for the old spot');
  assert.equal(await day.inputValue(),today,'today, until somebody says another day');
  assert.equal(await day.getAttribute('max'),today,'never a day to come');
- assert.equal(await old.inputValue(),'MP14-waterhole','the name it was given stays with the old spot');
- assert.match(await moved.innerText(),/Photos from before that day stay with the old spot\. The camera starts again as PL18\./);
+ assert.equal(await old.inputValue(),'','no guess at what the old spot is called');
+ assert.equal(await moved.getByRole('button',{name:'Save'}).isDisabled(),true);
+ assert.match(await moved.innerText(),/Photos from before that day stay with the old spot\. The camera starts again as MP14-waterhole\./,'the camera keeps the name it has');
  const at=moved.getByLabel('At the old spot now');
  assert.deepEqual(await at.locator('option').allInnerTexts(),['No camera','MP14'],'the other cameras that could hang there');
  // A refusal is said in the server's words, and nothing changes.
@@ -71,6 +72,7 @@ const assert=require('node:assert/strict');
  assert.equal(await moved.getByRole('alert').innerText(),'Could not save that. Another camera is already called MP14. Pick another name.');
  assert.equal(await page.locator('article.cam-card').count(),2);
  await old.fill(' MP14-waterhole ');
+ assert.match(await moved.innerText(),/The camera starts again as PL18\./,'the old spot takes that name, so the camera goes by its own');
  await day.fill('2026-12-10');
  await moved.getByRole('button',{name:'Save'}).click();
  await card(page,'PL18').waitFor();
@@ -115,12 +117,13 @@ const assert=require('node:assert/strict');
  const both=page.getByRole('form',{name:'MP14-waterhole moved to a new spot'});
  await both.getByLabel('At the old spot now').selectOption({label:'MP14'});
  assert.equal(await both.getByLabel('Name for the old spot').count(),0,'the old spot needs no name: it has a camera');
- assert.match(await both.innerText(),/Photos from before that day stay at the old spot, which carries on as MP14-waterhole\. The camera starts again as PL18\./);
+ assert.match(await both.innerText(),/Photos from before that day stay at the old spot, which carries on as MP14\. The camera starts again as MP14-waterhole\./,'both cameras keep their names');
  await both.getByLabel('First day at the new spot').fill('2026-12-10');
  await both.getByRole('button',{name:'Save'}).click();
- await card(page,'PL18').waitFor();
+ await both.waitFor({state:'detached'});
  assert.deepEqual(posts.at(-1),['/api/cameras/c1/moved',{moved_on:'2026-12-10',replaced_by:'c2'}]);
- assert.deepEqual(await page.locator('article.cam-card h2').allInnerTexts(),['MP14-waterhole','PL18']);
+ assert.equal(await page.locator('span.sr-only[role=status]').innerText(),'Moved. MP14 keeps its photos; MP14-waterhole starts again.');
+ assert.deepEqual(await page.locator('article.cam-card h2').allInnerTexts(),['MP14','MP14-waterhole']);
  assert.equal(await page.locator('.cam-retired').count(),0,'the old spot has a camera: it stays in the plan');
  await page.close();
 
