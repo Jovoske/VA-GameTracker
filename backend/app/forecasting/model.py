@@ -719,22 +719,25 @@ def _tonight_conditions(now: datetime, *, night: date | None = None) -> dict:
 
 
 def _reason(top: dict) -> str:
-    """The sentence under the place: what the camera saw on the nights it is judged
-    on. "Seen 6 of the last 14 nights" only when all fourteen were watched; with some
-    left out it names the nights that count."""
-    if not top["active_nights"]:
-        return t("tonight.reason.unwatched", of=LATELY_NIGHTS)
-    if top["active_nights"] < LATELY_NIGHTS:
-        return t("tonight.reason.watched", species=top["species"], n=top["nights_present"],
-                 total=top["active_nights"], of=LATELY_NIGHTS)
-    return t("tonight.reason", species=top["species"], n=top["nights_present"],
-             total=top["active_nights"])
+    """The sentence under the place, with every one of the last LATELY_NIGHTS nights
+    accounted for: the nights the animal came, out of all of them, then the nights
+    that are not counted and why ("3 nights are not counted: the camera sent no
+    photos"). "Seen 11 of the 11 nights watched here in the last 14" left a hunter
+    asking 14 what, and watched how (12 Dec 2026)."""
+    of = LATELY_NIGHTS
+    text = t("tonight.reason", species=top["species"], n=top["nights_present"], of=of)
+    skipped = of - top["active_nights"]
+    if not skipped:
+        return text
+    unchecked = top["lately_unchecked"]
+    why = ("tonight.reason.unchecked" if unchecked >= skipped
+           else "tonight.reason.both" if unchecked else "tonight.reason.no_photos")
+    return f"{text} {t('tonight.reason.skipped', n=skipped, why=t(why))}"
 
 
 def _factors(top: dict, cond: dict) -> list[dict]:
     out = []
     of = LATELY_NIGHTS
-    unwatched = of - top["active_nights"]
     overall = {"n": top["overall_present"], "total": top["overall_nights"]}
     # Nights before the last fourteen: without any, overall is the same nights again.
     older = top["overall_nights"] > top["active_nights"]
@@ -760,15 +763,10 @@ def _factors(top: dict, cond: dict) -> list[dict]:
         out.append({"text": text, "impact": "•"})
         if older:
             out.append({"text": t("tonight.factor.overall", **overall), "impact": "•"})
+    # The nights left out of a camera that can be judged are in the sentence under
+    # the place (_reason), with why: not said again here.
     if not top.get("producing", True):
         out.append({"text": t("tonight.factor.not_sending"), "impact": "•"})
-    elif top["judgeable"] and unwatched:
-        # Left out, not counted as empty, and said so.
-        if top["lately_unchecked"]:
-            text = t("tonight.factor.unchecked", n=top["lately_unchecked"], of=of)
-        else:
-            text = t("tonight.factor.not_watched", n=unwatched, of=of)
-        out.append({"text": text, "impact": "•"})
     # Moon/weather are handled by the data-driven tonight drivers (condition_reasons),
     # so they're not hardcoded here — keeps the "why" consistent with the learned patterns.
     w = top["best_window"]

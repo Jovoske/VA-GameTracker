@@ -113,7 +113,7 @@ def test_a_visit_either_side_of_midnight_is_one_night(db_session, estate):
     rec = out["recommended"]
     assert (rec["nights_present"], rec["active_nights"]) == (8, 14)
     assert (rec["overall_present"], rec["overall_nights"]) == (8, 20)
-    assert rec["reason"] == "Wild boar seen 8 of the last 14 nights at this camera."
+    assert rec["reason"] == "Wild boar seen on 8 of the last 14 nights at this camera."
     assert out["factors"][0] == {
         "text": "Coming more often lately than overall: 8 of 20 nights in all.", "impact": "++"}
     assert out["nights_of_data"] == 20
@@ -307,12 +307,13 @@ def test_nights_the_ai_has_not_checked_are_left_out_not_counted_empty(db_session
     assert (rec["overall_present"], rec["overall_nights"]) == (12, 23)
     assert rec["probability"] == pytest.approx(0.57)  # no penalty for an unread week
     assert out["verdict"] == "BEST_ODDS"
-    assert rec["reason"] == "Wild boar seen 4 of the 7 nights watched here in the last 14."
-    assert [f["text"] for f in out["factors"][:2]] == [
-        "Coming about as often as overall: 12 of 23 nights in all.",
-        "Photos from 7 of the last 14 nights are still being checked, so those nights are "
-        "not counted yet.",
-    ]
+    # Every one of the fourteen is accounted for, in words: none is "watched".
+    assert rec["reason"] == (
+        "Wild boar seen on 4 of the last 14 nights at this camera. "
+        "7 nights are not counted: its photos are still being checked.")
+    assert out["factors"][0]["text"] == (
+        "Coming about as often as overall: 12 of 23 nights in all.")
+    assert not any("checked" in f["text"] for f in out["factors"])  # said once, above
     assert out["exposure"] == {
         "excluded_nights": 7, "note": "7 nights at Cerro left out: photos not checked yet."}
     changed = whats_changed(db_session)
@@ -334,7 +335,7 @@ def test_a_quiet_fortnight_that_was_watched_is_quiet(db_session, estate):
     assert out["verdict"] == "QUIET"
     assert out["recommended"]["probability"] == 0.0
     assert out["recommended"]["reason"] == (
-        "Wild boar seen 0 of the last 14 nights at this camera.")
+        "Wild boar seen on 0 of the last 14 nights at this camera.")
     assert out["factors"][0] == {
         "text": "Coming less often lately than overall: 8 of 30 nights in all.", "impact": "--"}
 
@@ -364,7 +365,7 @@ def test_a_spot_gone_cold_does_not_keep_the_headline_on_its_year(db_session, est
     out = forecast_tonight(db_session, species_ids=["red_deer"])
     rec = out["recommended"]
     assert rec["camera"] == "PL19"
-    assert rec["reason"] == "Red deer seen 6 of the last 14 nights at this camera."
+    assert rec["reason"] == "Red deer seen on 6 of the last 14 nights at this camera."
     assert out["verdict"] == "WORTH_A_LOOK"
     # The waterhole watched six of the last fourteen (10 to 14 nights ago, and one
     # since): too few to say how it is now, whatever its year.
@@ -392,7 +393,7 @@ def test_a_busy_year_and_nothing_for_a_fortnight_is_quiet(db_session, estate):
     out = forecast_tonight(db_session)
     assert out["verdict"] == "QUIET"
     assert out["recommended"]["reason"] == (
-        "Red deer seen 0 of the last 14 nights at this camera.")
+        "Red deer seen on 0 of the last 14 nights at this camera.")
     assert out["factors"][0] == {
         "text": "Coming less often lately than overall: 49 of 80 nights in all.", "impact": "--"}
     assert out["where"][0]["classes"] == []
@@ -417,7 +418,7 @@ def test_the_animal_coming_now_is_the_one_named(db_session, estate):
     out = forecast_tonight(db_session)
     rec = out["recommended"]
     assert (rec["species"], rec["runner_up"]) == ("Roe deer", "Wild boar")
-    assert rec["reason"] == "Roe deer seen 7 of the last 14 nights at this camera."
+    assert rec["reason"] == "Roe deer seen on 7 of the last 14 nights at this camera."
     assert out["verdict"] == "BEST_ODDS"
     assert rec["classes"] == [{"label": "Roe deer", "visits": 7, "photos": 7}]
     assert [(o["species"], o["nights_present"]) for o in out["overall"]] == [("Wild boar", 47)]
@@ -430,7 +431,7 @@ def test_too_few_nights_watched_lately_says_so_and_ranks_on_what_was_seen(db_ses
     sparse = camera(db_session, estate, "Loma")
     lucky = camera(db_session, estate, "Vega")
     watched(db_session, sparse, 40, 20)
-    for n in (2, 6, 10, 14):  # a frame every fourth night: the gaps are not watched
+    for n in (2, 6, 10, 14):  # a frame every fourth night: the gaps are not counted
         seen(db_session, sparse, ago(n))
     for n in range(20, 41, 2):
         seen(db_session, sparse, ago(n))
@@ -443,9 +444,11 @@ def test_too_few_nights_watched_lately_says_so_and_ranks_on_what_was_seen(db_ses
     assert out["verdict"] == "NO_DATA"
     rec = out["recommended"]
     assert rec["camera"] == "Loma"
-    assert rec["reason"] == "Wild boar seen 4 of the 4 nights watched here in the last 14."
+    assert rec["reason"] == (
+        "Wild boar seen on 4 of the last 14 nights at this camera. "
+        "10 nights are not counted: the camera sent no photos.")
     assert [f["text"] for f in out["factors"][:2]] == [
-        "Only 4 of the last 14 nights watched here: too few to say how it is now.",
+        "Only 4 of the last 14 nights can be counted here: too few to say how it is now.",
         "Overall: seen 15 of 25 nights here.",
     ]
     assert [(w["camera"], w["verdict"]) for w in out["where"]] == [

@@ -78,8 +78,8 @@ type Forecast = {
     best_window: Window
     expect?: string
     classes?: ClassCount[]
-    // Of the last `lately_nights` nights the camera was watching; a plan kept from
-    // before that was sent counted every watched night of the year here.
+    // Of the last `lately_nights` nights, the ones that count (the camera sent photos
+    // and they are checked); a plan kept from before that was sent counted the year here.
     nights_present: number
     active_nights: number
     reason: string
@@ -140,11 +140,16 @@ const hours = (w: Window) => w ? t('tonight.fromTo', { from: w.start ?? hh(w.sta
 const windFor = (w: Wind) => [w.stand, isCall(w.status) && (w.now ? t('wind.now') : w.at_local && t('wind.forTime', { time: w.at_local }))].filter(Boolean).join(', ')
 const estateTime = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
 const visitsOf = (cl: ClassCount) => cl.visits ?? cl.count ?? 0
-/** What a camera saw on the nights it is judged on: "Seen 6 of the last 14 nights".
- *  A plan kept from before the ranking counted the last nights says its year. */
-const seenWords = (f: Forecast, n: number, count: number) =>
-  !f.lately_nights ? t('tonight.seenOf', { n, count })
-    : count > 0 ? t('tonight.seenLately', { n, count }) : t('tonight.notWatchedLately')
+/** What a camera saw lately, every night accounted for: "Seen on 6 of the last 14
+ *  nights (3 not counted)". `counted` is the nights of them the camera can vouch for;
+ *  the rest it sent no photos on, or they are not checked yet. A plan kept from before
+ *  the ranking counted the last nights says its year. */
+const seenWords = (f: Forecast, n: number, counted: number) => {
+  if (!f.lately_nights) return t('tonight.seenOf', { n, count: counted })
+  const skipped = f.lately_nights - counted
+  const seen = t('tonight.seenLately', { n, count: f.lately_nights })
+  return skipped > 0 ? `${seen} (${t('tonight.notCounted', { count: skipped })})` : seen
+}
 
 // A verdict is its word and its icon; the tone (the one accent, amber, or none) is a
 // third channel, never the only one.

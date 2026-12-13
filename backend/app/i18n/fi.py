@@ -150,20 +150,14 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.factor.not_sending": (
         "Kamera ei lähetä nyt kuvia, joten viime yöt puuttuvat."
     ),
-    "tonight.factor.unchecked": (
-        "Kuvia {n}/{of} viime yöltä tarkistetaan vielä, joten niitä ei ole vielä laskettu mukaan."
-    ),
     "tonight.factor.unchecked_few": (
         "Kuvia {n}/{of} viime yöltä tarkistetaan vielä: laskettuja öitä on liian vähän "
         "nykytilanteen arvioimiseen."
     ),
     "tonight.factor.few_watched": (
-        "Kamera valvoi täällä vain {n}/{of} viime yöstä: liian vähän nykytilanteen arvioimiseen."
+        "Vain {n}/{of} viime yöstä voidaan laskea mukaan täällä: liian vähän nykytilanteen "
+        "arvioimiseen."
     ),
-    "tonight.factor.not_watched": {
-        "one": "Kamera ei valvonut täällä {n}/{of} viime yöstä, joten sitä ei lasketa mukaan.",
-        "other": "Kamera ei valvonut täällä {n}/{of} viime yöstä, joten niitä ei lasketa mukaan.",
-    },
     "tonight.factor.more_than_overall": (
         "Käy viime aikoina useammin kuin kaikkiaan: nähty {n}/{total} yönä kaikkiaan."
     ),
@@ -192,13 +186,14 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.none.picked": "Mikään kamera ei ole vielä nähnyt valitsemiasi eläimiä.",
     "tonight.none.sending": "Kuvia lähettävät kamerat eivät ole vielä nähneet eläimiä.",
     "tonight.none.yet": "Ei vielä havaintoja.",
-    "tonight.reason": "{species}: nähty {n}/{total} viime yönä tällä kameralla.",
-    "tonight.reason.watched": (
-        "{species}: nähty {n}/{total} valvottuna yönä tällä kameralla viimeisten {of} yön aikana."
-    ),
-    "tonight.reason.unwatched": (
-        "Kamera ei ole valvonut yhtään yötä viimeisten {of} yön aikana."
-    ),
+    "tonight.reason": "{species}: nähty {n}/{of} viime yönä tällä kameralla.",
+    "tonight.reason.skipped": {
+        "one": "{n} yötä ei lasketa mukaan: {why}.",
+        "other": "{n} yötä ei lasketa mukaan: {why}.",
+    },
+    "tonight.reason.no_photos": "kamera ei lähettänyt kuvia",
+    "tonight.reason.unchecked": "kuvia tarkistetaan vielä",
+    "tonight.reason.both": "kamera ei lähettänyt kuvia tai niitä tarkistetaan vielä",
     "tonight.caveat": (
         "Kamera valvoo koko yön. Sinä olet paikalla muutaman tunnin, joten valitse parhaat tunnit "
         "ja huomioi tuuli."

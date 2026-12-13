@@ -123,21 +123,13 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.factor.not_sending": (
         "Camera is not sending photos right now, so its latest nights are missing."
     ),
-    "tonight.factor.unchecked": (
-        "Photos from {n} of the last {of} nights are still being checked, so those nights are "
-        "not counted yet."
-    ),
     "tonight.factor.unchecked_few": (
         "Photos from {n} of the last {of} nights are still being checked: too few nights "
         "counted to say how it is now."
     ),
     "tonight.factor.few_watched": (
-        "Only {n} of the last {of} nights watched here: too few to say how it is now."
+        "Only {n} of the last {of} nights can be counted here: too few to say how it is now."
     ),
-    "tonight.factor.not_watched": {
-        "one": "{n} of the last {of} nights not watched here, so it is left out.",
-        "other": "{n} of the last {of} nights not watched here, so they are left out.",
-    },
     "tonight.factor.more_than_overall": (
         "Coming more often lately than overall: {n} of {total} nights in all."
     ),
@@ -165,11 +157,14 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.none.picked": "No camera has seen the animals you picked yet.",
     "tonight.none.sending": "The cameras that are sending have not seen any animals yet.",
     "tonight.none.yet": "No sightings yet.",
-    "tonight.reason": "{species} seen {n} of the last {total} nights at this camera.",
-    "tonight.reason.watched": (
-        "{species} seen {n} of the {total} nights watched here in the last {of}."
-    ),
-    "tonight.reason.unwatched": "No night watched at this camera in the last {of}.",
+    "tonight.reason": "{species} seen on {n} of the last {of} nights at this camera.",
+    "tonight.reason.skipped": {
+        "one": "{n} night is not counted: {why}.",
+        "other": "{n} nights are not counted: {why}.",
+    },
+    "tonight.reason.no_photos": "the camera sent no photos",
+    "tonight.reason.unchecked": "its photos are still being checked",
+    "tonight.reason.both": "the camera sent no photos, or they are still being checked",
     "tonight.caveat": (
         "The camera watches all night. You will be there a few hours, so pick the best hours "
         "and mind the wind."
