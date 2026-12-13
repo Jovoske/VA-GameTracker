@@ -101,6 +101,9 @@ How the app says things, in every language:
   midnight", never "your cameras". "Your" is kept for what is the person's own and
   has to be told from somebody else's: their sit, their stand tonight, their scent,
   their phone, their note, their password.
+- Only what is needed to read the screen. A note under a chart is one short line
+  ("Usual is each camera's own average. Days a camera sent no photos are left out."),
+  not the method; the method is in `docs/06-forecasting.md`.
 - A night counts when the camera was working or sending photos. The app never says a
   night was "watched": say what happened ("the camera sent no photos").
 - "Visits per camera per night", not "camera-night"; "unlikely to be chance", not
