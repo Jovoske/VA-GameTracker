@@ -142,6 +142,39 @@ def test_too_few_nights_or_visits_is_no_level():
     assert (out["weeks"][-1]["level"], out["weeks"][-1]["why"]) == (None, "few_visits")
 
 
+def test_only_the_cameras_that_have_seen_the_animal_are_counted():
+    """The plan narrowed to ibex. Risco had one in October and three these last two
+    weeks; Puente and Charca, counted every night, never had one. Their nights are
+    not ibex nights: they would bury the one camera that says something."""
+    def never() -> dict:
+        return {**evidence([0] * WEEKS), "species": {"ibex": {"nights": {}}}}
+
+    risco = evidence([0] * WEEKS)
+    risco["species"] = {"ibex": {"nights": {ago(2): 2, ago(9): 1, ago(50): 1}}}
+    out = weekly_activity(
+        [cam("Risco"), cam("Puente"), cam("Charca")],
+        {"Risco": risco, "Puente": never(), "Charca": never()}, TONIGHT)
+    now = out["weeks"][-1]
+    assert (now["visits"], now["nights"], now["cameras"]) == (2, 7, 1)
+    # Four visits in eight weeks is nothing to call a level off; the visits and the
+    # counted nights of every week are there, for the chart to draw as they are.
+    assert (now["level"], now["why"]) == (None, "few_visits")
+    assert [w["visits"] for w in out["weeks"]][::-1] == [2, 1, 0, 0, 0, 0, 0, 1]
+    assert all((w["nights"], w["cameras"]) == (7, 1) for w in out["weeks"])
+    assert out["too_new"] == []
+
+    # One long before these weeks is enough to be a camera that has seen it: its
+    # eight weeks with none are ibex's eight weeks.
+    once = evidence([0] * WEEKS)
+    once["species"] = {"ibex": {"nights": {ago(200): 1}}}
+    out = weekly_activity([cam("Risco"), cam("Puente")],
+                          {"Risco": once, "Puente": never()}, TONIGHT)
+    assert [(w["visits"], w["nights"], w["cameras"]) for w in out["weeks"]] == [(0, 7, 1)] * WEEKS
+
+    # No camera has ever had one: nothing to draw.
+    assert weekly_activity([cam("Puente")], {"Puente": never()}, TONIGHT) is None
+
+
 def test_every_camera_new_is_said_and_no_camera_at_all_is_nothing():
     out = weekly_activity([cam("Puente")], {"Puente": evidence([4] + [None] * 7)}, TONIGHT)
     assert out["this"] == {"why": "new"}

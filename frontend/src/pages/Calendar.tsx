@@ -87,6 +87,7 @@ const seenWords = (s: Seen) => {
   return t(pct > 0 ? 'cal.seen.more' : 'cal.seen.fewer', { pct: fmtNumber(Math.abs(pct)) })
 }
 const monthVerdict = (m: Month) => (m.level == null ? t(MONTH_WHY[m.why ?? ''] ?? 'weeks.why.few_nights') : against(m.level))
+const visitsOf = (m: Month) => (m.visits ? t('common.visits', { count: fmtNumber(m.visits) }) : t('weeks.none'))
 
 type Pick = { kind: Kind } | { month: number }
 
@@ -102,9 +103,15 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
   const period = pick && 'kind' in pick ? sp.periods.find((p) => p.kind === pick.kind) : undefined
   const month = pick && 'month' in pick ? sp.months.find((m) => m.month === pick.month) : undefined
 
-  const top = Math.max(1.5, ...sp.months.map((m) => m.level ?? 0))
+  // No month can be compared with usual (a rare animal, or cameras put up this
+  // autumn): the bars are then the visits themselves, as on Tonight's week chart.
+  const plain = !sp.months.some((m) => m.level != null)
+  const top = plain ? Math.max(1, ...sp.months.map((m) => m.visits)) : Math.max(1.5, ...sp.months.map((m) => m.level ?? 0))
   const usualAt = (1 / top) * 100
   const counted = sp.months.filter((m) => m.nights > 0)
+  /** How tall a month's bar is, 0 to 100, or null for a month with no bar. */
+  const height = (m: Month) => (plain ? (m.nights > 0 ? (m.visits / top) * 100 : null) : m.level == null ? null : (m.level / top) * 100)
+  const said = (m: Month) => (m.nights === 0 ? t('weeks.why.no_photos') : plain ? visitsOf(m) : monthVerdict(m))
 
   // The months, under the lanes and again under the bars: J F M A M J J A S O N D.
   const axis = (
@@ -138,11 +145,12 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
       <h3 className="cal-sub">{t('cal.onCameras')}</h3>
       {sp.visits === 0 ? <p className="cal-none">{t('cal.notSeen', { name: sp.name })}</p> : (
         <>
-          <p className="cal-sub-note">{t('cal.onCamerasSub')}</p>
+          <p className="cal-sub-note">{t(plain ? 'cal.onCamerasPlain' : 'cal.onCamerasSub')}</p>
           <div className="cal-strip" data-grown={grown}>
-            <span className="cal-usual" style={{ bottom: `${usualAt}%` }} aria-hidden="true" />
+            {!plain && <span className="cal-usual" style={{ bottom: `${usualAt}%` }} aria-hidden="true" />}
             {sp.months.map((m) => {
-              const label = `${cap(monthName(m.month))}: ${m.nights ? monthVerdict(m) : t('weeks.why.no_photos')}`
+              const h = height(m)
+              const label = `${cap(monthName(m.month))}: ${said(m)}`
               return (
                 <button
                   key={m.month}
@@ -153,8 +161,8 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
                   title={label}
                   onClick={() => setPick({ month: m.month })}
                 >
-                  {m.level != null
-                    ? <span className="bar-y cal-bar" style={{ height: `${(m.level / top) * 100}%` }} />
+                  {h != null
+                    ? <span className="bar-y cal-bar" style={{ height: `${h}%` }} />
                     : m.nights > 0 && <span className="cal-dash" aria-hidden="true">–</span>}
                 </button>
               )
@@ -170,11 +178,14 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
           <p className="cal-detail-head"><strong>{t(KIND[period.kind].label)}</strong><span>{range(period)}</span></p>
           <p className={`cal-status${period.now ? ' cal-status--now' : ''}`}>{status(period)}</p>
           <p>{t(KIND[period.kind].about)}</p>
-          <p>
-            {seenWords(period.seen)}
-            {period.seen.nights > 0 && ` ${t('cal.seen.counted', { count: period.seen.nights, visits: t('common.visits', { count: fmtNumber(period.seen.visits) }) })}`}
-          </p>
-          {period.young && (
+          {/* An animal the cameras never had: the line above the months says so, once. */}
+          {sp.visits > 0 && (
+            <p>
+              {seenWords(period.seen)}
+              {period.seen.nights > 0 && ` ${t('cal.seen.counted', { count: period.seen.nights, visits: t('common.visits', { count: fmtNumber(period.seen.visits) }) })}`}
+            </p>
+          )}
+          {sp.visits > 0 && period.young && (
             <p>
               {period.young.visits > 0
                 ? t('cal.young.seen', { label: period.young.label, months: fmtList(period.young.months.map((m) => monthName(m))), visits: t('common.visits', { count: fmtNumber(period.young.visits) }) })
@@ -186,7 +197,7 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
       {month && (
         <div className="cal-detail" role="status">
           <p className="cal-detail-head"><strong>{cap(monthName(month.month))}</strong></p>
-          <p>{month.nights ? monthVerdict(month) : t('weeks.why.no_photos')}</p>
+          {!(plain && month.nights > 0) && <p>{said(month)}</p>}
           {month.nights > 0 && (
             <p>{`${t('common.visits', { count: fmtNumber(month.visits) })} · ${t('weeks.counted', { count: month.nights, cameras: t('animals.cameras', { count: month.cameras }) })}`}</p>
           )}
@@ -203,7 +214,7 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
                 <th scope="col">{t('weeks.col.visits')}</th>
                 <th scope="col">{t('nav.cameras')}</th>
                 <th scope="col">{t('weeks.col.nights')}</th>
-                <th scope="col">{t('weeks.col.usual')}</th>
+                {!plain && <th scope="col">{t('weeks.col.usual')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -213,7 +224,7 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
                   <td>{fmtNumber(m.visits)}</td>
                   <td>{fmtNumber(m.cameras)}</td>
                   <td>{fmtNumber(m.nights)}</td>
-                  <td title={m.level == null ? monthVerdict(m) : undefined}>{m.level == null ? '–' : signed(m.level)}</td>
+                  {!plain && <td title={m.level == null ? monthVerdict(m) : undefined}>{m.level == null ? '–' : signed(m.level)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -222,7 +233,7 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
       )}
 
       <p className="aw-note">{t('cal.noteDates')}</p>
-      {sp.visits > 0 && <p className="aw-note">{t('cal.noteCameras')}</p>}
+      {sp.visits > 0 && <p className="aw-note">{t(plain ? 'cal.notePlain' : 'cal.noteCameras')}</p>}
     </div>
   )
 }

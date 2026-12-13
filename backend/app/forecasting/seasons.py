@@ -15,7 +15,10 @@ The cameras' side follows the week chart on Tonight (weeks.py):
   visits its cameras had over what those cameras usually see of that animal on that
   many nights in their other months. So is a period's: the nights inside it against
   the same cameras' nights outside it.
-- Too little to go on is no level, and says which way.
+- Too little to go on is no level, and says which way. The visits and the counted
+  nights are still there, and the page draws those.
+- An animal's year is read off the cameras that have seen it: a camera that never
+  had an ibex says nothing about ibex.
 """
 from __future__ import annotations
 
@@ -127,11 +130,13 @@ def _md(md: tuple[int, int]) -> str:
 def species_year(species_id: str, watched: dict, visits: dict, young: dict, today: date) -> dict:
     """One species' periods and months. `watched[camera]` is the nights that count,
     `visits[camera][night]` this species' visits, `young[night]` those of them with
-    young at heel (every camera together)."""
+    young at heel (every camera together). Only the cameras that saw the species on a
+    night that counts are read."""
     seen = {
         c: {n: v for n, v in visits.get(c, {}).items() if n in nights}
         for c, nights in watched.items()
     }
+    watched = {c: nights for c, nights in watched.items() if any(seen[c].values())}
 
     def cells(bucket_of) -> dict:
         out: dict = {}

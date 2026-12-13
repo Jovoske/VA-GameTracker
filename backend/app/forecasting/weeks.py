@@ -21,7 +21,11 @@ cameras saw over everything they would usually have seen: 1.0 is a usual week, 1
   to compare with yet, so it is left out of that week's level (and named, for the last
   week, as too new). Its visits still show in the week's count.
 - A week with too few counted nights, or cameras that usually see next to nothing, is
-  not given a level at all: a ratio off three visits is noise.
+  not given a level at all: a ratio off three visits is noise. Its visits and counted
+  nights are still there, and with no level in any week the chart draws those.
+- Only the cameras that have seen the animals at all are counted. With the plan
+  narrowed to ibex, the twelve cameras that never had one say nothing about ibex:
+  their nights would only bury the one camera that does.
 """
 from __future__ import annotations
 
@@ -90,7 +94,8 @@ def weekly_activity(cams: list, ev: dict, tonight: date) -> dict | None:
 
     `ev` is the plan's own evidence (model._evidence): per camera, the nights that
     count and its visits per species and night, already narrowed to the animals the
-    plan is about. None when no camera counted a night in the window."""
+    plan is about. A camera that has not had one of those animals in all of it is
+    left out. None when no camera that has counted a night in the window."""
     first = tonight - timedelta(days=WEEK_NIGHTS * WEEKS)
     nights: dict = {}
     visits: dict = {}
@@ -103,6 +108,8 @@ def weekly_activity(cams: list, ev: dict, tonight: date) -> dict | None:
         for sp in e["species"].values():
             for night, n in sp["nights"].items():
                 per_night[night] = per_night.get(night, 0) + n
+        if not any(per_night.values()):
+            continue
         n_w, v_w = [0] * WEEKS, [0] * WEEKS
         for night in e["watched"]:
             if not first <= night < tonight:

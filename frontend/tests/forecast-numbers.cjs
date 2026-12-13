@@ -3,7 +3,8 @@
 // the cameras were sending photos, the track record is graded per verdict, a camera left
 // out of the ranking says so, the places are judged on the last nights with what they
 // are usually like in a list of its own ("Most visited overall"), and the last seven
-// nights stand against the weeks before them in a chart; Insights states a weather finding only when it beat the
+// nights stand against the weeks before them in a chart (the visits themselves when
+// there is too little to compare); Insights states a weather finding only when it beat the
 // shuffle test, reads the makeup in visits and pages a class's photos; an admin can
 // retire a camera and a member can't.
 // Run like map-and-stands.cjs (BASE_URL, PW_CHANNEL).
@@ -149,6 +150,37 @@ const assert=require('node:assert/strict');
  assert.equal(await page.locator('#tn-weeks-h').count(),0,'a plan from before the chart has none');
  await page.close();
  plan=newer;
+ // A rare animal (the plan narrowed to ibex, at the one camera that has had one): no
+ // week can be compared with usual, so the same bars are the visits themselves.
+ plan={...plan,activity:{week_nights:7,this:{why:'few_visits'},too_new:[],weeks:[[0,7],[1,7],[0,7],[0,0],[2,6],[0,7],[1,7],[3,7]]
+  .map(([visits,nights],i)=>({...newer.activity.weeks[i],visits,nights,cameras:nights?1:0,compared:nights?1:0,level:null,why:nights?'few_visits':'no_photos'}))}};
+ page=await newPage();
+ await page.goto(base+'/');
+ await page.locator('.tn-verdict-label').waitFor();
+ const rare=page.locator('#tn-weeks-h').locator('..');
+ const rareText=await rare.innerText();
+ assert.match(rareText,/Activity this week\s*Last 7 nights\s*3 visits\s*Visits in 3 of the 6 weeks before\./);
+ assert.match(rareText,/6 Dec to 12 Dec\s*3 visits · 7 nights counted across 1 camera/);
+ assert.match(rareText,/Too little to compare with usual, so the bars are the visits each week\. Nights a camera sent no photos/);
+ assert.doesNotMatch(rareText,/Too few visits to compare|Usual is what each camera/);
+ assert.equal(await rare.locator('.aw-line, .aw-usual').count(),0,'no "usual" to read the bars against');
+ const rcols=await rare.locator('.aw-col').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.aw-bar');return {label:c.getAttribute('aria-label'),bar:b?getComputedStyle(b).backgroundColor:null,h:b?b.offsetHeight:0}}));
+ assert.equal(rcols.length,8);
+ assert.equal(rcols[7].label,'6 Dec to 12 Dec: 3 visits');assert.equal(rcols[0].label,'18 Oct to 24 Oct: No visits');
+ assert.equal(rcols[3].label,'8 Nov to 14 Nov: No camera sent photos these nights');assert.equal(rcols[3].bar,null,'a week with no photos has no bar');
+ assert.ok(rcols[7].h>rcols[4].h&&rcols[4].h>rcols[1].h&&rcols[1].h>rcols[0].h&&rcols[0].h<=2,'a bar is as tall as its visits, a week with none a tick');
+ assert.equal(rcols.filter(c=>c.bar===rcols[7].bar).length,1,'only this week wears the accent');
+ assert.deepEqual(await rare.locator('.aw-value').allInnerTexts(),['3']);
+ await rare.locator('.aw-col').nth(4).click();
+ assert.match(await rare.locator('.aw-detail').innerText(),/^15 Nov to 21 Nov\s*2 visits · 6 nights counted across 1 camera$/);
+ assert.deepEqual(await rare.locator('.aw-value').allInnerTexts(),['2','3']);
+ await rare.locator('.aw-col').nth(3).click();
+ assert.match(await rare.locator('.aw-detail').innerText(),/^8 Nov to 14 Nov\s*No camera sent photos these nights\s*0 visits$/);
+ await rare.getByText('Week by week').click();
+ assert.deepEqual(await rare.locator('.aw-table thead th').allInnerTexts(),['Week from','Visits','Cameras','Nights counted']);
+ assert.equal(await rare.locator('.aw-table tbody tr').first().evaluate(r=>[...r.children].map(c=>c.textContent).join('|')),'6 Dec|3|1|7');
+ await page.close();
+ plan=newer;
  plan={...plan,verdict:'NO_DATA',reason:'No sightings yet.',recommended:undefined,where:[],factors:[],alternates:[],overall:[],alerts:[],exposure:undefined,nights_of_data:0,
   activity:{week_nights:7,this:{why:'new'},too_new:['Charca'],weeks:plan.activity.weeks.map((w,i)=>i<7?{...w,visits:0,nights:0,cameras:0,compared:0,level:null,why:'no_photos'}:{...w,visits:14,nights:5,cameras:1,compared:0,level:null,why:'new'})}};
  page=await newPage();
@@ -218,6 +250,6 @@ const assert=require('node:assert/strict');
  await page.close();
 
  assert.deepEqual(errors,[]);
- console.log('PASS: Tonight in visits with photos behind the fold, green band = best hours, watched nights and left-out note, no "1 nights", track record per verdict in times at a camera, a camera left out says so, this week against the weeks before it (each camera against its own usual); Insights finding only when tested and only of the two ends it tested (never the middle bar), dry against wet, too few cloudy nights, makeup in visits, class photos paged; retire from the card menu, asked first, for admins only.');
+ console.log('PASS: Tonight in visits with photos behind the fold, green band = best hours, watched nights and left-out note, no "1 nights", track record per verdict in times at a camera, a camera left out says so, this week against the weeks before it (each camera against its own usual), the weeks of a rare animal as plain visits; Insights finding only when tested and only of the two ends it tested (never the middle bar), dry against wet, too few cloudy nights, makeup in visits, class photos paged; retire from the card menu, asked first, for admins only.');
  } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exit(1)});

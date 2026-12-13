@@ -143,6 +143,29 @@ def test_visits_on_a_night_that_does_not_count_are_left_out():
     assert year["visits"] == len(counted)
 
 
+def test_an_animal_is_read_off_the_cameras_that_have_seen_it():
+    """Risco had ibex on two nights; Puente, counted on every one of the same nights,
+    never had one, and is no part of the ibex's year."""
+    counted = nights(date(2026, 9, 1), date(2026, 12, 12))
+    seen = {"Risco": {date(2026, 9, 5): 1, date(2026, 11, 20): 2}}
+    year = species_year(
+        "ibex", {"Risco": set(counted), "Puente": set(counted)}, seen, {}, TODAY)
+    months = by_month(year)
+    assert (months[9]["visits"], months[9]["nights"], months[9]["cameras"]) == (1, 30, 1)
+    # Three visits in a year: no level, and the months keep their visits to be drawn.
+    assert (months[11]["level"], months[11]["why"], months[11]["visits"]) == (
+        None, "few_visits", 2)
+    rut = by_kind(year)["rut"]["seen"]  # 1 November to 31 December
+    assert (rut["visits"], rut["nights"], rut["cameras"]) == (2, 42, 1)
+    assert year["visits"] == 3
+
+    # No camera has seen it: nothing is counted for it at all.
+    none = species_year("ibex", {"Puente": set(counted)}, {}, {}, TODAY)
+    assert none["visits"] == 0
+    assert all(m == {"month": m["month"], "visits": 0, "nights": 0, "cameras": 0, "compared": 0,
+                     "level": None, "why": "no_photos"} for m in none["months"])
+
+
 def test_the_young_are_named_under_births_with_their_months():
     counted = nights(date(2026, 3, 1), date(2026, 6, 30))
     young = {date(2026, 4, 2): 1, date(2026, 4, 20): 2, date(2026, 6, 1): 1}
