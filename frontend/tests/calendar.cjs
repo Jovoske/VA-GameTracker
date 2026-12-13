@@ -179,8 +179,26 @@ const assert=require('node:assert/strict');
  assert.equal(await page.getByRole('radio',{checked:true}).innerText(),'Red deer');
  await page.getByText('Month by month').click();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0,'the calendar fits a small phone');
- const cut=await page.locator('.cal-lane .cal-kind, .cal-lane .cal-dates').evaluateAll(els=>els.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent));
- assert.deepEqual(cut,[],'no period name or date cut short');
+ const cut=()=>page.locator('.cal-lane .cal-kind, .cal-lane .cal-dates').evaluateAll(els=>els.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent));
+ assert.deepEqual(await cut(),[],'no period name or date cut short');
+ // A lane is as wide as the card whatever its heading needs. Text set wider (a browser
+ // that writes the dates out longer, a phone's fallback font): the dates drop under
+ // the name; the lane does not grow past the card and push the page wide.
+ const lanesFit=()=>page.evaluate(()=>{const card=document.querySelector('.cal').getBoundingClientRect();return [...document.querySelectorAll('.cal-lane, .cal-detail > *')].filter(l=>l.getBoundingClientRect().right>card.right+0.5||l.scrollWidth>l.clientWidth+1).map(l=>l.textContent)});
+ assert.deepEqual(await lanesFit(),[]);
+ for(const animal of ['wild_boar','red_deer']){
+  await page.goto(base+'/calendar?animal='+animal);
+  await page.locator('.cal').waitFor();
+  await page.addStyleTag({content:'.calendar-page, .calendar-page * { letter-spacing: 4px !important }'});
+  for(let i=0;i<await page.locator('.cal-lane').count();i++){
+   await page.locator('.cal-lane').nth(i).click();
+   assert.deepEqual(await lanesFit(),[],`${animal}: a lane or its detail wider than the card`);
+  }
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0,`${animal}: wider text does not widen the page`);
+  assert.deepEqual(await cut(),[],`${animal}: nothing cut short`);
+ }
+ const heads=await page.locator('.cal-lane-head').evaluateAll(hs=>hs.map(h=>h.getBoundingClientRect().height));
+ assert.ok(heads.some(h=>h>30),'with no room beside the name, the dates take a line of their own');
  await page.close();
 
  // ── A calendar that won't load says so, with a way back
