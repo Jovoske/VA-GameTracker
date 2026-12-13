@@ -510,6 +510,27 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "cameras.not_found": "Kameraa ei löydy.",
     "cameras.name_taken": "Toisen kameran nimi on jo {name}. Valitse toinen nimi.",
     "cameras.name_taken_reset": "Toisen kameran nimi on jo {name}, joten tämä pitää oman nimensä.",
+    "cameras.no_device": (
+        "Mikään kamera ei lähetä kuvia kohteeseen {name}, joten siirrettävää ei ole."
+    ),
+    "cameras.moved_future": "Se päivä ei ole vielä tullut.",
+    "cameras.moved_nothing_before": (
+        "Kameralla {name} ei ole kuvia ennen sitä päivää, joten vanhaan paikkaan ei jäisi mitään."
+    ),
+    "cameras.moved_same_name": (
+        "Kameran oma nimi on {name}, ja se vie nimen uuteen paikkaan. Anna vanhalle paikalle "
+        "toinen nimi."
+    ),
+    "cameras.replaces_itself": "Kamera ei voi korvata itseään.",
+    "cameras.spot_in_use": (
+        "Kamera lähettää kuvia kohteeseen {name}. Vain paikan, jossa ei ole kameraa, voi "
+        "ottaa käyttöön."
+    ),
+    "cameras.replaces_earlier": (
+        "Kameralla {name} on kuvia ajalta, jolloin paikassa {spot} oli vielä oma kamera, "
+        "joten se oli silloin muualla. Merkitse ensin, että {name} siirrettiin uuteen "
+        "paikkaan."
+    ),
     "cameras.check_viewer": "Uudet kuvat tulevat itsestään 15 minuutin välein.",
     "cameras.check_running": "Tarkistetaan jo. Uudet kuvat näkyvät pian.",
     "cameras.check_asked": "Jo pyydetty. Uudet kuvat tulevat heti, kun palvelin vapautuu.",

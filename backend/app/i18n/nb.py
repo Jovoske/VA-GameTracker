@@ -488,6 +488,24 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "cameras.name_taken_reset": (
         "Et annet kamera heter allerede {name}, så dette beholder sitt eget navn."
     ),
+    "cameras.no_device": "Ingen kamera sender bilder til {name}, så det er ingenting å flytte.",
+    "cameras.moved_future": "Den dagen har ikke kommet ennå.",
+    "cameras.moved_nothing_before": (
+        "{name} har ingen bilder fra før den dagen, så ingenting ville bli igjen på det gamle "
+        "stedet."
+    ),
+    "cameras.moved_same_name": (
+        "Kameraet kaller seg {name} og tar med seg det navnet til det nye stedet. Gi det "
+        "gamle stedet et annet navn."
+    ),
+    "cameras.replaces_itself": "Et kamera kan ikke erstatte seg selv.",
+    "cameras.spot_in_use": (
+        "Et kamera sender bilder til {name}. Bare et sted uten kamera kan overtas."
+    ),
+    "cameras.replaces_earlier": (
+        "{name} har bilder fra da {spot} fortsatt hadde sitt eget kamera, så det sto et annet "
+        "sted da. Si først at {name} ble flyttet til et nytt sted."
+    ),
     "cameras.check_viewer": "Nye bilder kommer inn av seg selv hvert 15. minutt.",
     "cameras.check_running": "Sjekker allerede. Nye bilder vises snart.",
     "cameras.check_asked": "Allerede bedt om. Nye bilder kommer så snart serveren er ledig.",

@@ -1,7 +1,7 @@
 """Camera routes — list (with location), images, sync/backfill/scan, review, map placement."""
 import unicodedata
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Annotated
 
@@ -11,12 +11,13 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app import geo, jobs
+from app import geo, jobs, spots
 from app.api.deps import get_current_admin, get_current_user
 from app.api.routes_map import seen_mark
 from app.api.routes_photos import _items, after_cursor
 from app.api.visibility import SHOWN_EMPTY, VISIBLE_ANIMAL, team_sees
 from app.core.db import get_db
+from app.forecasting.exposure import current_night, night_key_start
 from app.health import camera_health
 from app.i18n import localize, t
 from app.ingestion.logins import camera_logins
@@ -159,6 +160,9 @@ def list_cameras(
             "battery_level": c.battery_level,
             "signal_pct": c.signal_pct, "model": c.model, "active": c.active,
             "retired_at": c.retired_at,
+            # False: a place an earlier camera stood, with its photos and no camera
+            # fetched into it now (spots.move_to_new_spot).
+            "has_device": spots.has_device(c),
             "last_sync_at": c.last_sync_at, "last_capture": last,
             "last_report_at": c.last_report_at,
             "photo_count": c.photo_count, "photo_limit": c.photo_limit,
@@ -264,6 +268,126 @@ def retire_camera(
         recompute_camera_nights(db, camera_id=camera.id)
     db.commit()
     return {"id": str(camera.id), "name": camera.name, "retired_at": camera.retired_at}
+
+
+def _own_camera(db: Session, user: User, camera_id: uuid.UUID) -> Camera:
+    camera = db.scalar(select(Camera).where(
+        Camera.id == camera_id, Camera.estate_id == user.estate_id,
+    ).with_for_update().execution_options(populate_existing=True))
+    if camera is None:
+        raise HTTPException(404, t("cameras.not_found"))
+    return camera
+
+
+def _name_free(db: Session, user: User, name: str, *but: uuid.UUID) -> None:
+    taken = db.scalar(select(Camera.id).where(
+        Camera.estate_id == user.estate_id, Camera.id.not_in(but),
+        func.lower(Camera.name) == name.lower(),
+    ).limit(1))
+    if taken is not None:
+        raise HTTPException(409, t("cameras.name_taken", name=name))
+
+
+def _fetch_held():
+    """The fetch's lock, so no photo is stored for a camera while its rows change."""
+    lock = jobs.try_acquire("pipeline", "cameras")
+    if lock is None:
+        raise HTTPException(409, _busy_words())
+    return lock
+
+
+class MovedBody(CameraNameBody):
+    # The first day at the new spot. The old spot is called `name` from now, or it is
+    # where the camera `replaced_by` now stands (and keeps the name it was given, or
+    # else takes that camera's).
+    moved_on: date
+    name: str | None = None
+    replaced_by: uuid.UUID | None = None
+
+
+@router.post("/{camera_id}/moved")
+def camera_moved(
+    camera_id: uuid.UUID,
+    body: MovedBody,
+    user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    """The camera stands at another spot from a day on. Admins only.
+
+    What it saw before that day stays with the old spot, under the name given, out
+    of tonight's plan; the camera starts again at the new one under its own name
+    (app.spots). Without this the new spot was judged on the old one's animals.
+    """
+    if body.replaced_by == camera_id:
+        raise HTTPException(409, t("cameras.replaces_itself"))
+    if body.replaced_by is None and body.name is None:
+        raise HTTPException(422, t("cameras.name_length"))
+    with _fetch_held():
+        ids = sorted({camera_id, body.replaced_by} - {None})
+        rows = {i: _own_camera(db, user, i) for i in ids}
+        camera, other = rows[camera_id], rows.get(body.replaced_by)
+        if not spots.has_device(camera):
+            raise HTTPException(409, t("cameras.no_device", name=camera.name))
+        if body.moved_on > current_night():
+            raise HTTPException(422, t("cameras.moved_future"))
+        if not spots.photos_before(db, camera, body.moved_on):
+            raise HTTPException(409, t("cameras.moved_nothing_before", name=camera.name))
+        own = spots.device_name(camera)
+        if other is not None:
+            if not spots.has_device(other):
+                raise HTTPException(409, t("cameras.no_device", name=other.name))
+            if spots.stood_elsewhere(db, other, night_key_start(body.moved_on)):
+                raise HTTPException(409, t(
+                    "cameras.replaces_earlier", name=other.name, spot=camera.name))
+            # The name somebody gave the place stays; otherwise it is the one the
+            # camera hanging there now goes by.
+            kept = camera.name_is_custom and camera.name.lower() != own.lower()
+            old_name = camera.name if kept else other.name
+        else:
+            old_name = body.name
+            _name_free(db, user, old_name, camera.id)
+        if old_name.lower() == own.lower():
+            raise HTTPException(409, t("cameras.moved_same_name", name=own))
+        _name_free(db, user, own, *ids)
+        new = spots.move_to_new_spot(db, camera, body.moved_on, old_name)
+        if other is not None:
+            spots.take_over_spot(db, other, camera)
+        return {"old": {"id": str(camera.id), "name": camera.name},
+                "camera": {"id": str(new.id), "name": new.name}}
+
+
+class ReplacesBody(BaseModel):
+    spot_id: uuid.UUID
+
+
+@router.post("/{camera_id}/replaces")
+def camera_replaces(
+    camera_id: uuid.UUID,
+    body: ReplacesBody,
+    user: Annotated[User, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    """The camera stands where an earlier one stood. Admins only.
+
+    Its photos join that spot's, which gets the camera and comes back into the plan
+    under the spot's name; the camera's own row is gone (app.spots).
+    """
+    if body.spot_id == camera_id:
+        raise HTTPException(409, t("cameras.replaces_itself"))
+    with _fetch_held():
+        # Both rows, locked in one order whichever way two requests name them.
+        first, second = sorted((camera_id, body.spot_id))
+        rows = {c.id: c for c in (_own_camera(db, user, first), _own_camera(db, user, second))}
+        camera, spot = rows[camera_id], rows[body.spot_id]
+        if not spots.has_device(camera):
+            raise HTTPException(409, t("cameras.no_device", name=camera.name))
+        if spots.has_device(spot):
+            raise HTTPException(409, t("cameras.spot_in_use", name=spot.name))
+        if spots.stood_elsewhere(db, camera, spots.last_photo(db, spot)):
+            raise HTTPException(409, t(
+                "cameras.replaces_earlier", name=camera.name, spot=spot.name))
+        kept = spots.take_over_spot(db, camera, spot)
+        return {"id": str(kept.id), "name": kept.name}
 
 
 @router.post("/{camera_id}/seen")

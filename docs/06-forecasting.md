@@ -56,6 +56,17 @@ For tonight, for each stand: combine presence probability + wind-safe verdict + 
 
 Forecasting gets tests on the feature builder (correct env join on `captured_at`, no leakage), the wind-safe geometry (known wind/approach combos → expected verdict), and calibration plumbing (outcomes scored correctly).
 
+## As built (December 2026): a camera's row is a place
+
+The providers know a camera by the device, and the fetch files its photos under the row with that id. A camera carried to another spot therefore kept its row and everything it had seen at the old one: MP14 from the waterhole, renamed PL18 and hung elsewhere (13 December), was still judged on the waterhole's animals. A row is now a place (`app/spots.py`), and an admin says on the camera's card what happened to the device:
+
+- **Moved to a new spot** (`POST /cameras/{id}/moved`: the first day there, and a name for the old spot). The row stays the old place under that name: its photos up to that day, its stands, its spot on the map; no device, and retired, so it is out of tonight's plan. A new row gets the device, the camera's own name, the provider's position and the photos from that day, and starts with no history. The day is the night key (06:00 to 06:00): cameras are moved in daylight, so the night before stays whole at the old place. Forecasts for the old place on later nights are deleted; weather readings and the fetch log go with the photos.
+- **Replaces an earlier camera** (`POST /cameras/{id}/replaces`: a place with no device). The camera's photos join that place's, which gets the device, keeps its name and position, and comes back into the plan; the camera's own row is gone.
+- **Both in one step.** The move takes `replaced_by` in place of a name: the camera that hangs at the old spot now (MP14's replacement). The old place then carries on under that camera, with the name the place was given, or else that camera's, and nothing is retired.
+- **A camera cannot take a place it did not stand at.** If it has photos from when the place still had its own camera, it stood somewhere else then, and the take-over is refused: say first that it moved.
+- Both run under the fetch's lock, so no photo is stored for a camera while its rows change, and both are refused in words when they make no sense (a day to come, no photos before the day, a name another camera has, a place that has a camera).
+- `GET /cameras` says `has_device`; a place without one is listed under Retired.
+
 ## As built (December 2026): the Calendar
 
 Under More, Calendar is each animal's year (`forecasting/seasons.py`, `api/routes_calendar.py`, `pages/Calendar.tsx`): pick an animal and its periods are lanes under the twelve months, with what the cameras saw of it month by month under them.

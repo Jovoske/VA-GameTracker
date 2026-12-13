@@ -8,7 +8,9 @@ import { CloudSlashIcon } from '@phosphor-icons/react/dist/csr/CloudSlash'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { MapPinIcon } from '@phosphor-icons/react/dist/csr/MapPin'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { SwapIcon } from '@phosphor-icons/react/dist/csr/Swap'
 import { UserCheckIcon } from '@phosphor-icons/react/dist/csr/UserCheck'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
@@ -71,6 +73,8 @@ type Camera = {
   health: Health | null
   // When an admin retired it (taken down): out of the plan and the numbers.
   retired_at?: string | null
+  /** False: a spot an earlier camera stood at, with its photos and no camera now. */
+  has_device?: boolean
   /** Minutes its photos take to arrive (Suntek, by FTP or email), the middle of the last 50. */
   upload_delay_min?: number | null
 }
@@ -392,6 +396,140 @@ function RenameForm({ camera, onSaved, onClose }: { camera: Camera; onSaved: (va
   )
 }
 
+/** Today on this phone's calendar, as a date field writes it. */
+function todayIso(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const sayWhy = (e: unknown) => {
+  const detail = (e as Error).message
+  return t('cameras.couldntSave', { why: detail && !detail.includes('[object Object]') ? detail : t('cameras.tryAgainDot') })
+}
+
+/** The camera hangs somewhere else: what it saw before stays with the old spot, and
+ *  the camera starts again under its own name. The old spot is named here, or it is
+ *  where one of `others` hangs now and carries on under that one's name (backend
+ *  app/spots.py). */
+function MovedForm({ camera, others, onDone, onClose }: { camera: Camera; others: Camera[]; onDone: (said: string) => void; onClose: () => void }) {
+  const own = camera.provider_name || camera.name
+  const [day, setDay] = useState(todayIso)
+  // The name somebody gave the place stays with it.
+  const given = camera.name_is_custom && camera.name !== own ? camera.name : ''
+  const [name, setName] = useState(given)
+  const [other, setOther] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const id = `camera-moved-${camera.id}`
+
+  async function save() {
+    if (saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const r = await api<{ old: { name: string }; camera: { name: string } }>(`/cameras/${camera.id}/moved`, {
+        method: 'POST', body: JSON.stringify(other ? { moved_on: day, replaced_by: other } : { moved_on: day, name: name.trim() }),
+      })
+      onDone(t('cameras.movedDone', { old: r.old.name, name: r.camera.name }))
+    } catch (e) {
+      setError(sayWhy(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      className="cam-rename"
+      aria-label={t('cameras.movedNamed', { name: camera.name })}
+      aria-busy={saving}
+      onSubmit={(e) => { e.preventDefault(); void save() }}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); e.stopPropagation(); onClose() } }}
+    >
+      <div className="field">
+        <label className="field-label" htmlFor={`${id}-day`}>{t('cameras.movedOn')}</label>
+        <input id={`${id}-day`} className="input" type="date" value={day} max={todayIso()} required autoFocus disabled={saving}
+          onChange={(e) => { setDay(e.target.value); setError('') }} />
+      </div>
+      {others.length > 0 && (
+        <div className="field">
+          <label className="field-label" htmlFor={`${id}-other`}>{t('cameras.atOldSpot')}</label>
+          <select id={`${id}-other`} className="select" value={other} disabled={saving} onChange={(e) => { setOther(e.target.value); setError('') }}>
+            <option value="">{t('cameras.atOldSpotNone')}</option>
+            {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </div>
+      )}
+      {!other && (
+        <div className="field">
+          <label className="field-label" htmlFor={`${id}-name`}>{t('cameras.oldSpotName')}</label>
+          <input id={`${id}-name`} className="input" value={name} maxLength={100} required autoComplete="off" autoCapitalize="words"
+            enterKeyHint="done" disabled={saving} onChange={(e) => { setName(e.target.value); setError('') }} />
+        </div>
+      )}
+      <p className="field-hint">{other
+        ? t('cameras.movedHintReplaced', { name: own, other: given || (others.find((o) => o.id === other)?.name ?? '') })
+        : t('cameras.movedHint', { name: own })}</p>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <div className="btn-row">
+        <button className="btn btn--small" type="submit" disabled={saving || !day || (!other && !name.trim())}>
+          {saving ? t('common.saving') : t('common.save')}
+        </button>
+        <button className="btn btn--small btn--secondary" type="button" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>
+      </div>
+    </form>
+  )
+}
+
+/** The camera hangs where an earlier one did: its photos join that spot's, which
+ *  gets the camera and keeps its name (backend app/spots.py). */
+function ReplacesForm({ camera, spots, onDone, onClose }: { camera: Camera; spots: Camera[]; onDone: (said: string) => void; onClose: () => void }) {
+  const [spot, setSpot] = useState(spots[0]?.id ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const id = `camera-replaces-${camera.id}`
+
+  async function save() {
+    if (saving || !spot) return
+    setSaving(true)
+    setError('')
+    try {
+      const r = await api<{ name: string }>(`/cameras/${camera.id}/replaces`, { method: 'POST', body: JSON.stringify({ spot_id: spot }) })
+      onDone(t('cameras.replacesDone', { name: r.name }))
+    } catch (e) {
+      setError(sayWhy(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      className="cam-rename"
+      aria-label={t('cameras.replacesNamed', { name: camera.name })}
+      aria-busy={saving}
+      onSubmit={(e) => { e.preventDefault(); void save() }}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !saving) { e.preventDefault(); e.stopPropagation(); onClose() } }}
+    >
+      <div className="field">
+        <label className="field-label" htmlFor={id}>{t('cameras.replacesWhich')}</label>
+        <select id={id} className="select" value={spot} autoFocus disabled={saving} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
+          onChange={(e) => { setSpot(e.target.value); setError('') }}>
+          {spots.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <p id={`${id}-hint`} className="field-hint">{t('cameras.replacesHint')}</p>
+        {error && <p id={`${id}-error`} className="field-error" role="alert">{error}</p>}
+      </div>
+      <div className="btn-row">
+        <button className="btn btn--small" type="submit" disabled={saving || !spot}>
+          {saving ? t('common.saving') : t('common.save')}
+        </button>
+        <button className="btn btn--small btn--secondary" type="button" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>
+      </div>
+    </form>
+  )
+}
+
 function toPhoto(cam: string, im: Img): LightboxPhoto {
   return {
     id: im.id,
@@ -476,6 +614,9 @@ export default function Cameras() {
   // The card whose name is being changed, and what a rename came to, for a screen reader.
   const [renaming, setRenaming] = useState<string | null>(null)
   const [said, setSaid] = useState('')
+  // The card whose camera is being moved to a new spot, or put at an earlier one's.
+  const [moving, setMoving] = useState<string | null>(null)
+  const [replacing, setReplacing] = useState<string | null>(null)
   /** Back to the card's "…", which opened the form or the question that just closed. */
   const backToMenu = (camId: string) => requestAnimationFrame(() => document.getElementById(`cam-more-${camId}`)?.focus())
 
@@ -727,6 +868,8 @@ export default function Cameras() {
     .map((c, i) => ({ c, i, health: healthWords(c) }))
     .sort((a, b) => RANK[a.health.tone] - RANK[b.health.tone] || a.i - b.i)
   const retired = admin ? cameras.filter((c) => c.retired_at) : []
+  // Spots an earlier camera stood at, with no camera now: one can be taken over.
+  const spots = admin ? cameras.filter((c) => c.has_device === false) : []
   const attention = live.filter((x) => x.health.tone !== 'ok').length
   const problem = sync.state === 'warn' || sync.state === 'error'
 
@@ -844,8 +987,18 @@ export default function Cameras() {
                   <CardMenu id={`cam-more-${c.id}`} label={t('cameras.more', { name: c.name })}>{(close) => (
                     <>
                       {c.can_rename && (
-                        <button type="button" onClick={() => { close(); setSaid(''); setConfirmRetire(null); setRenaming(c.id) }}>
+                        <button type="button" onClick={() => { close(); setSaid(''); setConfirmRetire(null); setMoving(null); setReplacing(null); setRenaming(c.id) }}>
                           <PencilSimpleIcon size={20} aria-hidden="true" />{t('cameras.rename')}
+                        </button>
+                      )}
+                      {admin && c.has_device && (
+                        <button type="button" onClick={() => { close(); setSaid(''); setConfirmRetire(null); setRenaming(null); setReplacing(null); setMoving(c.id) }}>
+                          <MapPinIcon size={20} aria-hidden="true" />{t('cameras.moved')}
+                        </button>
+                      )}
+                      {admin && c.has_device && spots.length > 0 && (
+                        <button type="button" onClick={() => { close(); setSaid(''); setConfirmRetire(null); setRenaming(null); setMoving(null); setReplacing(c.id) }}>
+                          <SwapIcon size={20} aria-hidden="true" />{t('cameras.replaces')}
                         </button>
                       )}
                       {c.empty_count > 0 && !hidden && (
@@ -854,7 +1007,7 @@ export default function Cameras() {
                         </button>
                       )}
                       {admin && (
-                        <button type="button" className="menu-danger" onClick={() => { close(); setRenaming(null); setConfirmRetire(c.id) }}>
+                        <button type="button" className="menu-danger" onClick={() => { close(); setRenaming(null); setMoving(null); setReplacing(null); setConfirmRetire(c.id) }}>
                           <ArchiveIcon size={20} aria-hidden="true" />{t('cameras.retire')}
                         </button>
                       )}
@@ -869,6 +1022,12 @@ export default function Cameras() {
                   onSaved={(updated, words) => { setCameras((current) => current.map((item) => item.id === updated.id ? { ...item, ...updated } : item)); setSaid(words) }}
                   onClose={() => { setRenaming(null); backToMenu(c.id) }}
                 />
+              )}
+              {moving === c.id && (
+                <MovedForm camera={c} others={live.map((x) => x.c).filter((x) => x.has_device && x.id !== c.id)} onDone={(words) => { setMoving(null); setSaid(words); void loadCameras() }} onClose={() => { setMoving(null); backToMenu(c.id) }} />
+              )}
+              {replacing === c.id && (
+                <ReplacesForm camera={c} spots={spots} onDone={(words) => { setReplacing(null); setSaid(words); void loadCameras() }} onClose={() => { setReplacing(null); backToMenu(c.id) }} />
               )}
               {confirmRetire === c.id && (
                 <div className="notice notice--danger cam-note" role="alertdialog" aria-labelledby={`cam-retire-${c.id}`} aria-describedby={`cam-retire-text-${c.id}`}>

@@ -530,6 +530,23 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "cameras.name_taken_reset": (
         "Otra cámara ya se llama {name}, así que esta conserva su propio nombre."
     ),
+    "cameras.no_device": "Ninguna cámara envía sus fotos a {name}, así que no hay nada que mover.",
+    "cameras.moved_future": "Ese día aún no ha llegado.",
+    "cameras.moved_nothing_before": (
+        "{name} no tiene fotos de antes de ese día, así que no quedaría nada en el sitio anterior."
+    ),
+    "cameras.moved_same_name": (
+        "La cámara se llama {name} y se lleva ese nombre al sitio nuevo. Pon otro nombre al "
+        "sitio anterior."
+    ),
+    "cameras.replaces_itself": "Una cámara no puede sustituirse a sí misma.",
+    "cameras.spot_in_use": (
+        "Hay una cámara enviando fotos a {name}. Solo se puede ocupar un sitio sin cámara."
+    ),
+    "cameras.replaces_earlier": (
+        "{name} tiene fotos de cuando {spot} aún tenía su propia cámara, así que entonces "
+        "estaba en otro sitio. Indica primero que {name} se movió a otro sitio."
+    ),
     "cameras.check_viewer": "Las fotos nuevas llegan solas cada 15 minutos.",
     "cameras.check_running": "Ya se está comprobando. Las fotos nuevas aparecerán enseguida.",
     "cameras.check_asked": "Ya pedido. Las fotos nuevas llegan en cuanto el servidor quede libre.",
