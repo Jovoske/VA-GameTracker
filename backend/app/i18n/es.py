@@ -175,8 +175,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.best_hours_from": "Mejores horas de {start} a {end}, desde {relative}",
     "tonight.left_out.unchecked_n": "{n} con fotos aún sin revisar",
     "tonight.left_out.unchecked": "fotos aún sin revisar",
-    "tonight.left_out.blind_n": "{n} en que quizá la cámara no vigilaba",
-    "tonight.left_out.blind": "quizá la cámara no vigilaba",
+    "tonight.left_out.blind_n": "{n} en que quizá la cámara no funcionaba",
+    "tonight.left_out.blind": "quizá la cámara no funcionaba",
     "tonight.left_out": {
         "one": "{n} noche en {camera} no contada: {why}.",
         "other": "{n} noches en {camera} no contadas: {why}.",
@@ -619,7 +619,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.tonight": "{verdict} esta noche",
     "plan.sunset": "puesta de sol {time}",
     "plan.no_camera": (
-        "No hay suficientes noches vigiladas para juzgar esta noche. Abre la app para ver lo que "
+        "No hay suficientes noches recientes para juzgar esta noche. Abre la app para ver lo que "
         "vieron las cámaras."
     ),
     "plan.species_hours": "{species}, mejor de {start} a {end}.",
@@ -882,9 +882,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "feed.since": ", desde la noche del {day}",
     "feed.quiet_title": "{camera}: sin movimiento",
     "feed.quiet": {
-        "one": "Nada en su última {n} noche vigilada{since}. Suele ver {usual} visitas por noche.",
+        "one": "Nada en su última {n} noche{since}. Suele ver {usual} visitas por noche.",
         "other": (
-            "Nada en sus últimas {n} noches vigiladas{since}. Suele ver {usual} visitas por noche."
+            "Nada en sus últimas {n} noches{since}. Suele ver {usual} visitas por noche."
         ),
     },
 

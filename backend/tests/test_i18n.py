@@ -897,7 +897,7 @@ def test_a_list_of_animals_starts_with_a_capital_and_goes_on_in_lower_case(lang,
     assert said == body.replace("{t}", when)
 
 
-@pytest.mark.parametrize("lang, verdict", [("en", "Not enough to say"),
+@pytest.mark.parametrize("lang, verdict", [("en", "Not enough data"),
                                            ("es", "Sin datos suficientes")])
 def test_the_no_data_verdict_reads_naturally(lang, verdict):
     assert tr(lang, "verdict.no_data") == verdict

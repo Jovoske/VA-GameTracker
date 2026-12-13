@@ -176,8 +176,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.best_hours_from": "Parhaat tunnit {start}–{end}, alkaen {relative}",
     "tonight.left_out.unchecked_n": "{n} yön kuvia ei ole vielä tarkistettu",
     "tonight.left_out.unchecked": "kuvia ei ole vielä tarkistettu",
-    "tonight.left_out.blind_n": "{n} yönä kamera ei ehkä valvonut",
-    "tonight.left_out.blind": "kamera ei ehkä valvonut",
+    "tonight.left_out.blind_n": "{n} yönä kamera ei ehkä ollut päällä",
+    "tonight.left_out.blind": "kamera ei ehkä ollut päällä",
     "tonight.left_out": {
         "one": "{n} yö kameralla {camera} jätetty pois: {why}.",
         "other": "{n} yötä kameralla {camera} jätetty pois: {why}.",
@@ -592,7 +592,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.tonight": "{verdict} tänä iltana",
     "plan.sunset": "auringonlasku {time}",
     "plan.no_camera": (
-        "Valvottuja öitä on liian vähän tämän illan arvioon. Avaa sovellus, niin näet, mitä kamerat"
+        "Viime öitä on liian vähän tämän illan arvioon. Avaa sovellus, niin näet, mitä kamerat"
         " näkivät."
     ),
     "plan.species_hours": "{species}, parhaat tunnit {start}–{end}.",
@@ -854,11 +854,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "feed.quiet_title": "{camera}: hiljaista",
     "feed.quiet": {
         "one": (
-            "Ei mitään {n} viimeisenä valvottuna yönä{since}. Siellä käy yleensä {usual} kertaa "
+            "Ei mitään {n} viimeisenä yönä{since}. Siellä käy yleensä {usual} kertaa "
             "yössä."
         ),
         "other": (
-            "Ei mitään {n} viimeisenä valvottuna yönä{since}. Siellä käy yleensä {usual} kertaa "
+            "Ei mitään {n} viimeisenä yönä{since}. Siellä käy yleensä {usual} kertaa "
             "yössä."
         ),
     },

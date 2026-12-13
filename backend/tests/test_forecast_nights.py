@@ -115,7 +115,7 @@ def test_a_visit_either_side_of_midnight_is_one_night(db_session, estate):
     assert (rec["overall_present"], rec["overall_nights"]) == (8, 20)
     assert rec["reason"] == "Wild boar seen on 8 of the last 14 nights at this camera."
     assert out["factors"][0] == {
-        "text": "Coming more often lately than overall: 8 of 20 nights in all.", "impact": "++"}
+        "text": "Seen more often lately than usual. Overall: 8 of 20 nights.", "impact": "++"}
     assert out["nights_of_data"] == 20
     assert out["lately_nights"] == 14
     # Two arrivals a night, 70 minutes apart: 16 visits, 16 photos.
@@ -312,7 +312,7 @@ def test_nights_the_ai_has_not_checked_are_left_out_not_counted_empty(db_session
         "Wild boar seen on 4 of the last 14 nights at this camera. "
         "7 nights are not counted: its photos are still being checked.")
     assert out["factors"][0]["text"] == (
-        "Coming about as often as overall: 12 of 23 nights in all.")
+        "Seen about as often lately as usual. Overall: 12 of 23 nights.")
     assert not any("checked" in f["text"] for f in out["factors"])  # said once, above
     assert out["exposure"] == {
         "excluded_nights": 7, "note": "7 nights at Cerro left out: photos not checked yet."}
@@ -337,7 +337,7 @@ def test_a_quiet_fortnight_that_was_watched_is_quiet(db_session, estate):
     assert out["recommended"]["reason"] == (
         "Wild boar seen on 0 of the last 14 nights at this camera.")
     assert out["factors"][0] == {
-        "text": "Coming less often lately than overall: 8 of 30 nights in all.", "impact": "--"}
+        "text": "Seen less often lately than usual. Overall: 8 of 30 nights.", "impact": "--"}
 
 
 # ── 12 Dec 2026: Tonight is about now, the year is beside it ────────────────
@@ -395,7 +395,7 @@ def test_a_busy_year_and_nothing_for_a_fortnight_is_quiet(db_session, estate):
     assert out["recommended"]["reason"] == (
         "Red deer seen on 0 of the last 14 nights at this camera.")
     assert out["factors"][0] == {
-        "text": "Coming less often lately than overall: 49 of 80 nights in all.", "impact": "--"}
+        "text": "Seen less often lately than usual. Overall: 49 of 80 nights.", "impact": "--"}
     assert out["where"][0]["classes"] == []
     assert out["overall"] == [{
         "camera": "MP14-waterhole", "camera_id": str(cam.id), "species": "Red deer",
@@ -426,7 +426,7 @@ def test_the_animal_coming_now_is_the_one_named(db_session, estate):
 
 @requires_db
 def test_too_few_nights_watched_lately_says_so_and_ranks_on_what_was_seen(db_session, estate):
-    """No camera can be judged for now: the headline is "Not enough to say", on the
+    """No camera can be judged for now: the headline is "Not enough data", on the
     camera that saw the animal on most of the last nights, never a rate off two."""
     sparse = camera(db_session, estate, "Loma")
     lucky = camera(db_session, estate, "Vega")
@@ -448,8 +448,9 @@ def test_too_few_nights_watched_lately_says_so_and_ranks_on_what_was_seen(db_ses
         "Wild boar seen on 4 of the last 14 nights at this camera. "
         "10 nights are not counted: the camera sent no photos.")
     assert [f["text"] for f in out["factors"][:2]] == [
-        "Only 4 of the last 14 nights can be counted here: too few to say how it is now.",
-        "Overall: seen 15 of 25 nights here.",
+        "Only 4 of the last 14 nights can be counted here, which is too few to judge how "
+        "active it is now.",
+        "Overall: seen on 15 of 25 nights here.",
     ]
     assert [(w["camera"], w["verdict"]) for w in out["where"]] == [
         ("Loma", "NO_DATA"), ("Vega", "NO_DATA")]
@@ -769,7 +770,7 @@ def test_tonight_never_says_nothing_changed_beside_a_quiet_camera(db_session, es
     quiet, = [a for a in alerts_mod.compute_alerts(db_session) if a["type"] == "quiet"]
     assert quiet["camera"] == "Charca"
     assert quiet["text"] == (
-        f"Nothing on its last 5 watched nights, since the night of {ago(6).day} "
+        f"Nothing on its last 5 nights, since the night of {ago(6).day} "
         f"{ago(6):%b}. It usually sees about 2 a night.")
 
 

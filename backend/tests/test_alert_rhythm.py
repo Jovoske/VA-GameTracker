@@ -112,8 +112,8 @@ def test_the_plan_reads_like_the_lock_screen():
     }, sunset)
     assert title == "○ PL19 · sunset 19:56"  # a stand it can't judge: no wind word
     title, body = plan.compose_plan({"verdict": "NO_DATA"}, sunset)
-    assert title == "▨ Not enough to say tonight · sunset 19:56"
-    assert "Not enough watched nights" in body
+    assert title == "▨ Not enough data tonight · sunset 19:56"
+    assert "Too few recent nights" in body
 
 
 def test_the_plan_is_due_from_two_hours_before_sunset_until_sunset():

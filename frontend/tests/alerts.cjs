@@ -124,7 +124,7 @@ const assert=require('node:assert/strict');
    if(p==='/api/sits/mine')return json({live:[],to_report:[]});
    if(p==='/api/forecast/tonight')return json({...plan,generated_at:new Date().toISOString()});
    if(p==='/api/alerts')return json([
-    {type:'quiet',severity:'warn',title:'PL19 quiet',camera:'PL19',text:'Nothing on its last 4 watched nights. This camera usually sees more.'},
+    {type:'quiet',severity:'warn',title:'PL19 quiet',camera:'PL19',text:'Nothing on its last 4 nights. This camera usually sees more.'},
     {type:'camera',severity:'warn',title:'Charca battery low',text:'15% left. Bring batteries on your next visit.'}]);
    if(p==='/api/sits'||p==='/api/stands'||p==='/api/users'||p==='/api/species'||p==='/api/camera-accounts'||p==='/api/cameras')return json([]);
    return json({detail:'Not Found'},404);

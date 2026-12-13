@@ -69,7 +69,7 @@ const okStatus = {
     await v.getByText('2 newer changes are waiting for their tests to pass.').waitFor();
     assert.equal(await v.getByRole('alert').count(), 0);
     assert.equal(await page.getByText(/Up to date|Check for updates/).count(), 0, 'no check that never ran');
-    await v.locator('summary', { hasText: 'The detail' }).click();
+    await v.locator('summary', { hasText: 'Details' }).click();
     await v.getByText(`This server runs commit ${sha('a').slice(0, 7)}.`).waitFor();
     const sys = section('system');
     await sys.locator('[data-backup="ok"]').getByText('5 h ago').waitFor();
@@ -122,7 +122,7 @@ const okStatus = {
     version = { version: '0.23.0', commit: null, deploy: null };
     await page.reload();
     await v.getByText('This server doesn’t update itself.').waitFor();
-    assert.equal(await v.getByText('The detail').count(), 0);
+    assert.equal(await v.getByText('Details').count(), 0);
 
     // ── a member's phone: none of it, and nothing asked that would be refused ──
     role = 'member'; refused.length = 0;

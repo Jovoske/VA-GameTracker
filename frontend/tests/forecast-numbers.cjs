@@ -19,12 +19,12 @@ const assert=require('node:assert/strict');
  let plan={
   verdict:'BEST_ODDS',changed:{kind:'none',camera:null,text:'Nothing changed. Much the same as the last few nights.'},
   wind:{status:'unknown',text:'No wind forecast tonight.',is_advice:false},
-  calibration:{available:true,n_evaluated:40,statement:'x',lines:['When it called a camera Best odds, animals came there 7 of 9 times.','When it called a camera Quiet, animals came there 1 of 12 times.']},
+  calibration:{available:true,n_evaluated:40,statement:'x',lines:['When the plan rated a camera Best odds, animals showed up there 7 of 9 times.','When the plan rated a camera Quiet, animals showed up there 1 of 12 times.']},
   recommended:{camera:'Charca',camera_id:'c1',species:'Wild boar',runner_up:null,probability:0.7,best_window:win,expect:'Sow + piglets',
    classes:[{label:'Sow + piglets',visits:12,photos:120},{label:'Boar',visits:1,photos:3}],nights_present:9,active_nights:14,overall_present:21,overall_nights:30,visits:13,photos:123,
    reason:'Wild boar seen on 9 of the last 14 nights at this camera.',caveat:'The camera watches all night.'},
   conditions:{moon_phase:'New Moon',moon_illum:4,darkness_minutes:720,wind_dir_deg:null,wind_speed_kmh:null},
-  factors:[{text:'Coming about as often as overall: 21 of 30 nights in all.',impact:'•'}],
+  factors:[{text:'Seen about as often lately as usual. Overall: 21 of 30 nights.',impact:'•'}],
   where:[{camera:'Charca',camera_id:'c1',verdict:'BEST_ODDS',probability:0.64,nights_present:9,active_nights:14,overall_present:21,overall_nights:30,visits:13,photos:123,best_window:win,classes:[{label:'Sow + piglets',visits:12,photos:120},{label:'Roe deer',visits:30,photos:31}]}],
   // Vega watched twelve of the last fourteen nights; Loma none of them.
   alternates:[{camera:'Vega',camera_id:'c3',species:'Red deer',verdict:'QUIET',nights_present:1,active_nights:12},
@@ -89,7 +89,7 @@ const assert=require('node:assert/strict');
  assert.match(hero,/From 30 nights the cameras were sending photos\. 2 nights at Charca left out: photos not checked yet\./);
  // The other places by their last nights; the year in a list of its own, under them.
  assert.match(hero,/Other places\s*Vega\s*Red deer · Seen on 1 of the last 14 nights \(2 not counted\)\s*Quiet\s*Loma\s*Wild boar · Seen on 0 of the last 14 nights \(14 not counted\)/);
- assert.match(hero,/Most visited overall\s*MP14-waterhole\s*Red deer · Seen 75 of 133 nights\s*Charca\s*Wild boar · Seen 21 of 30 nights\s*What each place is usually like, over up to a year\. Only nights the camera was sending photos are counted\. Tonight is ranked on the last 14 nights only\./);
+ assert.match(hero,/Most visited overall\s*MP14-waterhole\s*Red deer · Seen on 75 of 133 nights\s*Charca\s*Wild boar · Seen on 21 of 30 nights\s*What each place is usually like, over up to a year\. Only nights the camera was sending photos are counted\. Tonight is ranked on the last 14 nights only\./);
  assert.ok(hero.indexOf('Other places')<hero.indexOf('Most visited overall'),'tonight first, the year after it');
  const cams=await page.locator('#tn-cams-h').locator('..').innerText();
  assert.match(cams,/left out of tonight’s ranking/);assert.doesNotMatch(cams,/ranked on what they saw/);
@@ -97,7 +97,7 @@ const assert=require('node:assert/strict');
  const fold=await page.locator('.tn-details').innerText();
  assert.match(fold,/Sow \+ piglets\s*12 visits \(120 photos\)/);assert.match(fold,/A visit is one arrival/);
  assert.match(fold,/Charca\s*Best odds\s*Seen on 9 of the last 14 nights\s/);
- assert.match(fold,/When it called a camera Best odds, animals came there 7 of 9 times\.\s*When it called a camera Quiet, animals came there 1 of 12 times\./);
+ assert.match(fold,/When the plan rated a camera Best odds, animals showed up there 7 of 9 times\.\s*When the plan rated a camera Quiet, animals showed up there 1 of 12 times\./);
  const greens=await page.$$eval('.tn-bars-y .bar-y',b=>b.map(x=>getComputedStyle(x).backgroundColor));
  const green=greens.map((c,h)=>c===greens[21]?h:null).filter(h=>h!==null);
  assert.deepEqual(green,[21,22,23],'the green band is the headline best hours, not 03-06');
@@ -110,7 +110,7 @@ const assert=require('node:assert/strict');
  await page.goto(base+'/');
  await page.locator('.tn-verdict-label').waitFor();
  const kept=await page.locator('.tn-verdict').innerText();
- assert.match(kept,/Vega\s*Red deer · Seen 4 of 40 nights/);assert.doesNotMatch(kept,/Most visited overall|· Seen on \d+ of the last/);
+ assert.match(kept,/Vega\s*Red deer · Seen on 4 of 40 nights/);assert.doesNotMatch(kept,/Most visited overall|· Seen on \d+ of the last/);
  await page.close();
  plan=newer;
  plan={...plan,verdict:'NO_DATA',reason:'No sightings yet.',recommended:undefined,where:[],factors:[],alternates:[],overall:[],alerts:[],exposure:undefined,nights_of_data:0};

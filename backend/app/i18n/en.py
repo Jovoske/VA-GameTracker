@@ -124,38 +124,40 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Camera is not sending photos right now, so its latest nights are missing."
     ),
     "tonight.factor.unchecked_few": (
-        "Photos from {n} of the last {of} nights are still being checked: too few nights "
-        "counted to say how it is now."
+        "Photos from {n} of the last {of} nights are still being checked, so there are too "
+        "few nights to judge how active it is now."
     ),
     "tonight.factor.few_watched": (
-        "Only {n} of the last {of} nights can be counted here: too few to say how it is now."
+        "Only {n} of the last {of} nights can be counted here, which is too few to judge how "
+        "active it is now."
     ),
     "tonight.factor.more_than_overall": (
-        "Coming more often lately than overall: {n} of {total} nights in all."
+        "Seen more often lately than usual. Overall: {n} of {total} nights."
     ),
     "tonight.factor.less_than_overall": (
-        "Coming less often lately than overall: {n} of {total} nights in all."
+        "Seen less often lately than usual. Overall: {n} of {total} nights."
     ),
     "tonight.factor.as_overall": (
-        "Coming about as often as overall: {n} of {total} nights in all."
+        "Seen about as often lately as usual. Overall: {n} of {total} nights."
     ),
-    "tonight.factor.overall": "Overall: seen {n} of {total} nights here.",
+    "tonight.factor.overall": "Overall: seen on {n} of {total} nights here.",
     "tonight.factor.outside_hours": (
-        "{species} only seen here outside the hours you can sit, so there are no best hours to give"
+        "{species} has only been seen here outside the hours you can sit, so there are no best "
+        "hours to suggest"
     ),
     "tonight.best_hours": "Best hours {start} to {end}",
     "tonight.best_hours_from": "Best hours {start} to {end}, from {relative}",
     "tonight.left_out.unchecked_n": "{n} with photos not checked yet",
     "tonight.left_out.unchecked": "photos not checked yet",
-    "tonight.left_out.blind_n": "{n} the camera may not have been watching",
-    "tonight.left_out.blind": "the camera may not have been watching",
+    "tonight.left_out.blind_n": "{n} when the camera may not have been working",
+    "tonight.left_out.blind": "the camera may not have been working",
     "tonight.left_out": {
         "one": "{n} night at {camera} left out: {why}.",
         "other": "{n} nights at {camera} left out: {why}.",
     },
     "tonight.alert.silent": "No photos for {n} days, so it is left out of tonight's ranking",
     "tonight.none.picked": "No camera has seen the animals you picked yet.",
-    "tonight.none.sending": "The cameras that are sending have not seen any animals yet.",
+    "tonight.none.sending": "The cameras that are sending photos have not seen any animals yet.",
     "tonight.none.yet": "No sightings yet.",
     "tonight.reason": "{species} seen on {n} of the last {of} nights at this camera.",
     "tonight.reason.skipped": {
@@ -181,7 +183,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "wind.no_bedding": (
         "{reading}. No bedding drawn yet, so where your scent lands can't be worked out. "
-        "Draw where they lie up on the map."
+        "Draw the bedding area on the map."
     ),
     "wind.no_stand": (
         "{reading}. No stand near {camera} yet, so it can't be judged for a seat. Judge it "
@@ -227,7 +229,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "back downhill around sunset."
     ),
     "bedding.no_position": "{stand} has no position on the map yet.",
-    "bedding.none": "No bedding drawn yet — draw where they lie up and this turns into advice.",
+    "bedding.none": "No bedding area drawn yet. Draw it on the map to get wind advice here.",
     "bedding.too_light": "Wind {dir} {speed} km/h — too light to call. {why}",
     "bedding.thermals_decide": "Thermals will decide this one; read them at the truck.",
     "bedding.lead.katabatic": (
@@ -265,7 +267,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "changed.about": "about {x}",
     "changed.no_cameras": "No cameras set up yet.",
     "changed.camera_down": (
-        "{camera} sent nothing last night. Unknown whether anything came through."
+        "{camera} sent no photos last night, so it is not known whether any animals came by."
     ),
     "changed.return": {
         "one": "Animals back at {camera} after {n} quiet nights.",
@@ -524,7 +526,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "verdict.best_odds": "Best odds",
     "verdict.worth_a_look": "Worth a look",
     "verdict.quiet": "Quiet",
-    "verdict.no_data": "Not enough to say",
+    "verdict.no_data": "Not enough data",
     "plan.wind.clean": "wind right",
     "plan.wind.wrong": "wind wrong",
     "plan.wind.too_light": "wind too light to call",
@@ -532,7 +534,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.tonight": "{verdict} tonight",
     "plan.sunset": "sunset {time}",
     "plan.no_camera": (
-        "Not enough watched nights to judge tonight. Open the app for what the cameras saw."
+        "Too few recent nights to judge tonight. Open the app to see what the cameras saw."
     ),
     "plan.species_hours": "{species}, best {start} to {end}.",
     "held.one": "{name}: {visits} at {cameras}",
@@ -748,7 +750,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "patterns.cloud.label": "Cloud cover",
     "patterns.cloud.high": "cloud",
     "patterns.cloud.low": "clear skies",
-    "patterns.darkness.label": "Dark hours",
+    "patterns.darkness.label": "Hours of darkness",
     "patterns.darkness.high": "a long night",
     "patterns.darkness.low": "a short night",
     "patterns.statement": "About {hi} visits a night with {hi_desc}, about {lo} with {lo_desc}.",
@@ -780,8 +782,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "feed.since": ", since the night of {day}",
     "feed.quiet_title": "{camera} quiet",
     "feed.quiet": {
-        "one": "Nothing on its last {n} watched nights{since}. It usually sees {usual} a night.",
-        "other": "Nothing on its last {n} watched nights{since}. It usually sees {usual} a night.",
+        "one": "Nothing on its last {n} nights{since}. It usually sees {usual} a night.",
+        "other": "Nothing on its last {n} nights{since}. It usually sees {usual} a night.",
     },
 
     # ---- the week's wind -----------------------------------------------------
@@ -796,15 +798,29 @@ MESSAGES: dict[str, str | dict[str, str]] = {
 
     # ---- the track record ----------------------------------------------------
     "record.too_few": {
-        "one": "{n} night checked so far. How often it was right shows after {needed}.",
-        "other": "{n} nights checked so far. How often it was right shows after {needed}.",
+        "one": (
+            "{n} night checked so far. How often the plan was right will show after "
+            "{needed} nights."
+        ),
+        "other": (
+            "{n} nights checked so far. How often the plan was right will show after "
+            "{needed} nights."
+        ),
     },
     "record.verdict": {
-        "one": "When it called a camera {verdict}, animals came there {came} of {n} times.",
-        "other": "When it called a camera {verdict}, animals came there {came} of {n} times.",
+        "one": (
+            "When the plan rated a camera {verdict}, animals showed up there {came} of {n} "
+            "times."
+        ),
+        "other": (
+            "When the plan rated a camera {verdict}, animals showed up there {came} of {n} "
+            "times."
+        ),
     },
-    "record.beats": "Its odds were closer to what happened than each camera's usual rate.",
-    "record.no_better": "Its odds were no closer to what happened than each camera's usual rate.",
+    "record.beats": "The plan's odds were closer to what happened than each camera's usual rate.",
+    "record.no_better": (
+        "The plan's odds were no closer to what happened than each camera's usual rate."
+    ),
     "record.too_few_each": {
         "one": "{n} nights checked, too few of any one verdict to say yet.",
         "other": "{n} nights checked, too few of any one verdict to say yet.",
@@ -886,7 +902,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "shape.off_map": "A corner is off the map. Corners go longitude first, then latitude.",
     "shape.three": "Tap at least three corners around the area.",
     "shape.too_big": (
-        "That outline is over 20 km across. Draw just the cover the animals lie up in."
+        "That outline is over 20 km across. Draw only the cover where the animals rest."
     ),
     "shape.crosses": "The outline crosses itself. Put the corners in order around the edge.",
     "shape.no_area": "That outline has almost no area. Spread the corners around the cover.",

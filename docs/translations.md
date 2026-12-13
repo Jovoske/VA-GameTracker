@@ -86,6 +86,18 @@ Chosen on purpose, and worth keeping when a sentence is reworded:
 - Norwegian: villsvin, hjort, rådyr, dåhjort, foringsplass, post, tårn.
 - Spanish: jabalí, ciervo, corzo, gamo, comedero, puesto, torreta, aguardo.
 
+## Plain words
+
+How the app says things, in every language:
+
+- An animal is a "what", never a "who": "What's on the cameras".
+- A night counts when the camera was working or sending photos. The app never says a
+  night was "watched": say what happened ("the camera sent no photos").
+- "Visits per camera per night", not "camera-night"; "unlikely to be chance", not
+  "beat chance".
+- A whole sentence over a clipped one: "Seen on 9 of the last 14 nights", "Not enough
+  data".
+
 ## Not translated
 
 Operator tools and logs (`python -m app.manage`, the deploy and backup scripts), and

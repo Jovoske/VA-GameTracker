@@ -178,7 +178,8 @@ def test_no_hit_rate_is_shown_on_thin_evidence(db_session, cam):
     assert cal["available"] is False
     assert cal["nights"] < MIN_SCORED_NIGHTS
     assert cal["statement"] == (
-        f"1 night checked so far. How often it was right shows after {MIN_SCORED_NIGHTS}.")
+        "1 night checked so far. How often the plan was right will show after "
+        f"{MIN_SCORED_NIGHTS} nights.")
 
 
 def _graded(db, cam, night, probability, occurred, verdict=None):
@@ -193,8 +194,8 @@ def _graded(db, cam, night, probability, occurred, verdict=None):
 
 @requires_db
 def test_the_track_record_is_graded_per_verdict_and_against_each_cameras_rate(db_session, cam):
-    """What the hunter read is what is graded: "When it called a camera Best odds,
-    animals came there X of N times", and behind that whether the odds beat each
+    """What the hunter read is what is graded: "When the plan rated a camera Best odds,
+    animals showed up there X of N times", and behind that whether the odds beat each
     camera's usual rate."""
     base = date.today() - timedelta(days=MIN_SKILL_NIGHTS + 5)
     for i in range(MIN_SKILL_NIGHTS + 5):
@@ -208,9 +209,9 @@ def test_the_track_record_is_graded_per_verdict_and_against_each_cameras_rate(db
     assert {v["verdict"]: (v["came"], v["times"]) for v in cal["by_verdict"]} == {
         "BEST_ODDS": (18, 18), "WORTH_A_LOOK": (0, 17), "QUIET": (0, 0)}
     assert cal["lines"] == [
-        "When it called a camera Best odds, animals came there 18 of 18 times.",
-        "When it called a camera Worth a look, animals came there 0 of 17 times.",
-        "Its odds were closer to what happened than each camera's usual rate.",
+        "When the plan rated a camera Best odds, animals showed up there 18 of 18 times.",
+        "When the plan rated a camera Worth a look, animals showed up there 0 of 17 times.",
+        "The plan's odds were closer to what happened than each camera's usual rate.",
     ]
     assert cal["skill_vs_climatology"] > 0
     assert cal["beats_baseline"] is True
@@ -264,7 +265,7 @@ def test_worth_a_look_is_not_graded_as_a_prediction_of_no_animals(db_session, ca
 
     cal = calibration(db_session, days=365)
     assert cal["lines"][0] == (
-        "When it called a camera Worth a look, animals came there 30 of 30 times.")
+        "When the plan rated a camera Worth a look, animals showed up there 30 of 30 times.")
     assert "Right on" not in cal["statement"] and "0%" not in cal["statement"]
 
 
@@ -291,7 +292,7 @@ def test_several_cameras_a_night_are_times_not_nights(db_session, cam):
         4 * MIN_SCORED_NIGHTS, 4 * MIN_SCORED_NIGHTS, MIN_SCORED_NIGHTS)
     n = 4 * MIN_SCORED_NIGHTS
     assert cal["lines"][0] == (
-        f"When it called a camera Best odds, animals came there {n} of {n} times.")
+        f"When the plan rated a camera Best odds, animals showed up there {n} of {n} times.")
     assert "nights." not in cal["lines"][0]
 
 
