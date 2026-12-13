@@ -178,8 +178,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.best_hours_from": "Beste timer {start}–{end}, fra {relative}",
     "tonight.left_out.unchecked_n": "{n} med bilder som ikke er sjekket ennå",
     "tonight.left_out.unchecked": "bildene er ikke sjekket ennå",
-    "tonight.left_out.blind_n": "{n} der kameraet kanskje ikke overvåket",
-    "tonight.left_out.blind": "kameraet overvåket kanskje ikke",
+    "tonight.left_out.blind_n": "{n} der kameraet kanskje ikke sto på",
+    "tonight.left_out.blind": "kameraet sto kanskje ikke på",
     "tonight.left_out": {
         "one": "{n} natt ved {camera} utelatt: {why}.",
         "other": "{n} netter ved {camera} utelatt: {why}.",
@@ -572,7 +572,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.tonight": "{verdict} i kveld",
     "plan.sunset": "solnedgang {time}",
     "plan.no_camera": (
-        "For få overvåkede netter til å vurdere kvelden. Åpne appen for å se hva kameraene har "
+        "For få netter i det siste til å vurdere kvelden. Åpne appen for å se hva kameraene har "
         "sett."
     ),
     "plan.species_hours": "{species}, best {start}–{end}.",
@@ -827,11 +827,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "feed.quiet_title": "{camera}: stille",
     "feed.quiet": {
         "one": (
-            "Ingenting den siste {n} overvåkede natten{since}. Der pleier det å være {usual} besøk "
+            "Ingenting den siste {n} natten{since}. Der pleier det å være {usual} besøk "
             "per natt."
         ),
         "other": (
-            "Ingenting de siste {n} overvåkede nettene{since}. Der pleier det å være {usual} besøk "
+            "Ingenting de siste {n} nettene{since}. Der pleier det å være {usual} besøk "
             "per natt."
         ),
     },

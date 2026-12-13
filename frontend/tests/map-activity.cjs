@@ -112,7 +112,7 @@ const assert=require('node:assert/strict');
  await page.waitForTimeout(1200);await page.getByRole('button',{name:'Pause',exact:true}).click();
  assert.ok(await page.locator('.replay-now strong').innerText()>'22:', 'the clock runs at an hour a second');
  await page.locator('.replay-night select').selectOption('2026-09-24');
- await page.getByText('Nothing came past a camera that night.').waitFor();
+ await page.getByText('No animals passed a camera that night.').waitFor();
  // Leaving Replay restores the normal map.
  await page.getByRole('button',{name:'Close replay, back to the camera photos'}).click();
  await page.waitForTimeout(300);

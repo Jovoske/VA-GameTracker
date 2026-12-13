@@ -106,8 +106,8 @@ const insights = {
   // the cause is "likely" even on six nights of seven, and both suspects are named.
   await lately.getByRole('heading', { name: '40% fewer visits', exact: true }).waitFor();
   await lately.getByText('Likely cause: more wind or a brighter moon', { exact: true }).waitFor();
-  await lately.getByText('It matches a pattern that beat chance over all the watched nights.', { exact: true }).waitFor();
-  await lately.getByRole('row', { name: /^Visits per camera-night\s*6\.0\s*10\.0$/ }).waitFor();
+  await lately.getByText('It matches a pattern across all the recorded nights that is unlikely to be chance.', { exact: true }).waitFor();
+  await lately.getByRole('row', { name: /^Visits per camera per night\s*6\.0\s*10\.0$/ }).waitFor();
   // The numbers are behind a fold, opened from the keyboard.
   assert.equal(await weather.locator('.weather-more').getAttribute('open'), null);
   await numbers().focus(); await page.keyboard.press('Enter');
@@ -119,7 +119,7 @@ const insights = {
   assert.equal(await card('Pressure change').getByText(/falls/).count(), 0, 'rising pressure is never called falling');
   await card('Pressure change').locator('.weather-bar-label').getByText('Bigger rises', { exact: true }).waitFor();
   assert.equal(await card('Wind').getByRole('img').getAttribute('aria-label'),
-    'Wind. Visits a night per camera. Light wind: 8.2. In between: 5.1. Strong wind: 3.4');
+    'Wind. Visits per camera per night. Light wind: 8.2. In between: 5.1. Strong wind: 3.4');
   await card('Wind').locator('summary').click();
   await card('Wind').getByRole('cell', { name: '0–5 km/h', exact: true }).waitFor();
   await card('Temperature').getByText('Not enough nights to compare yet', { exact: true }).waitFor();
@@ -147,7 +147,7 @@ const insights = {
   await lately.getByText('Likely cause: colder nights', { exact: true }).waitFor();
   await lately.getByText('Nothing else in the table explains it.', { exact: true }).waitFor();
   // Under one visit a night the rates keep two decimals, so they add up to the 66%.
-  await lately.getByRole('row', { name: /^Visits per camera-night\s*0\.17\s*0\.50$/ }).waitFor();
+  await lately.getByRole('row', { name: /^Visits per camera per night\s*0\.17\s*0\.50$/ }).waitFor();
   await lately.getByRole('rowheader', { name: /^Night temperature\s*likely cause$/ }).waitFor();
   await lately.getByRole('rowheader', { name: /^Moon\s*changed, ruled out$/ }).waitFor();
   await lately.getByRole('rowheader', { name: 'Wind', exact: true }).waitFor();
@@ -160,7 +160,7 @@ const insights = {
   await lately.locator('.lately-how > summary').click();
   await lately.getByText('7 of the last 7 nights were quieter than a usual night in the 4 weeks before.', { exact: true }).waitFor();
   await lately.getByText('Night temperature: no similar nights in the previous 4 weeks to check against.', { exact: true }).waitFor();
-  await lately.getByText('Moon: the 9 similar nights in the previous 4 weeks had 0.50 visits per camera-night, closer to the other nights than to this week. Ruled out.', { exact: true }).waitFor();
+  await lately.getByText('Moon: the 9 similar nights in the previous 4 weeks had 0.50 visits per camera per night, closer to the other nights than to this week. Ruled out.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Red deer', exact: true }).click();
   // Red deer: a third down, but on too few of the nights. No cause is named, the colder
   // nights are only marked as changed, and there is nothing to unfold.
@@ -175,7 +175,7 @@ const insights = {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `the last 7 nights overflow at ${width}px`);
   }
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await weather.getByText('No weather or moon pattern stands out from chance for red deer yet. Keep the cameras running.').waitFor();
+  await weather.getByText('No clear weather or moon pattern for red deer yet. Keep the cameras running.').waitFor();
   await numbers().click();
   await card('Wind').getByText('No difference', { exact: true }).waitFor();
   await card('Rain').getByText('Too close to call', { exact: true }).waitFor();

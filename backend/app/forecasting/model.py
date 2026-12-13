@@ -174,7 +174,7 @@ def _sunset_window(slots: dict, tonight: date) -> dict | None:
 # enough for a rate to mean something and short enough to follow the season.
 LATELY_NIGHTS = 14
 # Fewer watched nights than this among them, and there is too little to say how the
-# place is now: "Not enough to say", never a rate off three nights.
+# place is now: "Not enough data", never a rate off three nights.
 MIN_LATELY_WATCHED = 7
 # Watched nights in all before a camera is listed under "Most visited overall".
 MIN_NIGHTS_TO_JUDGE = 15
@@ -357,7 +357,7 @@ def _camera_forecast(
 
 def _rank_key(f: dict) -> tuple:
     """Cameras that can be judged first, by their odds lately. A camera added a few
-    nights ago with boar on all three is "Not enough to say", and must not push a
+    nights ago with boar on all three is "Not enough data", and must not push a
     proven Best-odds spot off the headline; among those that can't be judged, the
     one that saw the animal on most of the last nights leads, never a rate off two
     nights. Ties go to the place that is busier over the year."""
@@ -939,7 +939,7 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
 
     return {
         "exposure": {"excluded_nights": skipped, "note": note},
-        # Only when no camera can be judged is the headline "Not enough to say".
+        # Only when no camera can be judged is the headline "Not enough data".
         "verdict": _verdict(top["probability"], top["active_nights"]),
         "changed": changed,
         "calibration": track_record,

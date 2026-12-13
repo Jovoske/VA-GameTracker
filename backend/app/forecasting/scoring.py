@@ -302,7 +302,7 @@ def calibration(db: Session, *, days: int = 90, today: date | None = None) -> di
 
     Returns ``available: False`` rather than numbers until there is enough to say
     anything: a track record on a handful of nights is theatre. A retired camera's
-    claims stay graded (they were on the screen), and "Not enough to say" is not a
+    claims stay graded (they were on the screen), and "Not enough data" is not a
     claim about the ground, so it is not graded.
     """
     today = today or current_night()

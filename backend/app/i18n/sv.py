@@ -179,8 +179,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "tonight.best_hours_from": "Bästa timmarna {start}–{end}, från {relative}",
     "tonight.left_out.unchecked_n": "{n} med bilder som inte granskats än",
     "tonight.left_out.unchecked": "bilderna har inte granskats än",
-    "tonight.left_out.blind_n": "{n} då kameran kanske inte bevakade",
-    "tonight.left_out.blind": "kameran kanske inte bevakade",
+    "tonight.left_out.blind_n": "{n} då kameran kanske inte var igång",
+    "tonight.left_out.blind": "kameran kanske inte var igång",
     "tonight.left_out": {
         "one": "{n} natt vid {camera} utelämnad: {why}.",
         "other": "{n} nätter vid {camera} utelämnade: {why}.",
@@ -597,7 +597,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.tonight": "{verdict} i kväll",
     "plan.sunset": "solnedgång {time}",
     "plan.no_camera": (
-        "För få bevakade nätter för att bedöma kvällen. Öppna appen för att se vad kamerorna sett."
+        "För få nätter på sistone för att bedöma kvällen. Öppna appen för att se vad "
+        "kamerorna sett."
     ),
     "plan.species_hours": "{species}, bäst {start}–{end}.",
     "held.one": "{name}: {visits} vid {cameras}",
@@ -852,11 +853,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "feed.quiet_title": "{camera}: tyst",
     "feed.quiet": {
         "one": (
-            "Inget under den senaste {n} bevakade natten{since}. Där brukar det vara {usual} besök "
+            "Inget under den senaste {n} natten{since}. Där brukar det vara {usual} besök "
             "per natt."
         ),
         "other": (
-            "Inget under de senaste {n} bevakade nätterna{since}. Där brukar det vara {usual} besök"
+            "Inget under de senaste {n} nätterna{since}. Där brukar det vara {usual} besök"
             " per natt."
         ),
     },
