@@ -331,7 +331,7 @@ const assert=require('node:assert/strict');
     body.forEach((c,i)=>{const q=quiet[i];if(q){c.health={...(c.health||{}),status:q.status};c.last_report_at=q.iso}});
     return route.fulfill({response:res,json:body});
    });
-   for(const path of ['/','/photos','/stands','/cameras','/map','/insights','/animals','/settings']){
+   for(const path of ['/','/photos','/stands','/cameras','/map','/insights','/animals','/calendar','/settings']){
     await page.goto(base+path);
     await page.locator('.tabbar .tab-label',{hasText:TONIGHT[lang]}).first().waitFor();
     await page.waitForTimeout(path==='/map'?2500:1500);

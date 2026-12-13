@@ -105,7 +105,7 @@ const server=http.createServer((req,res)=>{
  const fresh=page=>page.locator('.tn-fresh').innerText();
  const waitFresh=(page,re)=>page.waitForFunction(re=>new RegExp(re).test(document.querySelector('.tn-fresh')?.textContent||''),re.source,{timeout:25000});
  // The bar's three tabs (Tonight, Photos, Map); the rest are under More, and Stands has none.
- // A page in the bar is one tap; the others (Cameras, Animals, Insights, Settings) are under More.
+ // A page in the bar is one tap; the others (Cameras, Animals, Calendar, Insights, Settings) are under More.
  const BAR=['Tonight','Photos','Map'];
  // Stands has no tab any more: reached in the app, without a reload, as its links do.
  const tab=async(page,name)=>{if(name==='Stands')return page.evaluate(()=>{history.pushState({},'','/stands');dispatchEvent(new PopStateEvent('popstate'))});if(BAR.includes(name))return page.locator('nav.tabbar > a',{hasText:name}).click();await page.locator('.tab-more-btn').click();await page.locator('#more-menu a',{hasText:name}).click()};

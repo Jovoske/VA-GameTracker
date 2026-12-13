@@ -56,6 +56,17 @@ For tonight, for each stand: combine presence probability + wind-safe verdict + 
 
 Forecasting gets tests on the feature builder (correct env join on `captured_at`, no leakage), the wind-safe geometry (known wind/approach combos → expected verdict), and calibration plumbing (outcomes scored correctly).
 
+## As built (December 2026): the Calendar
+
+Under More, Calendar is each animal's year (`forecasting/seasons.py`, `api/routes_calendar.py`, `pages/Calendar.tsx`): pick an animal and its periods are lanes under the twelve months, with what the cameras saw of it month by month under them.
+
+- **The periods** are the rut, the births, antlers cast, antlers in velvet and the acorn drop, for wild boar, red deer, roe deer, fallow deer, mouflon and ibex (`SEASONS`). They are the usual dates for Spain, the same every year, and the page says they shift a few weeks with the region, the altitude and the year. A period over New Year (the boar's rut, 1 November to 15 January) is two bands.
+- **The accent is "now"**: a period that is on today, and this month's bar. The period read first is the one on now, or else the next to start ("Starts in 9 weeks"). "On now" lists the animals the cameras see with what is on for each.
+- **Linked to the cameras.** A period says how the visits inside it compare with the same cameras' other nights of the last twelve months, and the months are bars against "usual": `weeks.against_usual`, the weekly chart's sum, so each camera is compared with itself and only nights it was sending count. A camera needs 14 counted nights outside a period or month to have a usual; a period needs 14 compared nights and a month 7, and 5 expected visits. A month no camera sent photos is empty, never quiet.
+- **The young** are named under births where the photos are split by class (sow + piglets, hind + calf): the months they were on the cameras, and their visits.
+- An animal hidden in Settings is not listed. One the cameras never saw still has its year, and says it has not been on the cameras.
+- **Not here: hunting seasons.** Open and closed seasons are set by each region every year; the app does not know them, and a wrong date there costs more than a missing one.
+
 ## As built (December 2026): this week against the weeks before
 
 Under the plan, Tonight draws the last seven nights against the seven weeks before them (`forecasting/weeks.py`, `components/ActivityWeeks.tsx`): one bar a week against a dashed line, "usual", this week's in the accent, and the week in words above it ("32% more visits than usual. Busier than 5 of the 7 weeks before.").

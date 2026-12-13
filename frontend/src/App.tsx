@@ -6,6 +6,7 @@ import { t, useLang } from './i18n'
 import { loadMap } from './mapChunk'
 import Admin from './pages/Admin'
 import Animals from './pages/Animals'
+import Calendar from './pages/Calendar'
 import Cameras from './pages/Cameras'
 import Insights from './pages/Insights'
 import Login from './pages/Login'
@@ -76,6 +77,7 @@ export default function App() {
         />
         <Route path="/insights" element={<Insights />} />
         <Route path="/animals" element={<Animals />} />
+        <Route path="/calendar" element={<Calendar />} />
         <Route path="/settings" element={<Admin />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
