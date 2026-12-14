@@ -9,20 +9,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app import geo, jobs, spots
 from app.api.deps import get_current_admin, get_current_user
 from app.api.refusal import Refusal
 from app.api.routes_map import seen_mark
 from app.api.routes_photos import _items, after_cursor
-from app.api.visibility import SHOWN_EMPTY, VISIBLE_ANIMAL, team_sees
+from app.api.visibility import HIDDEN_ANIMAL, SHOWN_EMPTY, VISIBLE_ANIMAL, team_sees
 from app.core.db import get_db
 from app.forecasting.exposure import current_night, night_key_start
 from app.health import camera_health
-from app.i18n import localize, t
+from app.i18n import localize, species_name, t
 from app.ingestion.logins import camera_logins
-from app.models import Camera, CameraView, Image, User
+from app.models import Camera, CameraView, Detection, Image, Species, User
 
 router = APIRouter(prefix="/cameras", tags=["cameras"])
 
@@ -105,6 +105,49 @@ def _upload_delays(db: Session, camera_ids: list) -> dict:
     return {cam: round(median) for cam, median, n in rows if n >= UPLOAD_MIN_PHOTOS}
 
 
+# A photo with no file yet is one of a camera's "not shown" this long: as far back as
+# a fetch still asks the provider for it (ingestion.sync.LOOKBACK).
+NO_FILE_DAYS = 62
+
+
+def _not_shown(db: Session, camera_ids: list, now: datetime) -> dict:
+    """What each camera sent that none of its lists show, for an admin: the photos
+    held back as nothing but hidden animals, by the animal they were named as, and
+    how many recent photos have no file yet (a download still being tried, or given
+    up on).
+
+    A photo the species model names as a hidden animal is in no list and no count,
+    so a camera could send three mouflon and its card show nothing new, with nothing
+    to say why. Photos of people and vehicles are an admin's too, and Photos counts
+    those ("People & vehicles").
+    """
+    out: dict = {cid: {"hidden": [], "no_file": 0} for cid in camera_ids}
+    if not camera_ids:
+        return out
+    n = func.count(func.distinct(Image.id))
+    # Under other names: HIDDEN_ANIMAL asks about the photo's sightings itself.
+    seen, animal = aliased(Detection), aliased(Species)
+    for cid, sid, name, count in db.execute(
+        select(Image.camera_id, animal.id, animal.common_name, n)
+        .join(seen, seen.image_id == Image.id)
+        .join(animal, animal.id == seen.species_id)
+        .where(Image.camera_id.in_(camera_ids), Image.original_path.isnot(None),
+               HIDDEN_ANIMAL, animal.hidden.is_(True))
+        .group_by(Image.camera_id, animal.id, animal.common_name)
+        .order_by(n.desc(), animal.common_name)
+    ):
+        out[cid]["hidden"].append(
+            {"species_id": sid, "name": species_name(sid, name), "count": int(count)})
+    for cid, count in db.execute(
+        select(Image.camera_id, func.count(Image.id))
+        .where(Image.camera_id.in_(camera_ids), Image.original_path.is_(None),
+               Image.captured_at >= now - timedelta(days=NO_FILE_DAYS))
+        .group_by(Image.camera_id)
+    ):
+        out[cid]["no_file"] = int(count)
+    return out
+
+
 @router.get("")
 def list_cameras(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
@@ -120,6 +163,9 @@ def list_cameras(
     They used to be every frame minus the empty ones, so hidden rabbits and frames
     not checked yet counted as animals, and it took four queries a camera; now it is
     one for them all.
+
+    `not_shown` is what the camera sent that none of those hold (_not_shown), for an
+    admin; null for everyone else.
     """
     rows = db.scalars(
         select(Camera).where(Camera.estate_id == user.estate_id).order_by(Camera.name)
@@ -146,6 +192,7 @@ def list_cameras(
         .group_by(Image.camera_id)
     ).all()}
     delays = _upload_delays(db, [c.id for c in rows])
+    not_shown = _not_shown(db, [c.id for c in rows], now) if user.role == "admin" else {}
     out = []
     for c in rows:
         n = counts.get(c.id)
@@ -171,6 +218,7 @@ def list_cameras(
             "sd_used_mb": c.sd_used_mb, "sd_total_mb": c.sd_total_mb,
             "image_count": count, "empty_count": empty, "animal_count": animals,
             "unchecked_count": unchecked,
+            "not_shown": not_shown.get(c.id),
             "sightings": animals,
             "lat": lat, "lng": lng,
             # Minutes its photos take to arrive (FTP and email cameras), or None.

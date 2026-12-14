@@ -464,6 +464,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "photos.not_checked": "Ikke sjekket ennå",
     "photos.could_not_check": "Kunne ikke sjekkes",
     "photos.people_admin_only": "Bare en admin ser bildene med folk eller kjøretøy i.",
+    "photos.hidden_admin_only": "Bare en admin ser bildene av skjulte dyr.",
     "photos.gone": "Det bildet er ikke tilgjengelig lenger.",
     "people.person_vehicle": "Person og kjøretøy",
     "people.person": "Person",

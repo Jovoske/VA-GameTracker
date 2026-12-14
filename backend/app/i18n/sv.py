@@ -485,6 +485,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "photos.not_checked": "Inte granskad än",
     "photos.could_not_check": "Kunde inte granskas",
     "photos.people_admin_only": "Bara en admin ser bilder med människor eller fordon.",
+    "photos.hidden_admin_only": "Bara en admin ser bilder av dolda djur.",
     "photos.gone": "Den bilden finns inte längre.",
     "people.person_vehicle": "Människa och fordon",
     "people.person": "Människa",

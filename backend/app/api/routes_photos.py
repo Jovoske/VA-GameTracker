@@ -10,6 +10,10 @@ push opens.
 Frames with a person or a vehicle in them are never in the feed (visibility.PEOPLE).
 An admin has them apart, with `people=true`: "People & vehicles" (feature 25). Nor
 is a frame the AI hasn't looked at yet, except for an admin (visibility.team_sees).
+
+A photo of nothing but hidden species is in no list. An admin has those apart too,
+with `hidden=true` ("Hidden animals"): the species model can name an animal wrongly
+as a hidden one, and what nobody can see nobody can put right.
 """
 import uuid
 from datetime import datetime
@@ -25,6 +29,7 @@ from app.api.visibility import (
     CAMERA_IN_USE,
     HAS_PERSON,
     HAS_VEHICLE,
+    HIDDEN_ANIMAL,
     NO_PEOPLE,
     PEOPLE,
     VISIBLE_ANIMAL,
@@ -51,7 +56,8 @@ def filters(user: User = Depends(get_current_user), db: Session = Depends(get_db
     Counted as the feed shows them: a photo marked "nothing in it" (a false alarm),
     one with a person or a vehicle in it, or one without its file is not one of the
     animal's photos. `people` is how many photos "People & vehicles" has, for an
-    admin; null for everyone else, who never sees them.
+    admin; null for everyone else, who never sees them. `hidden` likewise: how many
+    photos are held back as nothing but hidden animals ("Hidden animals").
     """
     shown = (
         select(Detection.image_id, Detection.species_id)
@@ -78,16 +84,20 @@ def filters(user: User = Depends(get_current_user), db: Session = Depends(get_db
         .group_by(Camera.id, Camera.name, Camera.active)
         .order_by(Camera.name)
     ).all()
-    people = None
+    people = hidden = None
     if user.role == "admin":
-        people = db.scalar(
-            select(func.count(Image.id))
-            .join(Camera, Camera.id == Image.camera_id)
-            .where(Camera.estate_id == user.estate_id, Image.original_path.isnot(None), PEOPLE,
-                   CAMERA_IN_USE)
-        ) or 0
+        people, hidden = (
+            db.scalar(
+                select(func.count(Image.id))
+                .join(Camera, Camera.id == Image.camera_id)
+                .where(Camera.estate_id == user.estate_id, Image.original_path.isnot(None),
+                       apart, CAMERA_IN_USE)
+            ) or 0
+            for apart in (PEOPLE, HIDDEN_ANIMAL)
+        )
     return {
         "people": people,
+        "hidden": hidden,
         "species": [
             # Written as every tile and the map write it: "Roe deer", not "Roe Deer".
             {"id": sid, "common_name": species_name(sid, name), "count": int(n)}
@@ -113,6 +123,9 @@ def feed(
     people: bool = Query(
         False, description="Admins: the photos with a person or a vehicle in them instead",
     ),
+    hidden: Annotated[bool, Query(
+        description="Admins: the photos of nothing but hidden animals instead",
+    )] = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -131,9 +144,17 @@ def feed(
     `people` lists the frames with a person or a vehicle in them instead, whatever
     else is in them, for an admin only (the animal chips don't apply). Each says
     `has_person` and `has_vehicle`, and its label leads with them.
+
+    `hidden` lists the photos held back because every animal named in them is hidden
+    in Settings, for an admin only, each labelled with that animal: where a mouflon
+    the species model read as a hidden sheep is found and named (POST
+    /images/{id}/species), which puts it back in every list.
     """
     if people and user.role != "admin":
         raise HTTPException(403, t("photos.people_admin_only"))
+    if hidden and user.role != "admin":
+        raise HTTPException(403, t("photos.hidden_admin_only"))
+    apart = PEOPLE if people else HIDDEN_ANIMAL if hidden else None
     species_ids = _csv(species)
     camera_ids = []
     for c in _csv(cameras):
@@ -145,10 +166,10 @@ def feed(
     q = (
         select(Image.id, Image.captured_at, Image.camera_id, Camera.name)
         .join(Camera, Camera.id == Image.camera_id)
-        .where(Image.original_path.isnot(None), PEOPLE if people else VISIBLE_ANIMAL,
-               team_sees(user), CAMERA_IN_USE)
+        .where(Image.original_path.isnot(None),
+               VISIBLE_ANIMAL if apart is None else apart, team_sees(user), CAMERA_IN_USE)
     )
-    if people:
+    if apart is not None:
         q = q.where(Camera.estate_id == user.estate_id)
     elif species_ids:
         q = q.where(
@@ -158,14 +179,15 @@ def feed(
         )
     if camera_ids:
         q = q.where(Image.camera_id.in_(camera_ids))
-    if checked and not people:
+    if checked and apart is None:
         q = q.where(Image.is_empty_frame.is_(False))
     q = after_cursor(q, before, before_id)
     rows = db.execute(q.order_by(Image.captured_at.desc(), Image.id.desc()).limit(limit + 1)).all()
     more = len(rows) > limit
     rows = rows[:limit]
     return {
-        "items": people_items(db, rows) if people else _items(db, rows),
+        "items": (people_items(db, rows) if people
+                  else _items(db, rows, hidden_too=apart is not None)),
         **next_cursor(rows, more),
     }
 
@@ -213,13 +235,14 @@ def next_cursor(rows, more: bool) -> dict:
     }
 
 
-def _items(db: Session, rows) -> list[dict]:
+def _items(db: Session, rows, hidden_too: bool = False) -> list[dict]:
     """Feed items for rows of (id, captured_at, camera_id, name), labelled the way
     every tile is: the photo's surest sighting of a species that is not hidden, or
     "Animal" when nobody has named it. `checking` is "waiting" or "failed" while the
     AI has not finished with it, and the label says so. `notes_count` marks the
     team's notes on it. `fixed_by` names the hunter who said what it is (the photo
-    viewer's "Wrong?"), when one did."""
+    viewer's "Wrong?"), when one did. With `hidden_too` a hidden species names the
+    photo like any other: the admin's "Hidden animals" says what each was taken for."""
     ids = [r.id for r in rows]
     labels: dict[uuid.UUID, tuple[str, str | None, int | None]] = {}
     fixed: dict[uuid.UUID, uuid.UUID | None] = {}
@@ -235,7 +258,7 @@ def _items(db: Session, rows) -> list[dict]:
             .order_by(Detection.species_conf.desc().nullslast())
         ).all()
         for d in drows:
-            if d.hidden or d.image_id in labels:
+            if (d.hidden and not hidden_too) or d.image_id in labels:
                 continue  # first row per image is the surest sighting
             labels[d.image_id] = (
                 class_label(d.species_id, d.common_name, d.sex, d.group_type),
