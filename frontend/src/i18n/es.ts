@@ -1083,6 +1083,8 @@ const es: Dict = {
   'cameras.replacesWhich': 'Sitio en el que está ahora',
   'cameras.replacesHint': 'Sus fotos se suman a las de ese sitio, con el nombre del sitio.',
   'cameras.replacesDone': 'Hecho. {name} tiene ahora esta cámara.',
+  'cameras.stoodTogether': 'Las dos estaban entonces en el mismo sitio',
+  'cameras.stoodTogetherNote': 'Si no, indica primero que {name} se movió a otro sitio.',
   'cameras.bringBack': 'Recuperar',
   'cameras.noAnimal': 'Sin animal',
   'cameras.lastSeen': 'Último visto: {what}, {ago}',

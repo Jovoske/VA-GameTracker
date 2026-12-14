@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import geo, jobs, spots
 from app.api.deps import get_current_admin, get_current_user
+from app.api.refusal import Refusal
 from app.api.routes_map import seen_mark
 from app.api.routes_photos import _items, after_cursor
 from app.api.visibility import SHOWN_EMPTY, VISIBLE_ANIMAL, team_sees
@@ -302,6 +303,7 @@ class MovedBody(CameraNameBody):
     moved_on: date
     name: str | None = None
     replaced_by: uuid.UUID | None = None
+    together: bool = False     # `replaced_by` stood at the old spot beside this camera
 
 
 @router.post("/{camera_id}/moved")
@@ -334,9 +336,9 @@ def camera_moved(
         if other is not None:
             if not spots.has_device(other):
                 raise HTTPException(409, t("cameras.no_device", name=other.name))
-            if spots.stood_elsewhere(db, other, night_key_start(body.moved_on)):
-                raise HTTPException(409, t(
-                    "cameras.replaces_earlier", name=other.name, spot=camera.name))
+            if not body.together and spots.stood_elsewhere(
+                    db, other, night_key_start(body.moved_on)):
+                raise _stood_together(other, camera)
             old_name = other.name
         else:
             old_name = body.name
@@ -358,6 +360,17 @@ def camera_moved(
 
 class ReplacesBody(BaseModel):
     spot_id: uuid.UUID
+    together: bool = False     # the camera stood at the spot beside its earlier one
+
+
+def _stood_together(camera: Camera, spot: Camera) -> Refusal:
+    """`camera` has photos from when `spot` still had its own camera. Two cameras do
+    stand at one waterhole for a while, or it stood somewhere else then, and only
+    whoever hung them knows which: the app asks (`together`) rather than guess. It
+    refused outright at first, and an admin with two cameras on one waterhole could
+    not make the second the spot's camera (14 December 2026)."""
+    return Refusal(409, "stood_together", t(
+        "cameras.replaces_earlier", name=camera.name, spot=spot.name))
 
 
 @router.post("/{camera_id}/replaces")
@@ -383,9 +396,8 @@ def camera_replaces(
             raise HTTPException(409, t("cameras.no_device", name=camera.name))
         if spots.has_device(spot):
             raise HTTPException(409, t("cameras.spot_in_use", name=spot.name))
-        if spots.stood_elsewhere(db, camera, spots.last_photo(db, spot)):
-            raise HTTPException(409, t(
-                "cameras.replaces_earlier", name=camera.name, spot=spot.name))
+        if not body.together and spots.stood_elsewhere(db, camera, spots.last_photo(db, spot)):
+            raise _stood_together(camera, spot)
         kept = spots.take_over_spot(db, camera, spot)
         return {"id": str(kept.id), "name": kept.name}
 

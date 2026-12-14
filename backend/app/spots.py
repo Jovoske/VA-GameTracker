@@ -69,8 +69,8 @@ def photos_before(db: Session, camera: Camera, moved_on: date) -> int:
 
 
 def stood_elsewhere(db: Session, camera: Camera, before: datetime | None) -> bool:
-    """Whether `camera` has photos from before `before`: it was at some other place
-    then, and those photos are not this spot's to take."""
+    """Whether `camera` has photos from before `before`, when the spot still had its
+    own camera: it stood beside that one, or at some other place."""
     if before is None:
         return False
     return db.scalar(select(Image.id).where(
@@ -156,8 +156,8 @@ def take_over_spot(db: Session, camera: Camera, spot: Camera) -> Camera:
 
     The place keeps its name, its position, its stands and its history; it gets the
     device and every photo of `camera`, whose row is gone. The caller has checked
-    that `spot` has no device, that `camera` has one, and that it did not stand
-    elsewhere.
+    that `spot` has no device and that `camera` has one, and has asked whether both
+    stood there if their photos overlap.
     """
     spot.provider_name = device_name(camera)
     spot.name_is_custom = spot.name != spot.provider_name
@@ -173,6 +173,10 @@ def take_over_spot(db: Session, camera: Camera, spot: Camera) -> Camera:
     taken = select(EnvSnapshot.observed_at).where(EnvSnapshot.camera_id == spot.id)
     db.execute(delete(EnvSnapshot).where(
         EnvSnapshot.camera_id == camera.id, EnvSnapshot.observed_at.in_(taken)))
+    # And one forecast a place and night, where both stood there for a while.
+    own = select(Forecast.target_date).where(Forecast.camera_id == spot.id)
+    db.execute(delete(Forecast).where(
+        Forecast.camera_id == camera.id, Forecast.target_date.in_(own)))
     for table in (EnvSnapshot, SyncLog, Forecast, Stand):
         db.execute(update(table).where(table.camera_id == camera.id).values(camera_id=spot.id))
     db.execute(delete(CameraNight).where(CameraNight.camera_id == camera.id))

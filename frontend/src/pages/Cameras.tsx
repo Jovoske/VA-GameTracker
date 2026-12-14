@@ -18,6 +18,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type Failure, type Got, ageLabel, api, getFresh, noAnswerWords, peek, peekMe, plainWords, thumbUrl, whoAmI } from '../api'
 import PhotoLightbox, { type LightboxPhoto, morePhotosFailed } from '../components/PhotoLightbox'
+import SwitchRow from '../components/SwitchRow'
 import { NoteMark } from '../components/WorthALook'
 import { useRefetchOnReturn } from '../hooks'
 import { ago, cap, fmtDate, fmtNumber, t } from '../i18n'
@@ -407,6 +408,14 @@ const sayWhy = (e: unknown) => {
   return t('cameras.couldntSave', { why: detail && !detail.includes('[object Object]') ? detail : t('cameras.tryAgainDot') })
 }
 
+/** The server asks before it joins two cameras' photos from the same weeks: both
+ *  stood at the spot then, or one stood elsewhere, and only the admin knows. */
+const asksTogether = (e: unknown) => (e as { code?: string }).code === 'stood_together'
+
+function StoodTogether({ name, on, onChange, disabled }: { name: string; on: boolean; onChange: (on: boolean) => void; disabled: boolean }) {
+  return <SwitchRow label={t('cameras.stoodTogether')} note={t('cameras.stoodTogetherNote', { name })} on={on} onChange={onChange} disabled={disabled} />
+}
+
 /** The camera hangs somewhere else: what it saw before stays with the old spot, and
  *  the camera starts again under its own name. The old spot is named here, or it is
  *  where one of `others` hangs now and carries on under that one's name (backend
@@ -415,6 +424,9 @@ function MovedForm({ camera, others, onDone, onClose }: { camera: Camera; others
   const [day, setDay] = useState(todayIso)
   const [name, setName] = useState('')
   const [other, setOther] = useState('')
+  const [ask, setAsk] = useState(false)
+  const [together, setTogether] = useState(false)
+  const again = () => { setError(''); setAsk(false); setTogether(false) }
   // The camera keeps the name it has. Only when the old spot is given that very
   // name does the camera go back to what the provider calls it.
   const takesName = !other && name.trim().toLowerCase() === camera.name.toLowerCase()
@@ -429,11 +441,11 @@ function MovedForm({ camera, others, onDone, onClose }: { camera: Camera; others
     setError('')
     try {
       const r = await api<{ old: { name: string }; camera: { name: string } }>(`/cameras/${camera.id}/moved`, {
-        method: 'POST', body: JSON.stringify(other ? { moved_on: day, replaced_by: other } : { moved_on: day, name: name.trim() }),
+        method: 'POST', body: JSON.stringify(other ? { moved_on: day, replaced_by: other, ...(together ? { together } : {}) } : { moved_on: day, name: name.trim() }),
       })
       onDone(t('cameras.movedDone', { old: r.old.name, name: r.camera.name }))
     } catch (e) {
-      setError(sayWhy(e))
+      if (asksTogether(e)) { setAsk(true); setError((e as Error).message) } else setError(sayWhy(e))
     } finally {
       setSaving(false)
     }
@@ -450,12 +462,12 @@ function MovedForm({ camera, others, onDone, onClose }: { camera: Camera; others
       <div className="field">
         <label className="field-label" htmlFor={`${id}-day`}>{t('cameras.movedOn')}</label>
         <input id={`${id}-day`} className="input" type="date" value={day} max={todayIso()} required autoFocus disabled={saving}
-          onChange={(e) => { setDay(e.target.value); setError('') }} />
+          onChange={(e) => { setDay(e.target.value); again() }} />
       </div>
       {others.length > 0 && (
         <div className="field">
           <label className="field-label" htmlFor={`${id}-other`}>{t('cameras.atOldSpot')}</label>
-          <select id={`${id}-other`} className="select" value={other} disabled={saving} onChange={(e) => { setOther(e.target.value); setError('') }}>
+          <select id={`${id}-other`} className="select" value={other} disabled={saving} onChange={(e) => { setOther(e.target.value); again() }}>
             <option value="">{t('cameras.atOldSpotNone')}</option>
             {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
@@ -472,8 +484,9 @@ function MovedForm({ camera, others, onDone, onClose }: { camera: Camera; others
         ? t('cameras.movedHintReplaced', { name: after, other: others.find((o) => o.id === other)?.name ?? '' })
         : t('cameras.movedHint', { name: after })}</p>
       {error && <p className="field-error" role="alert">{error}</p>}
+      {ask && <StoodTogether name={others.find((o) => o.id === other)?.name ?? ''} on={together} onChange={setTogether} disabled={saving} />}
       <div className="btn-row">
-        <button className="btn btn--small" type="submit" disabled={saving || !day || (!other && !name.trim())}>
+        <button className="btn btn--small" type="submit" disabled={saving || !day || (!other && !name.trim()) || (ask && !together)}>
           {saving ? t('common.saving') : t('common.save')}
         </button>
         <button className="btn btn--small btn--secondary" type="button" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>
@@ -488,6 +501,8 @@ function ReplacesForm({ camera, spots, onDone, onClose }: { camera: Camera; spot
   const [spot, setSpot] = useState(spots[0]?.id ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [ask, setAsk] = useState(false)
+  const [together, setTogether] = useState(false)
   const id = `camera-replaces-${camera.id}`
 
   async function save() {
@@ -495,10 +510,10 @@ function ReplacesForm({ camera, spots, onDone, onClose }: { camera: Camera; spot
     setSaving(true)
     setError('')
     try {
-      const r = await api<{ name: string }>(`/cameras/${camera.id}/replaces`, { method: 'POST', body: JSON.stringify({ spot_id: spot }) })
+      const r = await api<{ name: string }>(`/cameras/${camera.id}/replaces`, { method: 'POST', body: JSON.stringify({ spot_id: spot, ...(together ? { together } : {}) }) })
       onDone(t('cameras.replacesDone', { name: r.name }))
     } catch (e) {
-      setError(sayWhy(e))
+      if (asksTogether(e)) { setAsk(true); setError((e as Error).message) } else setError(sayWhy(e))
     } finally {
       setSaving(false)
     }
@@ -515,14 +530,15 @@ function ReplacesForm({ camera, spots, onDone, onClose }: { camera: Camera; spot
       <div className="field">
         <label className="field-label" htmlFor={id}>{t('cameras.replacesWhich')}</label>
         <select id={id} className="select" value={spot} autoFocus disabled={saving} aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
-          onChange={(e) => { setSpot(e.target.value); setError('') }}>
+          onChange={(e) => { setSpot(e.target.value); setError(''); setAsk(false); setTogether(false) }}>
           {spots.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <p id={`${id}-hint`} className="field-hint">{t('cameras.replacesHint')}</p>
         {error && <p id={`${id}-error`} className="field-error" role="alert">{error}</p>}
       </div>
+      {ask && <StoodTogether name={camera.name} on={together} onChange={setTogether} disabled={saving} />}
       <div className="btn-row">
-        <button className="btn btn--small" type="submit" disabled={saving || !spot}>
+        <button className="btn btn--small" type="submit" disabled={saving || !spot || (ask && !together)}>
           {saving ? t('common.saving') : t('common.save')}
         </button>
         <button className="btn btn--small btn--secondary" type="button" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>

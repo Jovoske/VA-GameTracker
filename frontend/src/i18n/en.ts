@@ -1086,6 +1086,8 @@ const en = {
   'cameras.replacesWhich': 'Spot it stands at now',
   'cameras.replacesHint': 'Its photos join that spot’s, under the spot’s name.',
   'cameras.replacesDone': 'Done. {name} has this camera now.',
+  'cameras.stoodTogether': 'Both stood at the same spot then',
+  'cameras.stoodTogetherNote': 'If not, say first that {name} moved to a new spot.',
   'cameras.bringBack': 'Bring back',
   'cameras.noAnimal': 'No animal',
   'cameras.lastSeen': 'Last seen: {what}, {ago}',
