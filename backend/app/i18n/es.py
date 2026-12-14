@@ -502,6 +502,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "photos.not_checked": "Aún sin revisar",
     "photos.could_not_check": "No se pudo revisar",
     "photos.people_admin_only": "Solo un administrador ve las fotos con personas o vehículos.",
+    "photos.hidden_admin_only": "Solo un administrador ve las fotos de animales ocultos.",
     "photos.gone": "Esa foto ya no está disponible.",
     "people.person_vehicle": "Persona y vehículo",
     "people.person": "Persona",

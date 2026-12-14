@@ -43,6 +43,9 @@
 .cam-meter--warn .cam-meter-bar > span { background: var(--warn); }
 
 .cam-last-seen { margin: 0; font-size: var(--fs-sub); color: var(--text-dim); overflow-wrap: anywhere; }
+/* What it sent that no list shows (an admin's): hidden animals, files not in yet. */
+.cam-held { margin: 0; font-size: var(--fs-sub); color: var(--text-dim); overflow-wrap: anywhere; }
+.cam-held a { color: inherit; text-decoration: underline; }
 
 /* ── the photos ── a strip that scrolls sideways to the card's edges, its height
    held from the start so the cards below don't move as photos arrive (audit I-08). */

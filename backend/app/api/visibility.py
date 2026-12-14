@@ -102,6 +102,13 @@ VISIBLE_ANIMAL = and_(
 # photo itself can bring back (only showing the animal again in Admin does).
 ONLY_HIDDEN_SPECIES = and_(_HIDDEN_DETECTION, ~_VISIBLE_DETECTION)
 
+# SQL predicate on Image: an animal frame that is in no shared list because every
+# animal named in it is hidden. The species model can be wrong (mouflon read as
+# sheep, with sheep hidden), and such a frame used to be nowhere at all: nobody could
+# see it, or say what it really is. An admin has them apart, in Photos' "Hidden
+# animals", where the viewer's "Wrong?" names it and brings it back.
+HIDDEN_ANIMAL = and_(Image.is_empty_frame.isnot(True), NO_PEOPLE, ONLY_HIDDEN_SPECIES)
+
 # SQL predicate on a sighting: a Detection joined to its Image and its Species. It
 # counts when its species is not hidden, nobody marked its photo "nothing in it" (the
 # sighting row stays, so keeping the photo again brings it back), and there is no

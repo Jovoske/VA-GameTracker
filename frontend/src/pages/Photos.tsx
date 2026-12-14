@@ -26,11 +26,18 @@ import './photos.css'
  *
  * Frames with a person or a vehicle in them are never in the feed. An admin has them
  * apart, behind the "People & vehicles" chip (feature 25); nobody else ever sees them.
+ *
+ * A photo of nothing but animals hidden in Settings is in no list either, and used to
+ * be nowhere at all. An admin has those behind the "Hidden animals" chip, so a photo
+ * the cameras sent is never silently missing: the note says why, and the viewer's
+ * "Fix" names one that was read as the wrong animal.
  */
 
 type Filters = {
   /** How many photos "People & vehicles" has: admins only, null for everyone else. */
   people?: number | null
+  /** How many photos "Hidden animals" has: admins only, null for everyone else. */
+  hidden?: number | null
   species: { id: string; common_name: string; count: number }[]
   cameras: { id: string; name: string; count: number }[]
 }
@@ -67,14 +74,15 @@ const PAGE = 60
 
 const TOP_ANIMALS = 5
 
-type Pick = { species: string[]; cameras: string[]; people?: boolean }
+type Pick = { species: string[]; cameras: string[]; people?: boolean; hidden?: boolean }
 
 function readPick(): Pick {
   try {
     const v = JSON.parse(localStorage.getItem(PICK_KEY) || '')
-    // "People & vehicles" only for an admin: a phone signed in as someone else since
-    // never asks for them.
-    return { species: v.species ?? [], cameras: v.cameras ?? [], people: !!v.people && peekMe()?.role === 'admin' }
+    // "People & vehicles" and "Hidden animals" only for an admin: a phone signed in as
+    // someone else since never asks for them.
+    const admin = peekMe()?.role === 'admin'
+    return { species: v.species ?? [], cameras: v.cameras ?? [], people: !!v.people && admin, hidden: !!v.hidden && !v.people && admin }
   } catch {
     return { species: [], cameras: [] }
   }
@@ -84,6 +92,7 @@ function readPick(): Pick {
 function feedPath(pick: Pick, after?: Cursor | null): string {
   const q = new URLSearchParams()
   if (pick.people) q.set('people', 'true')
+  else if (pick.hidden) q.set('hidden', 'true')
   else if (pick.species.length) q.set('species', pick.species.join(','))
   if (pick.cameras.length) q.set('cameras', pick.cameras.join(','))
   if (after) {
@@ -150,7 +159,9 @@ export default function Photos() {
     // A link from a notification names the animal and camera; otherwise last choice.
     const sp = params.get('species')
     const cam = params.get('camera')
-    if (sp || cam) return { species: sp ? sp.split(',') : [], cameras: cam ? cam.split(',') : [] }
+    // A camera's card links to what it holds back: its photos of hidden animals.
+    const held = params.get('hidden') === '1' && peekMe()?.role === 'admin'
+    if (sp || cam || held) return { species: sp && !held ? sp.split(',') : [], cameras: cam ? cam.split(',') : [], hidden: held }
     return readPick()
   })
   // The newest page from earlier in this session paints at once, then the network
@@ -232,9 +243,10 @@ export default function Photos() {
         const cams = new Set(got.data.cameras.map((x) => x.id))
         // "People & vehicles" is an admin's: gone for anyone the server doesn't count it for.
         const people = got.data.people != null
+        const hidden = got.data.hidden != null
         setPick((p) => {
-          const next = { species: p.species.filter((x) => sp.has(x)), cameras: p.cameras.filter((x) => cams.has(x)), people: !!p.people && people }
-          if (next.species.length === p.species.length && next.cameras.length === p.cameras.length && next.people === !!p.people) return p
+          const next = { species: p.species.filter((x) => sp.has(x)), cameras: p.cameras.filter((x) => cams.has(x)), people: !!p.people && people, hidden: !!p.hidden && hidden }
+          if (next.species.length === p.species.length && next.cameras.length === p.cameras.length && next.people === !!p.people && next.hidden === !!p.hidden) return p
           try { localStorage.setItem(PICK_KEY, JSON.stringify(next)) } catch { /* private mode */ }
           return next
         })
@@ -413,7 +425,11 @@ export default function Photos() {
     setPhotos((prev) => prev && prev.map((p) => (p.image_id === id
       ? { ...p, label: fix.empty ? p.label : fix.label, species_id: fix.species_id, fixed_by: fix.fixed_by }
       : p)))
-    const off = fix.empty || fix.hidden || (pick.species.length > 0 && !pick.species.includes(fix.species_id ?? ''))
+    // In "Hidden animals" it is the other way round: named as an animal that shows,
+    // or as nothing, the photo is no longer one of them.
+    const off = pick.hidden
+      ? fix.empty || !fix.hidden
+      : fix.empty || fix.hidden || (pick.species.length > 0 && !pick.species.includes(fix.species_id ?? ''))
     if (off) leaving.current.add(id)
     else leaving.current.delete(id)
     anyFix.current = true
@@ -445,8 +461,10 @@ export default function Photos() {
     try { localStorage.setItem(PICK_KEY, JSON.stringify(next)) } catch { /* private mode */ }
   }
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
-  const everything = pick.species.length === 0 && pick.cameras.length === 0 && !pick.people
+  const apart = !!pick.people || !!pick.hidden
+  const everything = pick.species.length === 0 && pick.cameras.length === 0 && !apart
   const peopleChip = filters?.people != null && (filters.people > 0 || !!pick.people)
+  const hiddenChip = filters?.hidden != null && (filters.hidden > 0 || !!pick.hidden)
   // The animals seen most, in view; the rest behind one tile. A chosen one stays out.
   const [allSpecies, setAllSpecies] = useState(false)
   const bySeen = useMemo(() => [...(filters?.species ?? [])].sort((a, b) => b.count - a.count), [filters])
@@ -456,6 +474,7 @@ export default function Photos() {
   const total = useMemo(() => {
     if (!filters) return null
     if (pick.people) return pick.cameras.length ? null : filters.people ?? null
+    if (pick.hidden) return pick.cameras.length ? null : filters.hidden ?? null
     const sum = (xs: { count: number }[]) => xs.reduce((n, x) => n + x.count, 0)
     if (!pick.cameras.length) return sum(pick.species.length ? filters.species.filter((x) => pick.species.includes(x.id)) : filters.species)
     if (!pick.species.length) return sum(filters.cameras.filter((x) => pick.cameras.includes(x.id)))
@@ -518,9 +537,9 @@ export default function Photos() {
             {t('photos.everything')}
           </button>
           {shownSpecies.map((s) => (
-            <button key={s.id} type="button" className="choice photos-chip" aria-pressed={!pick.people && pick.species.includes(s.id)}
+            <button key={s.id} type="button" className="choice photos-chip" aria-pressed={!apart && pick.species.includes(s.id)}
               title={t('common.photos', { count: s.count })}
-              onClick={() => choose({ ...pick, people: false, species: toggleIn(pick.people ? [] : pick.species, s.id) })}>
+              onClick={() => choose({ cameras: pick.cameras, species: toggleIn(apart ? [] : pick.species, s.id) })}>
               {s.common_name}
             </button>
           ))}
@@ -535,6 +554,13 @@ export default function Photos() {
               title={t('photos.peopleTitle', { count: filters?.people ?? 0 })}
               onClick={() => choose({ species: [], cameras: pick.cameras, people: !pick.people })}>
               {t('photos.people')}
+            </button>
+          )}
+          {hiddenChip && (
+            <button type="button" className="choice photos-chip photos-chip--hidden" aria-pressed={!!pick.hidden}
+              title={t('photos.peopleTitle', { count: filters?.hidden ?? 0 })}
+              onClick={() => choose({ species: [], cameras: pick.cameras, hidden: !pick.hidden })}>
+              {t('photos.hiddenAnimals')}
             </button>
           )}
           {!filters && [0, 1, 2].map((i) => <span key={i} className="skeleton photos-chip-wait" aria-hidden="true" />)}
@@ -581,6 +607,15 @@ export default function Photos() {
           <div className="notice-body"><span>{t('photos.peopleNote')}</span></div>
         </div>
       )}
+      {pick.hidden && (
+        <div className="notice photos-notice photos-hidden-note">
+          <InfoIcon size={20} aria-hidden="true" />
+          <div className="notice-body">
+            <span>{t('photos.hiddenNote')}</span>
+            <div className="notice-actions"><Link to="/settings" className="btn btn--secondary btn--small btn--inline">{t('nav.settings')}</Link></div>
+          </div>
+        </div>
+      )}
       {/* A new choice of chips on its way: said to a screen reader; the photos dim. */}
       {pending && photos && <span role="status" className="sr-only">{t('common.loading')}</span>}
 
@@ -593,8 +628,8 @@ export default function Photos() {
       {photos && photos.length === 0 && (
         <div className="empty">
           <ImagesIcon size={40} aria-hidden="true" />
-          <h2 className="empty-title">{pick.people ? t('photos.noPeople') : everything ? t('photos.none') : t('photos.noMatch')}</h2>
-          {everything && !pick.people && <p className="empty-text">{t('photos.noneHint')}</p>}
+          <h2 className="empty-title">{pick.people ? t('photos.noPeople') : pick.hidden ? t('photos.noHidden') : everything ? t('photos.none') : t('photos.noMatch')}</h2>
+          {everything && <p className="empty-text">{t('photos.noneHint')}</p>}
           {!everything && (
             <button type="button" className="btn btn--secondary btn--inline" onClick={() => choose({ species: [], cameras: [] })}>{t('photos.showEverything')}</button>
           )}

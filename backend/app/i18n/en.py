@@ -430,6 +430,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "photos.not_checked": "Not checked yet",
     "photos.could_not_check": "Couldn’t check",
     "photos.people_admin_only": "Only an admin sees the photos with people or vehicles in them.",
+    "photos.hidden_admin_only": "Only an admin sees the photos of hidden animals.",
     "photos.gone": "That photo isn't available any more.",
     "people.person_vehicle": "Person and vehicle",
     "people.person": "Person",

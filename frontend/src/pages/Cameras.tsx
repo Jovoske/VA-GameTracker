@@ -78,6 +78,9 @@ type Camera = {
   has_device?: boolean
   /** Minutes its photos take to arrive (Suntek, by FTP or email), the middle of the last 50. */
   upload_delay_min?: number | null
+  /** Admins only: what it sent that no list shows. Photos named as nothing but animals
+   *  hidden in Settings, by animal; and recent photos with no file yet. */
+  not_shown?: { hidden: { species_id: string; name: string; count: number }[]; no_file: number } | null
 }
 type Img = {
   id: string
@@ -1082,6 +1085,17 @@ export default function Cameras() {
 
 
               <p className="cam-last-seen">{lastSeenLine(c, imgs)}</p>
+              {/* Never silently missing: photos it sent that are in no list, and why. */}
+              {admin && !!c.not_shown?.hidden.length && (
+                <p className="cam-held">
+                  <Link to={`/photos?hidden=1&camera=${c.id}`}>
+                    {t('cameras.heldHidden', { names: c.not_shown.hidden.map((h) => `${h.name} (${fmtNumber(h.count)})`).join(', ') })}
+                  </Link>
+                </p>
+              )}
+              {admin && !!c.not_shown?.no_file && (
+                <p className="cam-held">{t('cameras.heldNoFile', { count: c.not_shown.no_file })}</p>
+              )}
               {/* Empty photos on show: the strip is a grid to go through, with the way back on top. */}
               {hidden && (
                 <div className="cam-review">

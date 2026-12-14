@@ -486,6 +486,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "photos.not_checked": "Ei vielä tarkistettu",
     "photos.could_not_check": "Ei voitu tarkistaa",
     "photos.people_admin_only": "Vain ylläpitäjä näkee kuvat, joissa on ihmisiä tai ajoneuvoja.",
+    "photos.hidden_admin_only": "Vain ylläpitäjä näkee piilotettujen eläinten kuvat.",
     "photos.gone": "Kuva ei ole enää saatavilla.",
     "people.person_vehicle": "Ihminen ja ajoneuvo",
     "people.person": "Ihminen",
