@@ -468,8 +468,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "A camera is sending photos to {name}. Only a spot with no camera can be taken over."
     ),
     "cameras.replaces_earlier": (
-        "{name} has photos from when {spot} still had its own camera, so it stood somewhere "
-        "else then. Say first that {name} moved to a new spot."
+        "{name} has photos from when {spot} still had its own camera."
     ),
     "cameras.check_viewer": "New photos come in by themselves every 15 minutes.",
     "cameras.check_running": "Already checking. New photos will show shortly.",

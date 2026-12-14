@@ -15,8 +15,10 @@ const assert=require('node:assert/strict');
  const cam=(id,name,more={})=>({id,name,provider_name:name,name_is_custom:false,can_rename:true,has_device:true,battery_pct:80,battery_level:null,signal_pct:60,model:'FLEX',
   image_count:10,empty_count:0,last_capture:ago(1),last_report_at:ago(1),photo_count:null,photo_limit:null,plan_name:null,cycle_end:null,sd_used_mb:null,sd_total_mb:null,retired_at:null,health:ok,...more});
  // The waterhole camera, MP14 for a year, that SPYPOINT now calls PL18; and the one hung in its place.
- let cameras,role,posts;
- const reset=()=>{cameras=[cam('c1','MP14-waterhole',{provider_name:'PL18',name_is_custom:true}),cam('c2','MP14')];role='admin';posts=[]};
+ let cameras,role,posts,beside;
+ // `beside`: MP14 hung at the waterhole while the first camera was still there.
+ const asks={detail:'MP14 has photos from when MP14-waterhole still had its own camera.',code:'stood_together'};
+ const reset=()=>{cameras=[cam('c1','MP14-waterhole',{provider_name:'PL18',name_is_custom:true}),cam('c2','MP14')];role='admin';posts=[];beside=false};
  const newPage=async(width=390)=>{
   const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block',hasTouch:true,timezoneId:'Europe/Madrid',locale:'en-GB'});
   await page.addInitScript(()=>localStorage.setItem('gs_token','camera-spots-fixture'));
@@ -29,6 +31,7 @@ const assert=require('node:assert/strict');
    if(p==='/api/cameras/c1/moved'){
     const body=JSON.parse(req.postData());posts.push([p,body]);
     if(body.name==='MP14')return json({detail:'Another camera is already called MP14. Pick another name.'},409);
+    if(body.replaced_by&&beside&&!body.together)return json(asks,409);
     if(body.replaced_by){cameras=[cam('c1','MP14'),cam('c3','MP14-waterhole',{provider_name:'PL18',name_is_custom:true,image_count:3})];return json({old:{id:'c1',name:'MP14'},camera:{id:'c3',name:'MP14-waterhole'}})}
     cameras=[{...cameras[0],provider_name:body.name,has_device:false,retired_at:new Date().toISOString(),health:{...ok,status:'retired',detail:'Retired',producing:false}},
      cameras[1],cam('c3','PL18',{image_count:3})];
@@ -36,6 +39,7 @@ const assert=require('node:assert/strict');
    }
    if(p==='/api/cameras/c2/replaces'){
     const body=JSON.parse(req.postData());posts.push([p,body]);
+    if(beside&&!body.together)return json(asks,409);
     cameras=[{...cameras[0],provider_name:'MP14',has_device:true,retired_at:null,health:ok},cameras[2]];
     return json({id:'c1',name:'MP14-waterhole'});
    }
@@ -91,9 +95,21 @@ const assert=require('node:assert/strict');
  const which=replaces.getByLabel('Spot it stands at now');
  assert.deepEqual(await which.locator('option').allInnerTexts(),['MP14-waterhole'],'only a spot with no camera');
  assert.match(await replaces.innerText(),/Its photos join that spot’s, under the spot’s name\./);
+ // Both stood at the waterhole for a while: the app asks, it does not refuse.
+ beside=true;
+ const both2=replaces.getByRole('switch',{name:/Both stood at the same spot then/});
+ assert.equal(await both2.count(),0,'not asked until the photos overlap');
+ await replaces.getByRole('button',{name:'Save'}).click();
+ await both2.waitFor();
+ assert.equal(await replaces.getByRole('alert').innerText(),'MP14 has photos from when MP14-waterhole still had its own camera.','the question, not "Could not save that."');
+ assert.match(await both2.innerText(),/If not, say first that MP14 moved to a new spot\./);
+ assert.equal(await both2.getAttribute('aria-checked'),'false');
+ assert.equal(await replaces.getByRole('button',{name:'Save'}).isDisabled(),true,'nothing is joined until it is said');
+ assert.deepEqual(posts.at(-1),['/api/cameras/c2/replaces',{spot_id:'c1'}]);
+ await both2.click();
  await replaces.getByRole('button',{name:'Save'}).click();
  await card(page,'MP14-waterhole').waitFor();
- assert.deepEqual(posts.at(-1),['/api/cameras/c2/replaces',{spot_id:'c1'}]);
+ assert.deepEqual(posts.at(-1),['/api/cameras/c2/replaces',{spot_id:'c1',together:true}]);
  assert.equal(await page.locator('span.sr-only[role=status]').innerText(),'Done. MP14-waterhole has this camera now.');
  assert.deepEqual(await page.locator('article.cam-card h2').allInnerTexts(),['MP14-waterhole','PL18']);
  assert.equal(await page.locator('.cam-retired').count(),0);
@@ -119,9 +135,15 @@ const assert=require('node:assert/strict');
  assert.equal(await both.getByLabel('Name for the old spot').count(),0,'the old spot needs no name: it has a camera');
  assert.match(await both.innerText(),/Photos from before that day stay at the old spot, which carries on as MP14\. The camera starts again as MP14-waterhole\./,'both cameras keep their names');
  await both.getByLabel('First day at the new spot').fill('2026-12-10');
+ beside=true;
+ await both.getByRole('button',{name:'Save'}).click();
+ const said=both.getByRole('switch',{name:/Both stood at the same spot then/});
+ await said.waitFor();
+ assert.equal(await both.getByRole('button',{name:'Save'}).isDisabled(),true);
+ await said.click();
  await both.getByRole('button',{name:'Save'}).click();
  await both.waitFor({state:'detached'});
- assert.deepEqual(posts.at(-1),['/api/cameras/c1/moved',{moved_on:'2026-12-10',replaced_by:'c2'}]);
+ assert.deepEqual(posts.at(-1),['/api/cameras/c1/moved',{moved_on:'2026-12-10',replaced_by:'c2',together:true}]);
  assert.equal(await page.locator('span.sr-only[role=status]').innerText(),'Moved. MP14 keeps its photos; MP14-waterhole starts again.');
  assert.deepEqual(await page.locator('article.cam-card h2').allInnerTexts(),['MP14','MP14-waterhole']);
  assert.equal(await page.locator('.cam-retired').count(),0,'the old spot has a camera: it stays in the plan');
@@ -148,6 +170,6 @@ const assert=require('node:assert/strict');
  await page.close();
 
  assert.deepEqual(errors,[]);
- console.log('PASS: a camera moved to a new spot (a day, a name for the old spot, a refusal in words), one answer when another camera hangs at the old spot, a camera that replaces an earlier one, admins only, and the form fits 320 px');
+ console.log('PASS: a camera moved to a new spot (a day, a name for the old spot, a refusal in words), one answer when another camera hangs at the old spot, a camera that replaces an earlier one, both asking first when the two stood there together, admins only, and the form fits 320 px');
  } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exit(1)});

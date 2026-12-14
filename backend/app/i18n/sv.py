@@ -523,8 +523,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "En kamera skickar bilder till {name}. Bara en plats utan kamera kan tas över."
     ),
     "cameras.replaces_earlier": (
-        "{name} har bilder från när {spot} fortfarande hade sin egen kamera, så den stod "
-        "någon annanstans då. Ange först att {name} flyttades till en ny plats."
+        "{name} har bilder från när {spot} fortfarande hade sin egen kamera."
     ),
     "cameras.check_viewer": "Nya bilder kommer in av sig själva var 15:e minut.",
     "cameras.check_running": "Kontrollerar redan. Nya bilder syns strax.",

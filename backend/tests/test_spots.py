@@ -270,10 +270,12 @@ def test_a_move_can_name_the_camera_that_now_hangs_at_the_old_spot(db_session, c
     spot_id, mp14_id, head = cam.id, mp14.id, auth(admin)
     body = {"moved_on": MOVED.isoformat(), "replaced_by": str(mp14_id)}
 
-    # A camera with photos from before the swap stood somewhere else then: not this
-    # spot's photos to take, and nothing is changed.
+    # A camera with photos from before the swap stood beside this one then, or
+    # somewhere else: the app asks which, and nothing is changed until it is told.
     got = client.post(f"/api/cameras/{spot_id}/moved", headers=head, json=body)
-    assert got.status_code == 409 and "stood somewhere else then" in got.json()["detail"]
+    assert (got.status_code, got.json()) == (409, {
+        "code": "stood_together",
+        "detail": "MP14 has photos from when PL18 still had its own camera."})
     assert db.get(Camera, spot_id).spypoint_id == "sp-A"
     db.delete(early)
     db.commit()
@@ -300,7 +302,8 @@ def test_a_move_can_name_the_camera_that_now_hangs_at_the_old_spot(db_session, c
     ridge = db.scalar(select(Camera).where(Camera.name == "Ridge"))
     got = client.post(f"/api/cameras/{spot_id}/replaces", headers=head,
                       json={"spot_id": str(ridge.id)})
-    assert got.status_code == 409 and "Say first that MP14 moved" in got.json()["detail"]
+    assert (got.status_code, got.json()["code"]) == (409, "stood_together")
+    assert photos_of(db, ridge.id) == 2 and db.get(Camera, spot_id).spypoint_id == "sp-B"
 
 
 @requires_db
@@ -333,3 +336,49 @@ def test_a_camera_renamed_in_the_app_keeps_that_name_at_the_new_spot(db_session,
         "moved_on": (MOVED + timedelta(days=2)).isoformat(), "name": "Ridge"})
     assert got.status_code == 200, got.text
     assert (got.json()["old"]["name"], got.json()["camera"]["name"]) == ("Ridge", "PL18")
+
+
+@requires_db
+def test_two_cameras_that_stood_at_one_spot_become_one_place(db_session, client, estate):
+    """Two cameras on the waterhole for a while; the first is taken elsewhere and the
+    second is to be the waterhole's camera. Its photos overlap the first one's, and
+    that is no reason to refuse: asked, the admin says both stood there (14 December)."""
+    db, cam, admin = db_session, estate["cam"], estate["admin"]
+    second = upsert_camera(
+        db, estate["estate"].id, SpypointCamera(spypoint_id="sp-B", name="MP Waterhole"))
+    db.flush()
+    for n in (8, 6, 5):                          # beside the first: the same boar, a minute on
+        img = photo(db, second, NOW - timedelta(days=n), 22)
+        img.captured_at += timedelta(minutes=1)
+    photo(db, second, MOVED + timedelta(days=1), 22)
+    for day in (MOVED - timedelta(days=1), MOVED + timedelta(days=1)):
+        db.add(Forecast(camera_id=second.id, target_date=day, species_id="wild_boar",
+                        probability=0.4))
+    db.commit()
+    spot_id, second_id, head = cam.id, second.id, auth(admin)
+    moved = client.post(f"/api/cameras/{spot_id}/moved", headers=head,
+                        json={"moved_on": MOVED.isoformat(), "name": "MP14 Waterhole"})
+    assert moved.status_code == 200, moved.text
+
+    url = f"/api/cameras/{second_id}/replaces"
+    asked = client.post(url, headers=head, json={"spot_id": str(spot_id)})
+    assert (asked.status_code, asked.json()) == (409, {
+        "code": "stood_together",
+        "detail": "MP Waterhole has photos from when MP14 Waterhole still had its own camera."})
+    assert photos_of(db, second_id) == 4, "nothing joined until it is said"
+
+    got = client.post(url, headers=head, json={"spot_id": str(spot_id), "together": True})
+    assert got.status_code == 200, got.text
+    assert got.json() == {"id": str(spot_id), "name": "MP14 Waterhole"}
+    db.expire_all()
+    spot = db.get(Camera, spot_id)
+    assert db.get(Camera, second_id) is None
+    assert (spot.spypoint_id, spot.active, spot.retired_at) == ("sp-B", True, None)
+    assert photos_of(db, spot.id) == 27 + 4
+    # The nights both stood there are one night each, and one forecast a night.
+    nights = db.scalar(select(func.count()).select_from(CameraNight).where(
+        CameraNight.camera_id == spot.id, CameraNight.night == NOW - timedelta(days=6)))
+    assert nights == 1
+    by_night = [f.target_date for f in db.scalars(
+        select(Forecast).where(Forecast.camera_id == spot.id).order_by(Forecast.target_date))]
+    assert by_night == [MOVED - timedelta(days=1), MOVED + timedelta(days=1)]

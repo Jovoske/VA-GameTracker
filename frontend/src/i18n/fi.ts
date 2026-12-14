@@ -1083,6 +1083,8 @@ const fi: Dict = {
   'cameras.replacesWhich': 'Paikka, jossa se nyt on',
   'cameras.replacesHint': 'Sen kuvat liitetään paikan kuviin paikan nimellä.',
   'cameras.replacesDone': 'Valmis. Paikassa {name} on nyt tämä kamera.',
+  'cameras.stoodTogether': 'Molemmat olivat silloin samassa paikassa',
+  'cameras.stoodTogetherNote': 'Jos eivät, merkitse ensin, että {name} siirrettiin uuteen paikkaan.',
   'cameras.bringBack': 'Palauta',
   'cameras.noAnimal': 'Ei eläintä',
   'cameras.lastSeen': 'Viimeksi nähty: {what}, {ago}',

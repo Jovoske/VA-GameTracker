@@ -1083,6 +1083,8 @@ const sv: Dict = {
   'cameras.replacesWhich': 'Platsen den står på nu',
   'cameras.replacesHint': 'Dess bilder läggs till platsens, under platsens namn.',
   'cameras.replacesDone': 'Klart. {name} har nu den här kameran.',
+  'cameras.stoodTogether': 'Båda stod på samma plats då',
+  'cameras.stoodTogetherNote': 'Om inte, ange först att {name} flyttades till en ny plats.',
   'cameras.bringBack': 'Ta tillbaka',
   'cameras.noAnimal': 'Inget djur',
   'cameras.lastSeen': 'Senast sett: {what}, {ago}',

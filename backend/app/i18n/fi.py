@@ -527,9 +527,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "ottaa käyttöön."
     ),
     "cameras.replaces_earlier": (
-        "Kameralla {name} on kuvia ajalta, jolloin paikassa {spot} oli vielä oma kamera, "
-        "joten se oli silloin muualla. Merkitse ensin, että {name} siirrettiin uuteen "
-        "paikkaan."
+        "Kameralla {name} on kuvia ajalta, jolloin paikassa {spot} oli vielä oma kamera."
     ),
     "cameras.check_viewer": "Uudet kuvat tulevat itsestään 15 minuutin välein.",
     "cameras.check_running": "Tarkistetaan jo. Uudet kuvat näkyvät pian.",

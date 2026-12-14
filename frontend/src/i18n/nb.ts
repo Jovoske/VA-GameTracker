@@ -1083,6 +1083,8 @@ const nb: Dict = {
   'cameras.replacesWhich': 'Stedet det står på nå',
   'cameras.replacesHint': 'Bildene legges til stedets, under stedets navn.',
   'cameras.replacesDone': 'Ferdig. {name} har nå dette kameraet.',
+  'cameras.stoodTogether': 'Begge sto på samme sted da',
+  'cameras.stoodTogetherNote': 'Hvis ikke, si først at {name} ble flyttet til et nytt sted.',
   'cameras.bringBack': 'Hent tilbake',
   'cameras.noAnimal': 'Ingen dyr',
   'cameras.lastSeen': 'Sist sett: {what}, {ago}',
