@@ -227,8 +227,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "hamnar. Rita in var djuren ligger på kartan."
     ),
     "wind.no_stand": (
-        "{reading}. Inget pass nära {camera} än, så vinden kan inte bedömas för en plats. Bedöm den"
-        " själv."
+        "{reading}. Det finns inget pass nära {camera}, så appen kan inte säga om vinden är rätt "
+        "där."
+    ),
+    "wind.off_map": (
+        "{reading}. På kartan ligger {camera} {km} km från jaktmarken, så appen hittar inte dess "
+        "pass. Flytta kameran dit den verkligen står för att få vindråd."
     ),
     "wind.arcs.too_light": (
         "Vind {dir} {speed} km/h, för svag för att bedöma. Termiken avgör. Kolla vid bilen."
@@ -350,7 +354,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "health.no_checkin_for": "Ingen kontakt sedan {day}",
     "health.no_checkin": "Ingen kontakt än",
-    "health.photo_limit": "Slut på bildkrediter ({count}/{limit})",
+    "health.photo_limit": "Bildabonnemanget slut ({count} av {limit})",
     "health.battery_low": "Lågt batteri ({pct} %)",
     "health.ok": "Rapporterar som vanligt",
 
@@ -603,15 +607,15 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "push.update": "{visits}{where} sedan {since}, senast {last}.",
     "push.summary_title": "{n} nya observationer, {animals} djur",
     "push.summary_body": "{names}, senast {when}.",
-    "verdict.best_odds": "Bäst chans",
-    "verdict.worth_a_look": "Värt en titt",
-    "verdict.quiet": "Lugnt",
-    "verdict.no_data": "För lite att gå på",
+    "verdict.best_odds": "God chans",
+    "verdict.worth_a_look": "Viss chans",
+    "verdict.quiet": "Liten chans",
+    "verdict.no_data": "För få nätter",
     "plan.wind.clean": "rätt vind",
     "plan.wind.wrong": "fel vind",
     "plan.wind.too_light": "för svag vind för att bedöma",
     "plan.wind.no_forecast": "ingen vindprognos",
-    "plan.tonight": "{verdict} i kväll",
+    "plan.no_plan": "Ingen plan i kväll",
     "plan.sunset": "solnedgång {time}",
     "plan.no_camera": (
         "För få nätter på sistone för att bedöma kvällen. Öppna appen för att se vad "
@@ -861,8 +865,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "ago.h": "{n} tim",
     "ago.d": "{n} d",
     "feed.seen": {
-        "one": "{n} observation de senaste 2 dygnen, senast {ago}.",
-        "other": "{n} observationer de senaste 2 dygnen, senast {ago}.",
+        "one": "{n} observation, senast {ago}.",
+        "other": "{n} observationer, senast {ago}.",
     },
     "feed.battery_title": "{camera}: lågt batteri",
     "feed.battery": "{pct} % kvar. Ta med batterier nästa gång du är där.",
@@ -897,11 +901,16 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "other": "{n} nätter kontrollerade hittills. Hur ofta den haft rätt visas efter {needed}.",
     },
     "record.verdict": {
-        "one": "När den sa ”{verdict}” om en kamera kom djuren dit {came} av {n} gånger.",
-        "other": "När den sa ”{verdict}” om en kamera kom djuren dit {came} av {n} gånger.",
+        "one": "{verdict}: djur kom {came} av {n} gång.",
+        "other": "{verdict}: djur kom {came} av {n} gånger.",
     },
-    "record.beats": "Dess odds låg närmare utfallet än varje kameras vanliga nivå.",
-    "record.no_better": "Dess odds låg inte närmare utfallet än varje kameras vanliga nivå.",
+    "record.beats": (
+        "Planen träffar bättre än att bara gå efter hur ofta varje kamera brukar se djur."
+    ),
+    "record.no_better": (
+        "Hittills träffar planen inte bättre än att bara gå efter hur ofta varje kamera brukar se "
+        "djur."
+    ),
     "record.too_few_each": {
         "one": "{n} natt kontrollerad, för få av varje bedömning för att säga något än.",
         "other": "{n} nätter kontrollerade, för få av varje bedömning för att säga något än.",

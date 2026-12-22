@@ -105,14 +105,14 @@ def test_the_plan_reads_like_the_lock_screen():
         "start": "20:40", "end": "22:10", "wind": {"status": "clean"},
     }, sunset)
     assert title == "▲ Charca · wind right · sunset 19:56"
-    assert body == "Best odds. Wild boar, best 20:40 to 22:10."
+    assert body == "Good chance. Wild boar, best 20:40 to 22:10."
     title, _ = plan.compose_plan({
         "verdict": "QUIET", "camera": "PL19", "species": "Red deer",
         "wind": {"status": "no_bedding"},
     }, sunset)
     assert title == "○ PL19 · sunset 19:56"  # a stand it can't judge: no wind word
     title, body = plan.compose_plan({"verdict": "NO_DATA"}, sunset)
-    assert title == "▨ Not enough data tonight · sunset 19:56"
+    assert title == "▨ No plan tonight · sunset 19:56"
     assert "Too few recent nights" in body
 
 
@@ -290,7 +290,7 @@ def test_recent_shows_one_row_per_buzz_with_its_running_total(db_session, rec, a
     dispatch_new_sightings(db_session, now=NIGHT - timedelta(minutes=30))
     # Frames 50 minutes apart are the sounder staying: one visit, counted up quietly.
     _checks(db_session, cams["PL19"], "wild_boar", NIGHT, timedelta(minutes=50), 3)
-    db_session.add(Notification(user_id=user.id, kind="plan", title="▲ Charca", body="Best odds.",
+    db_session.add(Notification(user_id=user.id, kind="plan", title="▲ Charca", body="Good chance.",
                                 push_status="sent", created_at=NIGHT + timedelta(hours=3)))
     db_session.commit()
     feed = api.get("/api/notifications?limit=8", headers=_headers(user)).json()["items"]
@@ -620,7 +620,7 @@ def test_the_plan_push_goes_once_before_sunset_from_the_plan_on_record(
     assert who == user.id  # not the one who never turned it on
     local = sunset.astimezone(MADRID).strftime("%H:%M")
     assert msg["title"] == f"▲ Charca · wind right · sunset {local}"
-    assert msg["body"] == "Best odds. Wild boar, best 20:40 to 22:10."
+    assert msg["body"] == "Good chance. Wild boar, best 20:40 to 22:10."
     assert msg["url"] == "/" and msg["tag"] == "plan"
 
     # The next run, and the one after: already sent tonight.

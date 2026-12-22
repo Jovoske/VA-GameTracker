@@ -222,8 +222,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Dibuja en el mapa dónde se encaman."
     ),
     "wind.no_stand": (
-        "{reading}. Aún no hay puesto cerca de {camera}, así que no se puede juzgar para un sitio. "
-        "Júzgalo tú."
+        "{reading}. No hay puesto cerca de {camera}, así que la app no puede decir si el viento es "
+        "bueno ahí."
+    ),
+    "wind.off_map": (
+        "{reading}. En el mapa {camera} está a {km} km del coto, así que la app no encuentra su "
+        "puesto. Mueve la cámara a donde está de verdad para tener consejo de viento."
     ),
     "wind.arcs.too_light": (
         "Viento {dir} {speed} km/h, demasiado flojo para decir nada. Mandan las térmicas. "
@@ -349,7 +353,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "health.no_checkin_for": "Sin conectar desde el {day}",
     "health.no_checkin": "Aún sin conectar",
-    "health.photo_limit": "Sin créditos de fotos ({count}/{limit})",
+    "health.photo_limit": "Plan de fotos agotado ({count} de {limit})",
     "health.battery_low": "Batería baja ({pct} %)",
     "health.ok": "Funciona con normalidad",
 
@@ -625,15 +629,15 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "push.update": "{visits}{where} desde {since}, la última {last}.",
     "push.summary_title": "{n} avistamientos nuevos, {animals} animales",
     "push.summary_body": "{names}, el último {when}.",
-    "verdict.best_odds": "Mejores opciones",
-    "verdict.worth_a_look": "Merece la pena",
-    "verdict.quiet": "Tranquilo",
-    "verdict.no_data": "Sin datos suficientes",
+    "verdict.best_odds": "Buenas opciones",
+    "verdict.worth_a_look": "Algunas opciones",
+    "verdict.quiet": "Pocas opciones",
+    "verdict.no_data": "Muy pocas noches",
     "plan.wind.clean": "viento bueno",
     "plan.wind.wrong": "viento malo",
     "plan.wind.too_light": "viento demasiado flojo para juzgar",
     "plan.wind.no_forecast": "sin previsión de viento",
-    "plan.tonight": "{verdict} esta noche",
+    "plan.no_plan": "Sin plan para esta noche",
     "plan.sunset": "puesta de sol {time}",
     "plan.no_camera": (
         "No hay suficientes noches recientes para juzgar esta noche. Abre la app para ver lo que "
@@ -891,8 +895,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "ago.h": "{n} h",
     "ago.d": "{n} d",
     "feed.seen": {
-        "one": "Se ha visto {n} vez en los últimos 2 días, la última {ago}.",
-        "other": "Se ha visto {n} veces en los últimos 2 días, la última {ago}.",
+        "one": "Se ha visto {n} vez, la última {ago}.",
+        "other": "Se ha visto {n} veces, la última {ago}.",
     },
     "feed.battery_title": "{camera}: batería baja",
     "feed.battery": "Queda un {pct} %. Lleva pilas en la próxima visita.",
@@ -925,16 +929,16 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "other": "{n} noches comprobadas hasta ahora. Cuántas veces acierta se verá tras {needed}.",
     },
     "record.verdict": {
-        "one": "Cuando dijo «{verdict}» de una cámara, los animales llegaron {came} de {n} veces.",
-        "other": (
-            "Cuando dijo «{verdict}» de una cámara, los animales llegaron {came} de {n} veces."
-        ),
+        "one": "{verdict}: vinieron animales {came} de {n} vez.",
+        "other": "{verdict}: vinieron animales {came} de {n} veces.",
     },
     "record.beats": (
-        "Sus probabilidades se acercaron más a lo que pasó que el nivel habitual de cada cámara."
+        "El plan acierta más que guiarse solo por la frecuencia con que cada cámara suele ver "
+        "animales."
     ),
     "record.no_better": (
-        "Sus probabilidades no se acercaron más a lo que pasó que el nivel habitual de cada cámara."
+        "Por ahora el plan no acierta más que guiarse solo por la frecuencia con que cada cámara "
+        "suele ver animales."
     ),
     "record.too_few_each": {
         "one": "{n} noche comprobada, demasiado pocas de cada veredicto para decir nada aún.",

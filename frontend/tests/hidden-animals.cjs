@@ -67,7 +67,7 @@ const assert=require('node:assert/strict');
  await card(page).waitFor();
  const lines=card(page).locator('.cam-held');
  await lines.first().waitFor();
- assert.deepEqual(await lines.allInnerTexts(),['Not shown, hidden in Settings: Mouflon (2).','1 photo is not downloaded yet.']);
+ assert.deepEqual(await lines.allInnerTexts(),['Hidden animals: Mouflon (2)','1 photo is not downloaded yet.']);
  await lines.first().getByRole('link').click();
  await page.waitForURL(/\/photos/);
  const chip=page.locator('.photos-chip--hidden');await chip.waitFor();

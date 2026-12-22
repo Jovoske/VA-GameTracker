@@ -1,6 +1,6 @@
 // Insights with a fake server (plan item 11): only a difference that held up against the
 // same nights shuffled is said as a finding; the rest is "Could be chance", "Too close to
-// call" or "No difference" behind "Show the numbers"; the middle bar is never a finding;
+// call" or "No difference" behind "Wind, pressure, moon and more, one by one"; the middle bar is never a finding;
 // no percentage or confidence reaches the page; switching animals, a failed load and its
 // Try again, an empty history and phone widths. And "Last 7 nights": the week against
 // the four before it says what it makes of the change in one line (a likely cause, or

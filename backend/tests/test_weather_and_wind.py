@@ -611,6 +611,10 @@ def test_tonight_names_the_stand_it_judged(db_session, place, monkeypatch):
 def test_with_no_stand_near_tonight_says_so(db_session, place):
     far = conditions.no_stand_verdict("PL19", _cond(180.0, 15.0))
     assert far["status"] == "no_stand" and not far["is_advice"] and "PL19" in far["text"]
+    # On the map three thousand kilometres away: its place is wrong, not the stands.
+    lost = conditions.no_stand_verdict("PL19", _cond(180.0, 15.0), off_km=3037)
+    assert lost["status"] == "off_map" and not lost["is_advice"]
+    assert "PL19 is 3037 km from the estate" in lost["text"]
     none = conditions.no_stand_verdict("PL19", _cond(None, None))
     assert none["status"] == "no_wind_data"
 

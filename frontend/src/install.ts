@@ -7,7 +7,8 @@ import { useSyncExternalStore } from 'react'
  * way: on an iPhone or iPad it is Share, then "Add to Home Screen", which only the
  * person can do; Chrome on Android has the same in its menu and also lets the page
  * ask for it (`beforeinstallprompt`), which this keeps for the welcome's Install
- * button. The browser's own offer is left alone: nothing here holds it back.
+ * button, the card on Tonight (components/InstallPrompt.tsx) and Settings. On Android
+ * the browser's own bar is held back, so nobody is asked the same thing twice.
  *
  * Installed, the app opens with no browser bar, and on an iPhone it is the only way
  * alerts arrive at all (push.ts).
@@ -48,6 +49,7 @@ const tell = () => hearers.forEach((f) => f())
  *  it comes once, soon after the page loads, long before anyone is asked. */
 export function watchInstall(): void {
   window.addEventListener('beforeinstallprompt', (e) => {
+    if (device() === 'android') e.preventDefault()
     offer = e as InstallOffer
     tell()
   })
@@ -79,6 +81,29 @@ export async function askToInstall(): Promise<'accepted' | 'dismissed' | 'unavai
     tell()
     return 'unavailable'
   }
+}
+
+// ── not now ── who says no to the card is left alone for a month, and after the third
+// no for good: Settings still has it. Kept on the phone, as the app would be.
+const LATER_KEY = 'gs_install_later'
+const ASK_AGAIN_MS = 30 * 86_400_000
+const MOST_ASKS = 3
+
+function saidLater(): { n: number; at: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(LATER_KEY) ?? 'null')
+    if (Number.isFinite(v?.n) && Number.isFinite(v?.at)) return v
+  } catch { /* nothing kept, or nothing readable */ }
+  return { n: 0, at: 0 }
+}
+
+export function mayOfferInstall(now: number = Date.now()): boolean {
+  const { n, at } = saidLater()
+  return n < MOST_ASKS && now - at > ASK_AGAIN_MS
+}
+
+export function installLater(now: number = Date.now()): void {
+  try { localStorage.setItem(LATER_KEY, JSON.stringify({ n: saidLater().n + 1, at: now })) } catch { /* asked again next time */ }
 }
 
 const listen = (f: () => void) => { hearers.add(f); return () => { hearers.delete(f) } }

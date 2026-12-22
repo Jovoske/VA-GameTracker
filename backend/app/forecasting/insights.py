@@ -17,7 +17,7 @@ from app.enrichment.astro import moon_phase, phase_key, phase_words, solar
 from app.forecasting.exposure import current_night, night_key_start
 from app.forecasting.model import SLOT_MIN, _best_window, join_class_keys
 from app.i18n import clock, species_name, t
-from app.models import Camera
+from app.models import Camera, Species
 
 _TZ = settings.estate_timezone
 # How far back Insights reads: the season, not every photo ever taken.
@@ -158,8 +158,10 @@ def _summaries(rows: list[tuple], names: dict | None = None) -> list[dict]:
     return out
 
 
-def _correlations(db: Session) -> list[dict]:
-    """Summaries of the season's visits at cameras nobody retired, in words.
+def _correlations(db: Session) -> tuple[list[dict], int]:
+    """Summaries of the season's visits at cameras nobody retired, in words, and how
+    many of those visits were of an animal nobody has named: they are in the busiest
+    hours and places, and in no line of the makeup.
 
     Hidden species and photos marked "nothing in it" are not visits (visit_rows), and
     only the nights (18:00-06:00) count, as on Tonight and in the track record."""
@@ -188,7 +190,8 @@ def _correlations(db: Session) -> list[dict]:
         key = (cam, sid, species_name(sid, name) if name else None,
                _on_tonight(night, int(sl), tonight))
         by_hour[key] = by_hour.get(key, 0) + int(n)
-    return _summaries([(*key, n) for key, n in by_hour.items()], names)
+    unnamed = sum(n for (_, sid, _, _), n in by_hour.items() if sid is None)
+    return _summaries([(*key, n) for key, n in by_hour.items()], names), unnamed
 
 
 def _composition(db: Session) -> list[dict]:
@@ -197,30 +200,41 @@ def _composition(db: Session) -> list[dict]:
     from app.forecasting.visits import class_visits
 
     names = dict(db.execute(select(Camera.id, Camera.name)).all())
-    totals: dict[str, dict] = {}
-    where: dict[str, dict] = {}
+    animals = dict(db.execute(select(Species.id, Species.common_name)).all())
+    # By animal and label: two animals can share a word for a class.
+    totals: dict[tuple[str, str], dict] = {}
+    where: dict[tuple[str, str], dict] = {}
     for r in class_visits(db, start=_since()):
-        lbl = r["label"]
-        tot = totals.setdefault(lbl, {"visits": 0, "photos": 0, "keys": set()})
+        cls = (r["species_id"], r["label"])
+        tot = totals.setdefault(cls, {"visits": 0, "photos": 0, "keys": set()})
         tot["visits"] += r["visits"]
         tot["photos"] += r["photos"]
         tot["keys"].add(r["key"])
-        cams = where.setdefault(lbl, {})
+        cams = where.setdefault(cls, {})
         cams[r["camera_id"]] = cams.get(r["camera_id"], 0) + r["visits"]
     items = []
-    for lbl, tot in sorted(totals.items(), key=lambda kv: (-kv[1]["visits"], kv[0])):
-        cams = where.get(lbl, {})
+    for (sid, lbl), tot in sorted(
+            totals.items(), key=lambda kv: (-kv[1]["visits"], kv[0][1], kv[0][0])):
+        cams = where.get((sid, lbl), {})
         top_cam = max(cams.items(), key=lambda kv: kv[1])[0] if cams else None
         # `key` asks /insights/class for the class the same in every language.
+        # `species` and `cameras` let the page add a stag, a hind and a calf up to one
+        # red deer, and say where that animal is seen most.
         items.append({"label": lbl, "key": join_class_keys(tot["keys"]),
+                      "species_id": sid, "species": species_name(sid, animals.get(sid)),
                       "count": tot["visits"], "visits": tot["visits"],
-                      "photos": tot["photos"], "top_camera": names.get(top_cam)})
+                      "photos": tot["photos"], "top_camera": names.get(top_cam),
+                      "cameras": [{"id": str(cam), "name": names.get(cam), "visits": n}
+                                  for cam, n in cams.items()]})
     return items
 
 
 def compute_insights(db: Session) -> dict:
+    found, unnamed = _correlations(db)
     return {
         "outlook": _outlook(),
         "composition": _composition(db),
-        "correlations": _correlations(db),
+        "correlations": found,
+        # Visits by animals nobody has named, so the page's total is the findings' total.
+        "unidentified": unnamed,
     }
