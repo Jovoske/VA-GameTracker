@@ -2,7 +2,7 @@
 // hour chart's green band is the headline's Best hours, the footnote counts the nights
 // the cameras were sending photos, the track record is graded per verdict, a camera left
 // out of the ranking says so, the places are judged on the last nights with what they
-// are usually like in a list of its own ("Most visited overall"), and the last seven
+// are usually like in a list of its own ("Busiest spots over the year"), and the last seven
 // nights stand against the weeks before them in a chart (the visits themselves when
 // there is too little to compare); Insights states a weather finding only when it beat the
 // shuffle test, reads the makeup in visits and pages a class's photos; an admin can
@@ -21,13 +21,13 @@ const assert=require('node:assert/strict');
  let plan={
   verdict:'BEST_ODDS',changed:{kind:'none',camera:null,text:'Nothing changed. Much the same as the last few nights.'},
   wind:{status:'unknown',text:'No wind forecast tonight.',is_advice:false},
-  calibration:{available:true,n_evaluated:40,statement:'x',lines:['When the plan rated a camera Best odds, animals showed up there 7 of 9 times.','When the plan rated a camera Quiet, animals showed up there 1 of 12 times.']},
+  calibration:{available:true,n_evaluated:40,statement:'x',lines:['Good chance: animals came 7 of 9 times.','Little chance: animals came 1 of 12 times.']},
   recommended:{camera:'Charca',camera_id:'c1',species:'Wild boar',runner_up:null,probability:0.7,best_window:win,expect:'Sow + piglets',
    classes:[{label:'Sow + piglets',visits:12,photos:120},{label:'Boar',visits:1,photos:3}],nights_present:9,active_nights:14,overall_present:21,overall_nights:30,visits:13,photos:123,
    reason:'Wild boar seen on 9 of the last 14 nights at this camera.',caveat:'The camera watches all night.'},
   conditions:{moon_phase:'New Moon',moon_illum:4,darkness_minutes:720,wind_dir_deg:null,wind_speed_kmh:null},
   factors:[{text:'Seen about as often lately as usual. Overall: 21 of 30 nights.',impact:'•'}],
-  where:[{camera:'Charca',camera_id:'c1',verdict:'BEST_ODDS',probability:0.64,nights_present:9,active_nights:14,overall_present:21,overall_nights:30,visits:13,photos:123,best_window:win,classes:[{label:'Sow + piglets',visits:12,photos:120},{label:'Roe deer',visits:30,photos:31}]}],
+  where:[{camera:'Charca',camera_id:'c1',species:'Wild boar',verdict:'BEST_ODDS',probability:0.64,nights_present:9,active_nights:14,overall_present:21,overall_nights:30,visits:13,photos:123,best_window:win,classes:[{label:'Sow + piglets',visits:12,photos:120},{label:'Roe deer',visits:30,photos:31}]}],
   // Vega watched twelve of the last fourteen nights; Loma none of them.
   alternates:[{camera:'Vega',camera_id:'c3',species:'Red deer',verdict:'QUIET',nights_present:1,active_nights:12},
    {camera:'Loma',camera_id:'c2',species:'Wild boar',verdict:'NO_DATA',nights_present:0,active_nights:0}],
@@ -95,11 +95,15 @@ const assert=require('node:assert/strict');
  await page.locator('.tn-verdict-label').waitFor();
  const hero=await page.locator('.tn-verdict').innerText();
  assert.match(hero,/Sow \+ piglets\s*12 visits/);assert.match(hero,/Boar\s*1 visit\b/);assert.doesNotMatch(hero,/×/);
- assert.match(hero,/From 30 nights the cameras were sending photos\. 2 nights at Charca left out: photos not checked yet\./);
+ assert.match(hero,/^Best spot tonight\s*Good chance\s*Charca\s/,'what the card answers, how good it is, then the place');
+ assert.match(hero,/Seen at Charca in the last 14 nights/);assert.match(hero,/Why Charca/);
+ assert.match(hero,/2 nights at Charca left out: photos not checked yet\./);
+ assert.doesNotMatch(hero,/The camera watches all night|cameras were sending photos/,'no line that is the same every night');
  // The other places by their last nights; the year in a list of its own, under them.
- assert.match(hero,/Other places\s*Vega\s*Red deer · Seen on 1 of the last 14 nights \(2 not counted\)\s*Quiet\s*Loma\s*Wild boar · Seen on 0 of the last 14 nights \(14 not counted\)/);
- assert.match(hero,/Most visited overall\s*MP14-waterhole\s*Red deer · Seen on 75 of 133 nights\s*Charca\s*Wild boar · Seen on 21 of 30 nights\s*What each place is usually like, over up to a year\. Only nights the camera was sending photos are counted\. Tonight is ranked on the last 14 nights only\./);
- assert.ok(hero.indexOf('Other places')<hero.indexOf('Most visited overall'),'tonight first, the year after it');
+ assert.match(hero,/Next best spots\s*Vega\s*Red deer · Seen on 1 of the last 14 nights \(2 nights missing\)\s*Little chance\s*Loma\s*Wild boar · Seen on 0 of the last 14 nights \(14 nights missing\)/);
+ const year=page.locator('#tn-overall-h').locator('..');
+ assert.match(await year.innerText(),/Busiest spots over the year\s*MP14-waterhole\s*Red deer · Seen on 75 of 133 nights\s*Charca\s*Wild boar · Seen on 21 of 30 nights\s*Up to a year back, nights with photos only\. Tonight’s plan uses just the last 14 nights\./);
+ assert.ok((await year.boundingBox()).y>(await page.locator('.tn-verdict').boundingBox()).y,'tonight first, the year after it');
  const cams=await page.locator('#tn-cams-h').locator('..').innerText();
  assert.match(cams,/left out of tonight’s ranking/);assert.doesNotMatch(cams,/ranked on what they saw/);
  // The week against the weeks before it: this week in words, each week a bar against
@@ -107,8 +111,8 @@ const assert=require('node:assert/strict');
  const weeks=page.locator('#tn-weeks-h').locator('..');
  const wk=await weeks.innerText();
  assert.match(wk,/Activity this week\s*Last 7 days\s*62% more visits than usual\s*Busier than each of the 6 weeks before\.\s*Usual/);
- assert.match(wk,/6 Dec to 12 Dec\s*1,240 visits · 38 days counted across 6 cameras/);
- assert.match(wk,/Usual is each camera’s own average\. Days a camera sent no photos are left out\.\s*Too new to compare: Loma\.$/);
+ assert.match(wk,/6 Dec to 12 Dec\s*1,240 visits · 6 cameras/);
+ assert.match(wk,/“Usual” is what the same cameras see in an average week\. Days without photos are left out\.\s*Too new to compare: Loma\.$/);
  const cols=await weeks.locator('.aw-col').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.aw-bar');return {label:c.getAttribute('aria-label'),pressed:c.getAttribute('aria-pressed'),bar:b?getComputedStyle(b).backgroundColor:null,h:b?b.offsetHeight:0}}));
  assert.equal(cols.length,8);
  assert.deepEqual(cols.map(c=>c.pressed),['false','false','false','false','false','false','false','true'],'this week is the one read first');
@@ -122,17 +126,18 @@ const assert=require('node:assert/strict');
  assert.ok(Math.abs(usual-1/1.62)<0.03,`the line sits at usual, not ${usual}`);
  // A tap on a week says what it was made of; the headline stays this week's.
  await weeks.locator('.aw-col').nth(4).click();
- assert.match(await weeks.locator('.aw-detail').innerText(),/15 Nov to 21 Nov\s*29% fewer visits than usual\s*70 visits · 26 days counted across 4 cameras/);
+ assert.match(await weeks.locator('.aw-detail').innerText(),/15 Nov to 21 Nov\s*29% fewer visits than usual\s*70 visits · 4 cameras/);
  assert.deepEqual(await weeks.locator('.aw-value').allInnerTexts(),['-29%','+62%'],'and one on the week tapped');assert.equal(await weeks.locator('.aw-headline').innerText(),'62% more visits than usual');
  await weeks.getByText('Week by week').click();
  const rows=await weeks.locator('.aw-table tbody tr').evaluateAll(rs=>rs.map(r=>[...r.children].map(c=>c.textContent).join('|')));
  assert.equal(rows[0],'6 Dec|1,240|6|38|+62%');assert.equal(rows[5],'1 Nov|9|1|3|–');assert.equal(rows.length,8);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0,'the chart and its table fit the phone');
- await page.locator('.tn-details > summary').click();
- const fold=await page.locator('.tn-details').innerText();
- assert.match(fold,/Sow \+ piglets\s*12 visits \(120 photos\)/);assert.match(fold,/A visit is one arrival/);
- assert.match(fold,/Charca\s*Best odds\s*Seen on 9 of the last 14 nights\s/);
- assert.match(fold,/When the plan rated a camera Best odds, animals showed up there 7 of 9 times\.\s*When the plan rated a camera Quiet, animals showed up there 1 of 12 times\./);
+ assert.deepEqual(await page.locator('.tn-details > summary').allInnerTexts(),['All cameras tonight','How often the plan was right','Visits by hour, camera and animal'],'each fold says what is in it');
+ for(const s of await page.locator('.tn-details > summary').all())await s.click();
+ const fold=await page.locator('.tn-folds').innerText();
+ assert.match(fold,/42 visits: Sow \+ piglets 12, Roe deer 30/);assert.match(fold,/A visit is one arrival/);
+ assert.match(fold,/Charca\s*Good chance\s*Wild boar · Seen on 9 of the last 14 nights\s/);
+ assert.match(fold,/Good chance: animals came 7 of 9 times\.\s*Little chance: animals came 1 of 12 times\./);
  const greens=await page.$$eval('.tn-bars-y .bar-y',b=>b.map(x=>getComputedStyle(x).backgroundColor));
  const green=greens.map((c,h)=>c===greens[21]?h:null).filter(h=>h!==null);
  assert.deepEqual(green,[21,22,23],'the green band is the headline best hours, not 03-06');
@@ -145,7 +150,8 @@ const assert=require('node:assert/strict');
  await page.goto(base+'/');
  await page.locator('.tn-verdict-label').waitFor();
  const kept=await page.locator('.tn-verdict').innerText();
- assert.match(kept,/Vega\s*Red deer · Seen on 4 of 40 nights/);assert.doesNotMatch(kept,/Most visited overall|· Seen on \d+ of the last/);
+ assert.match(kept,/Vega\s*Red deer · Seen on 4 of 40 nights/);assert.doesNotMatch(kept,/· Seen on \d+ of the last/);
+ assert.equal(await page.locator('#tn-overall-h').count(),0,'and no list of the year');
  assert.equal(await page.locator('#tn-weeks-h').count(),0,'a plan from before the chart has none');
  await page.close();
  plan=newer;
@@ -159,9 +165,9 @@ const assert=require('node:assert/strict');
  const rare=page.locator('#tn-weeks-h').locator('..');
  const rareText=await rare.innerText();
  assert.match(rareText,/Activity this week\s*Last 7 days\s*3 visits\s*Visits in 3 of the 6 weeks before\./);
- assert.match(rareText,/6 Dec to 12 Dec\s*3 visits · 7 days counted across 1 camera/);
- assert.match(rareText,/Week by week\s*Days a camera sent no photos are left out\.$/);
- assert.doesNotMatch(rareText,/Too few visits to compare|Usual is each camera/);
+ assert.match(rareText,/6 Dec to 12 Dec\s*3 visits · 1 camera/);
+ assert.match(rareText,/Week by week\s*Days without photos are left out\.$/);
+ assert.doesNotMatch(rareText,/Too few visits to compare|“Usual” is/);
  assert.equal(await rare.locator('.aw-line, .aw-usual').count(),0,'no "usual" to read the bars against');
  const rcols=await rare.locator('.aw-col').evaluateAll(cs=>cs.map(c=>{const b=c.querySelector('.aw-bar');return {label:c.getAttribute('aria-label'),bar:b?getComputedStyle(b).backgroundColor:null,h:b?b.offsetHeight:0}}));
  assert.equal(rcols.length,8);
@@ -171,7 +177,7 @@ const assert=require('node:assert/strict');
  assert.equal(rcols.filter(c=>c.bar===rcols[7].bar).length,1,'only this week wears the accent');
  assert.deepEqual(await rare.locator('.aw-value').allInnerTexts(),['3']);
  await rare.locator('.aw-col').nth(4).click();
- assert.match(await rare.locator('.aw-detail').innerText(),/^15 Nov to 21 Nov\s*2 visits · 6 days counted across 1 camera$/);
+ assert.match(await rare.locator('.aw-detail').innerText(),/^15 Nov to 21 Nov\s*2 visits · 1 camera$/);
  assert.deepEqual(await rare.locator('.aw-value').allInnerTexts(),['2','3']);
  await rare.locator('.aw-col').nth(3).click();
  assert.match(await rare.locator('.aw-detail').innerText(),/^8 Nov to 14 Nov\s*No camera sent photos\s*0 visits$/);
@@ -184,10 +190,10 @@ const assert=require('node:assert/strict');
   activity:{week_nights:7,this:{why:'new'},too_new:['Charca'],weeks:plan.activity.weeks.map((w,i)=>i<7?{...w,visits:0,nights:0,cameras:0,compared:0,level:null,why:'no_photos'}:{...w,visits:14,nights:5,cameras:1,compared:0,level:null,why:'new'})}};
  page=await newPage();
  await page.goto(base+'/');
- await page.getByText('No nights of camera photos yet.').waitFor();
+ await page.getByText('No sightings yet.').waitFor();
  assert.equal(await page.getByText(/From 1 nights/).count(),0);
  // Nothing to compare yet: the words say so, and no empty plot is drawn.
- assert.match(await page.locator('#tn-weeks-h').locator('..').innerText(),/Cameras too new to compare\s*6 Dec to 12 Dec\s*14 visits · 5 days counted across 1 camera/);
+ assert.match(await page.locator('#tn-weeks-h').locator('..').innerText(),/Cameras too new to compare\s*6 Dec to 12 Dec\s*14 visits · 1 camera/);
  assert.equal(await page.locator('.aw-plot, .aw-table').count(),0);
  await page.close();
 
@@ -202,7 +208,7 @@ const assert=require('node:assert/strict');
  assert.doesNotMatch(weather,/middling|half-lit|mild nights|broken cloud/,'the untested middle is never a finding');
  assert.doesNotMatch(weather,/More animals on (cool|mild|warm) nights/,'an untested difference is not a finding');
  assert.match(weather,/held up when the same nights were shuffled 200 times/);
- await page.locator('.insights-weather summary',{hasText:'Show the numbers'}).click();
+ await page.locator('.insights-weather summary',{hasText:'Wind, pressure, moon and more, one by one'}).click();
  const cards=Object.fromEntries(await page.$$eval('.weather-card',cs=>cs.map(c=>[c.querySelector('h3').textContent,c.querySelector('.weather-takeaway').textContent])));
  assert.equal(cards['Wind'],'More visits when it is windy than when the wind is light');
  assert.equal(cards['Temperature'],'Could be chance');

@@ -21,7 +21,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { useNavigate } from 'react-router-dom'
 import { type Failure, api, finishWelcome, peekMe } from '../api'
 import { type Key, t, tn, useLang } from '../i18n'
-import { askToInstall, device, installed, iosNotSafari, useInstall } from '../install'
+import { askToInstall, device, installLater, installed, iosNotSafari, useInstall } from '../install'
 import { askPermission, checkThisDevice, pushSupport, subscribeThisDevice } from '../push'
 import LanguagePicker from './LanguagePicker'
 import '../pages/settings.css'
@@ -116,7 +116,13 @@ export default function Welcome() {
     hideWelcome()
     if (window.location.pathname + window.location.search + window.location.hash !== from) nav(from, { replace: true })
   }
-  const next = () => (last ? leave() : setAt(at + 1))
+  const offer = useInstall()
+  function next() {
+    // Shown how and gone on without: the card on Tonight doesn't ask the same again.
+    if (step === 'install' && offer !== 'installed') installLater()
+    if (last) leave()
+    else setAt(at + 1)
+  }
 
   // ── alerts ── what the server and this phone already have, asked as the welcome
   // opens so the answer (and the server's key) is here by the time the step is.
@@ -270,9 +276,9 @@ function More({ Ico, name, text }: { Ico: Icon; name: Key; text: Key }) {
 /**
  * How to put the app on the home screen, for the phone in the hand: Safari's Share
  * sheet on an iPhone or iPad, Chrome's menu on Android, and a button where the
- * browser lets the page ask. A laptop is shown both phones' steps.
+ * browser lets the page ask. A laptop is shown both phones' steps. In Settings too.
  */
-function InstallSteps() {
+export function InstallSteps() {
   const kind = device()
   const offer = useInstall()
   const [asking, setAsking] = useState(false)

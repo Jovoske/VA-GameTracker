@@ -148,7 +148,7 @@ export default function ActivityWeeks({ activity }: { activity: Activity }) {
         {chosen !== now && (plain ? chosen.nights === 0 && <span>{said(chosen)}</span> : <span>{verdict(chosen)}</span>)}
         <span>
           {t('common.visits', { count: fmtNumber(chosen.visits) })}
-          {chosen.cameras > 0 && ` · ${t('weeks.counted', { count: chosen.nights, cameras: t('animals.cameras', { count: chosen.cameras }) })}`}
+          {chosen.cameras > 0 && ` · ${t('animals.cameras', { count: chosen.cameras })}`}
         </span>
       </p>
 

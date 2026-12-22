@@ -30,11 +30,14 @@
 /* ── the answer ── the verdict as a badge, the place as the biggest words on the
    page, one sentence of why, and four figures. */
 .tn-hero { padding: var(--s-5) var(--s-4) var(--s-4); }
+/* What the card answers, and how good the chance is, on one line where they fit. */
+.tn-hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-3); }
+.tn-eyebrow { font-size: var(--fs-sub); font-weight: 600; color: var(--text-dim); }
 .badge.tn-verdict-label { margin: 0; min-height: 28px; padding: 3px 12px 3px 8px; font-size: var(--fs-sub); letter-spacing: 0; }
 .tn-place { margin: var(--s-3) 0 0; font-size: var(--fs-display); line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: break-word; }
 .tn-reason { margin: var(--s-2) 0 0; font-size: var(--fs-body); line-height: 1.45; color: var(--text-dim); }
 /* With no place to name, the sentence is the answer. */
-.tn-verdict-label + .tn-reason { margin-top: var(--s-3); color: var(--text); }
+.tn-hero-top + .tn-reason { margin-top: var(--s-3); color: var(--text); }
 .tn-figures { margin-top: var(--s-4); }
 /* An odd one out takes the row. */
 .tn-figures > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -82,18 +85,14 @@
 .tn-week-wait { display: block; min-height: 22px; font-size: var(--fs-body); line-height: 1.4; color: var(--text-dim); }
 .tn-week-age { display: block; margin-top: 2px; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
 
-/* ── the numbers, folded away ── */
-.tn-details { margin-top: var(--s-6); }
+/* ── the detail, folded away ── */
+.tn-folds { display: grid; gap: var(--s-1); margin-top: var(--s-6); }
+.tn-details { margin: 0; }
+.tn-details[open] { padding-bottom: var(--s-4); }
 .tn-details > summary { display: inline-flex; }
 .tn-details[open] > summary + section > .tn-sect, .tn-details[open] > summary + * .tn-sect:first-child { margin-top: var(--s-3); }
-.tn-wheres { display: grid; gap: var(--s-3); }
-.tn-where { padding: var(--s-4) var(--s-4) var(--s-1); }
-.tn-where-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
-.tn-where-head .badge { flex-shrink: 0; white-space: nowrap; }
-.tn-where-name { margin: 0; font-size: var(--fs-body); line-height: 1.35; font-weight: 600; }
-.tn-where-seen { margin: 2px 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
-.tn-where .facts { font-variant-numeric: tabular-nums; }
-.tn-where-none { margin: 0; padding: 10px 0; border-top: 1px solid var(--border); font-size: var(--fs-sub); color: var(--text-dim); }
+/* The camera and its rating on one line, what it saw under both at full width. */
+.tn-where-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--s-3); margin-bottom: 2px; }
 .tn-record .row { font-size: var(--fs-sub); line-height: 1.45; }
 .tn-record-one { margin: 0; font-size: var(--fs-sub); line-height: 1.5; }
 

@@ -9,7 +9,7 @@ import PhotoLightbox, { type LightboxPhoto } from '../components/PhotoLightbox'
 import HighlightStrip, { NoteMark } from '../components/WorthALook'
 import { cap, fmtNumber, t, tn } from '../i18n'
 import { validLngLat, type Camera } from './geometry'
-import { whenSeen } from '../night'
+import { whenHeard } from '../night'
 import { stripPath } from './offline'
 import { ActionRow, Heading, OwnGpsControl, RenameControl, SheetActions } from './PlaceSheet'
 
@@ -84,7 +84,7 @@ function trouble(c: Camera): ReactNode | null {
   if (h.status === 'disconnected') return t('camSheet.disconnected')
   if (h.status === 'quiet') return t('camSheet.quiet', { detail: h.detail })
   // The Cameras card's words, and Tonight's: the day it last checked in.
-  if (h.status === 'offline') return c.last_report_at ? t('camSheet.offline', { when: whenSeen(c.last_report_at) }) : t('camSheet.never')
+  if (h.status === 'offline') return c.last_report_at ? t('camSheet.offline', { when: whenHeard(c.last_report_at) }) : t('camSheet.never')
   if (h.status === 'out_of_credits') return t('camSheet.credits')
   return null
 }
@@ -178,9 +178,11 @@ function PhotoStrip({ camera, notesTick, onNotes, onRetry }: { camera: Camera; n
   </>
 }
 
-export function CameraBody({ camera, admin, onMove, onRename, onUseOwnGps, onAlerts }: {
+export function CameraBody({ camera, admin, far, onMove, onRename, onUseOwnGps, onAlerts }: {
   camera: Camera
   admin: boolean
+  /** Its position is this many km off the estate, so it can't be right. */
+  far?: number
   onMove: () => void
   onRename: (name: string) => Promise<void>
   /** Back to the position the camera itself reports. */
@@ -204,6 +206,9 @@ export function CameraBody({ camera, admin, onMove, onRename, onUseOwnGps, onAle
   const [stripTick, setStripTick] = useState(0)
   return <>
     {!placed && <p className="map-detail-copy">{t('standWind.no_position')}{admin ? '' : ` ${t('place.adminCan')}`}</p>}
+    {far != null && <div className="notice notice--warn cam-sheet-problem"><WarningIcon size={20} aria-hidden="true" />
+      <div className="notice-body">{t('msheet.cameraFar', { km: fmtNumber(far) })}</div>
+    </div>}
     {problem && <div className="notice notice--warn cam-sheet-problem"><WarningIcon size={20} aria-hidden="true" />
       <div className="notice-body"><span className="cam-sheet-status cam-sheet-status--warn">{problem}</span></div>
     </div>}

@@ -548,8 +548,16 @@ def test_the_classes_of_an_animal_add_up_to_its_visits(db_session, estate):
     # makeup is every visit of the season, as its summaries are).
     from app.forecasting.insights import compute_insights
 
-    makeup = {c["label"]: c["visits"] for c in compute_insights(db_session)["composition"]}
+    insights = compute_insights(db_session)
+    makeup = {c["label"]: c["visits"] for c in insights["composition"]}
     assert makeup == {"Sow + piglets": 5, "Sow": 5, "Wild boar": 3, "Boar": 2}
+    # Each class says which animal it is of and where it came, so the page can add the
+    # classes up to one wild boar.
+    assert {(c["species_id"], c["species"]) for c in insights["composition"]} == {
+        ("wild_boar", "Wild boar")}
+    assert all(sum(cam["visits"] for cam in c["cameras"]) == c["visits"]
+               for c in insights["composition"])
+    assert insights["unidentified"] == 0
 
 
 @requires_db
@@ -629,7 +637,7 @@ def test_sighting_alerts_count_visits_of_the_animals_marked_as_mattering(db_sess
 
     feed = [a for a in alerts_mod.compute_alerts(db_session) if a["type"] == "sighting"]
     assert [(a["title"], a["text"].split(",")[0]) for a in feed] == [
-        ("Wild boar", "Seen 2 times in the last 2 days")]
+        ("Wild boar", "Seen 2 times")]
 
 
 # ── I-26: one name, one camera ──────────────────────────────────────────────

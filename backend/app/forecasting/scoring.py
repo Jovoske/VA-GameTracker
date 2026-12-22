@@ -23,11 +23,11 @@ a hit rate built on those would be a coin flip presented as a verdict on the
 model's competence. Nights the camera was not demonstrably watching are excluded,
 never counted as a miss.
 
-**What the hunter reads is graded, per verdict.** The screen says Best odds, Worth a
-look or Quiet, so the track record says how each of those turned out: "When it
-said Best odds, animals came 7 of 9 nights." Grading every claim as a yes/no at 50%
-punished a correct "Worth a look" as a failed prediction of no animals. "Not enough
-to say" is not a prediction, and is not graded.
+**What the hunter reads is graded, per verdict.** The screen says Good chance, Some
+chance or Little chance, so the track record says how each of those turned out: "Good
+chance: animals came 7 of 9 times." Grading every claim as a yes/no at 50% punished a
+correct "Some chance" as a failed prediction of no animals. "Too few nights" is not a
+prediction, and is not graded.
 
 Skill is reported against two baselines, because a Brier score alone means nothing:
 per-camera climatology (each camera's own base rate) and persistence (seen here last

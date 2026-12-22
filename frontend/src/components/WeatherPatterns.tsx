@@ -101,8 +101,10 @@ function range(key: string, bucket: Bucket) {
   if (bucket.min == null || bucket.max == null) return t('weather.noRange')
   const divisor = key === 'darkness' ? 60 : 1
   const unit = key === 'darkness' ? t('weather.hours') : ['moon_illum', 'cloud'].includes(key) ? '%' : key === 'temp' || key === 'temp_trend' ? '°C' : key === 'wind' ? 'km/h' : key === 'rain' ? 'mm' : 'hPa'
-  const number = (n: number) => fmtNumber(n / divisor, { maximumFractionDigits: 1 })
-  return `${number(bucket.min)}–${number(bucket.max)} ${unit}`
+  const number = (n: number) => fmtNumber(n / divisor, { maximumFractionDigits: 1 }).replace(/^-/, '−')
+  // "−13.4 to −1.1": a dash between two minus signs can't be read.
+  const [from, to] = [number(bucket.min), number(bucket.max)]
+  return `${bucket.min < 0 ? t('weather.rangeTo', { from, to }) : `${from}–${to}`} ${unit}`
 }
 
 function position(bucket: Bucket) {
@@ -337,7 +339,7 @@ export default function WeatherPatterns({ patterns, scope, onScope, error, loadi
         <p className="group-note">{t('weather.heldUp', { count: patterns.shuffles ?? 200 })}</p>
       </>}
       {selected && <details className="fold weather-more" key={selected.key}>
-        <summary>{t('weather.showNumbers')}</summary>
+        <summary>{t('weather.eachOne')}</summary>
         <p className="weather-reading-guide">{t('weather.guide', { tested: patterns.tested ? t('weather.guideTested') : t('weather.guideUntested') })}</p>
         <div className="weather-grid">{FACTORS.map(factor => <FactorCard key={factor.key} factor={factor} driver={driverFor(factor)} status={selected.status?.[factor.key]} />)}</div>
         <p className="weather-bar-caption">{patterns.range

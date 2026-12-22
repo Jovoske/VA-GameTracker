@@ -20,7 +20,7 @@ The examples below are the English.
   phone**).
 - **Tonight's plan before sunset** — opt-in: one push a day, about two hours
   before sunset, with the whole plan on the lock screen:
-  "▲ Charca · wind right · sunset 19:56" / "Best odds. Wild boar, best 20:40 to
+  "▲ Charca · wind right · sunset 19:56" / "Good chance. Wild boar, best 20:40 to
   22:10." Every day, quiet nights too. See *Tonight's plan* below. It comes
   through Alerts, so turning it on while Alerts are off turns Alerts on too, from
   the same tap (permission asked, this phone subscribed), and says so: "Alerts are

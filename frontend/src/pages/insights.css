@@ -24,6 +24,12 @@
 /* ── who is on the cameras ── a bar chart as a list: the name and the count over a
    bar, where the visits were under it. */
 .insights-classes .insights-class { align-items: center; }
+/* An animal is a row and the chips under it, so the lines between are the list's. */
+.insights-classes { list-style: none; margin: 0; padding: 0; }
+.insights-classes > li { position: relative; }
+.insights-classes > li + li::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; border-top: 1px solid var(--border); }
+/* What an animal's visits split into, a chip each, under its bar. */
+.insights-animal > .insights-split { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0 var(--s-4) var(--s-3); }
 .insights-class-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
 .insights-class-label { font-weight: 500; }
 .insights-class-n { flex-shrink: 0; font-size: var(--fs-sub); font-weight: 600; font-variant-numeric: tabular-nums; }
