@@ -13,7 +13,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const errors = [];
     page.on('pageerror', error => errors.push(error.stack || error.message));
     const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-    await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/, route => route.fulfill({ contentType: 'image/png', body: tile }));
+    await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/, route => route.fulfill({ contentType: 'image/png', body: tile }));
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname;
       const data = path === '/api/auth/me' ? { id: 'me', role: 'admin' }

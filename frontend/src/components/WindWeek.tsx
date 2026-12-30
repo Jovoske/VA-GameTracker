@@ -1,5 +1,6 @@
 import type { Icon } from '@phosphor-icons/react'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
+import { SpiralIcon } from '@phosphor-icons/react/dist/csr/Spiral'
 import { TildeIcon } from '@phosphor-icons/react/dist/csr/Tilde'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -52,10 +53,11 @@ export type WindWeek = {
   sunset_local?: string | null
 }
 
-const MARK: Record<string, Icon> = { clean: CheckIcon, scent_carries: XIcon, too_light: TildeIcon }
-/** The key under the strip: each mark and what it says. */
-const KEY: [string, Key][] = [['clean', 'week.keyRight'], ['scent_carries', 'week.keyWrong'], ['too_light', 'week.keyLight']]
-/** A verdict on the wind (right, wrong, too light), not the reason there is none. */
+const MARK: Record<string, Icon> = { clean: CheckIcon, scent_carries: XIcon, too_light: TildeIcon, swirls: SpiralIcon }
+/** The key under the strip: each mark and what it says. Few stands lie where it swirls, so
+ *  that one is there only when it is on the strip. */
+const KEY: [string, Key][] = [['clean', 'week.keyRight'], ['scent_carries', 'week.keyWrong'], ['too_light', 'week.keyLight'], ['swirls', 'week.keySwirls']]
+/** A verdict on the wind (right, wrong, too light, swirling), not the reason there is none. */
 export const judgedWind = (status: string | null | undefined) => !!status && status in MARK
 /** An hour's verdict in words ("right wind"), for a screen reader. */
 const word = (status: string) => tOr(`windWord.${status}`, status)
@@ -186,7 +188,7 @@ export function WindWeekStrip({ week, stand }: { week: WindWeek; stand: WeekStan
         </tbody>
       </table>
       <ul className="ww-key">
-        {KEY.map(([status, words]) => {
+        {KEY.filter(([status]) => status !== 'swirls' || stand.evenings.some((e) => e.hours.some((h) => h.status === status))).map(([status, words]) => {
           const Mark = MARK[status]
           return <li key={status} data-status={status}><span className="ww-mark" aria-hidden="true"><Mark size={14} weight="bold" /></span>{t(words)}</li>
         })}

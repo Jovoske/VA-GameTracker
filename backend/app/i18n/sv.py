@@ -282,6 +282,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Kall luft ligger under vinden här och rinner nedför mot {dir} i cirka {speed} km/h. Din "
         "vittring följer med."
     ),
+    "thermal.swirls": (
+        "Vinden bryter över åsen och virvlar här bakom den. Den har ingen riktning att lita på."
+    ),
     "thermal.estate.downhill": (
         "Prognosen är vindstilla, så terrängen avgör. Kall luft rinner nedför sluttningarna och"
         " längs dalarna, åt olika håll vid varje pass. Tryck på ett pass för att se vart dess "
@@ -297,6 +300,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         " vänder nedåt när solen lämnar sluttningen. Tryck på ett pass för att se vart dess "
         "vittring går."
     ),
+    "thermal.estate.swirls": (
+        "Vinden bryter över de brantare åsarna och virvlar bakom dem: där kröker sig strecken. "
+        "På ett sådant pass har vittringen ingen ren väg ut."
+    ),
     "thermal.estate.undecided": (
         "Vinden är svag, och över större delen av området är den och sluttningarna ungefär lika"
         " starka, så endera kan vinna. Kontrollera på plats."
@@ -308,6 +315,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.no_position": "{stand} har ingen position på kartan än.",
     "bedding.none": "Inga liggplatser ritade än — rita var djuren ligger så blir det här ett råd.",
     "bedding.too_light": "Vind {dir} {speed} km/h — för svag för att bedöma. {why}",
+    "bedding.swirls": (
+        "Vind {dir} {speed} km/h bryter över åsen och virvlar här bakom den. Din vittring kan "
+        "gå åt vilket håll som helst."
+    ),
     "bedding.thermals_decide": "Termiken avgör den här; läs av den vid bilen.",
     "bedding.lead.katabatic": (
         "Vindstilla prognos, så sluttningen avgör — kall luft rinner mot {dir} i ~{speed} "
@@ -323,6 +334,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "bedding.caveat.dusk": " Den vänder runt skymningen, så kontrollera på plats.",
     "bedding.caveat.dem": " Terrängmodellen ser sluttningen, inte din ravin.",
+    "bedding.caveat.swirls": " Här bakom åsen virvlar den, så räkna med att den svänger.",
     "bedding.into_own": "in i {zone}, liggplatsen som ditt pass ligger i",
     "bedding.into_near": "in i {zone} {m} m bort",
     "bedding.into_far": "in i {zone}, {m} m bort",
@@ -651,6 +663,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.wind.clean": "rätt vind",
     "plan.wind.wrong": "fel vind",
     "plan.wind.too_light": "för svag vind för att bedöma",
+    "plan.wind.swirls": "vinden virvlar där",
     "plan.wind.no_forecast": "ingen vindprognos",
     "plan.no_plan": "Ingen plan i kväll",
     "plan.sunset": "solnedgång {time}",

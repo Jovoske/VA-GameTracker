@@ -1,7 +1,7 @@
 // The moving wind on the map (map/windField.ts, map/useWindFlow.ts): the air at a place
 // (as the server worked it out over the hills and valleys; with no hill shape the forecast
 // across the estate, each slope's own near it, none where it is too light to call or far
-// from the estate), scent that bends with the valley, and what is drawn: it moves by itself without the map
+// from the estate), the eddies where it swirls, scent that bends with the valley, and what is drawn: it moves by itself without the map
 // drawing again, the way the wind blows on a turned map too, stands still for a phone
 // asked for less motion, and goes with its switch, in Activity, and far from the estate.
 const assert = require('node:assert/strict'), vm = require('node:vm'), { buildSync } = require('esbuild')
@@ -9,7 +9,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 
 const code = buildSync({ stdin: { contents: "export * from './src/map/windField'; export { distanceM, offset, windGeometry } from './src/map/geometry'", resolveDir: process.cwd() }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' }).outputFiles[0].text
 const ctx = { module: { exports: {} } }; vm.runInNewContext(code, ctx)
-const { windField, airAt, hasAir, follow, windPlumes, distanceM, offset, windGeometry } = ctx.module.exports
+const { windField, airAt, eddy, hasAir, follow, windPlumes, distanceM, offset, windGeometry } = ctx.module.exports
 const CENTRE = [-1.3608, 39.0947]
 const stand = (id, lon, lat, wind) => ({ id, name: id, lon, lat, approaches: [], wind: { text: '', ...wind } })
 const judged = (bearing, source = 'synoptic', speed = 12) => ({ status: 'clean', source, scent_bearing: bearing, speed_kmh: speed, range_m: 780, half_deg: 20 })
@@ -84,6 +84,34 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
   // No line from an older server: the straight cone, as before.
   assert.ok(inside(offset(39.095, -1.3625, 90, 600), windGeometry(stand('c', -1.3625, 39.095, judged(90)), 400).coordinates))
 }
+{
+  // Behind a ridge (the west half) a west wind of 18 km/h turns back at 5 and swings by 9; past it, straight on.
+  const lee = (j) => LAND.west + j * .001 < -1.3605, swirls = { ...LAND, e: LAND.e.map((_, k) => lee(k % 41) ? -50 : 180), n: LAND.n.map(() => 0), s: LAND.e.map((_, k) => lee(k % 41) ? 90 : 0) }
+  const d = { ...tonight({ source: 'synoptic', wind_dir_deg: 270, wind_speed_kmh: 18 }, [stand('a', -1.345, 39.095, judged(90)), stand('b', -1.370, 39.095, { status: 'swirls', source: 'unknown' })]), wind_field: swirls }, f = windField(d, CENTRE)
+  const back = airAt(f, [-1.370, 39.095]), on = airAt(f, [-1.350, 39.095])
+  assert.ok(near(back.bearing, 270) && Math.abs(back.swirl - 9) < .01 && on.swirl === 0)
+  // It curls by as much as it swings, both ways alike, round and round, and changes as it goes.
+  let sum = [0, 0], most = 0, turns = 0
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+    const [e, n] = eddy(back, i * 5, j * 5, 3, 200); sum = [sum[0] + e / 1600, sum[1] + n / 1600]; most = Math.max(most, Math.hypot(e, n))
+    if (back.speed * Math.sin(back.bearing * Math.PI / 180) + e > 0) turns++
+  }
+  assert.ok(most > 9 && most < 20 && Math.hypot(...sum) < 1.5, `${most} ${sum}`)
+  assert.ok(turns > 300 && turns < 1000, `some of it goes on with the wind above, most back to the ridge (${turns})`)
+  assert.notDeepEqual([...eddy(back, 20, 30, 0, 200)], [...eddy(back, 20, 30, 4, 200)])
+  assert.deepEqual([...eddy(on, 20, 30, 3, 200)], [0, 0], 'straight where it goes straight')
+  assert.deepEqual([...eddy({ bearing: 90, speed: 12, swirl: 2.5 }, 20, 30, 3, 200)], [0, 0], 'and in the sun’s usual flutter')
+  // No scent drawn where it has no way to go: not for the stand, nor for you.
+  assert.deepEqual([...windPlumes(d, f).map((p) => p.id)], ['a'])
+  assert.equal(windPlumes(d, f, undefined, [-1.370, 39.095]).length, 1)
+  // Where it swings about a way that is still there, yours takes the swings in.
+  const some = windField({ ...d, wind_field: { ...swirls, s: swirls.s.map((s) => s && 45) } }, CENTRE)
+  assert.ok(Math.abs(windPlumes(d, some, undefined, [-1.370, 39.095])[1].half - 42) < 1)
+  assert.equal(windPlumes(d, some, undefined, [-1.350, 39.095])[1].half, 20)
+  // An answer from before the swirls, and one that doesn't add up.
+  assert.equal(airAt(windField({ ...d, wind_field: { ...swirls, s: undefined } }, CENTRE), [-1.370, 39.095]).swirl, 0)
+  assert.equal(windField({ ...d, wind_field: { ...swirls, s: [1] } }, CENTRE).grid, null)
+}
 
 ;(async () => {
   const channel = process.env.PW_CHANNEL || '', base = process.env.BASE_URL || 'http://127.0.0.1:5173'
@@ -97,7 +125,7 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push(e.stack || e.message))
     await page.addInitScript(() => localStorage.setItem('gs_token', 'wind-flow-fixture'))
-    await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/, (r) => r.fulfill({ contentType: 'image/png', body: tile }))
+    await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/, (r) => r.fulfill({ contentType: 'image/png', body: tile }))
     await page.route('**/api/**', (r) => {
       const path = new URL(r.request().url()).pathname
       const json = path === '/api/map/tonight' ? data : path === '/api/map/cameras' ? [] : path === '/api/auth/me' ? { id: 'me', role: 'admin' } : undefined
@@ -185,7 +213,24 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
     await land.evaluate((center) => window.__gsMap.jumpTo({ center, zoom: 15 }), at); await land.waitForTimeout(200)
     assert.ok(await ink(path[14]) > 40, 'its scent is drawn round the bend')
     assert.equal(await ink(offset(at[1], at[0], 90, 420)), 0, 'and not straight on')
+
+    // Behind a ridge that breaks the wind the streaks curl: they go every way, where past it
+    // they all go one. Read off the ends of each: how far the ink is from lying west to east.
+    const lee = { ...LAND, e: LAND.e.map((_, k) => LAND.west + (k % 41) * .001 < -1.3605 ? -40 : 180), n: LAND.n.map(() => 0), s: LAND.e.map((_, k) => LAND.west + (k % 41) * .001 < -1.3605 ? 100 : 0) }
+    const swirls = await open('reduce', { ...tonight({ source: 'synoptic', wind_dir_deg: 270, wind_speed_kmh: 18, text: 'It swirls behind the ridges.' }, [stand('b', -1.370, 39.095, { status: 'swirls', source: 'unknown', text: 'The wind swirls here.' })]), wind_field: lee, terrain_loaded: true })
+    /** How much of the ink around a place has ink straight above or below it, a streak's width off. */
+    const upright = (lngLat) => swirls.evaluate((at) => {
+      const c = document.querySelector('.map-wind'), k = c.width / c.clientWidth, w = c.width, h = Math.round(500 * k), p = window.__gsMap.project(at), d = c.getContext('2d').getImageData(0, Math.max(0, Math.round((p.y - 250) * k)), w, h).data, on = (x, y) => y >= 0 && y < h && d[(y * w + x) * 4 + 3] > 60
+      let ink = 0, tall = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) { ink++; if (on(x, y - Math.round(5 * k)) || on(x, y + Math.round(5 * k))) tall++ }
+      return { ink, share: tall / Math.max(1, ink) }
+    }, lngLat)
+    await swirls.evaluate(() => window.__gsMap.jumpTo({ center: [-1.3705, 39.098], zoom: 16 })); await swirls.waitForTimeout(300)
+    const behind = await upright([-1.3705, 39.098])
+    await swirls.evaluate(() => window.__gsMap.jumpTo({ center: [-1.3505, 39.098], zoom: 16 })); await swirls.waitForTimeout(300)
+    const past = await upright([-1.3505, 39.098])
+    assert.ok(behind.ink > 200 && past.ink > 200 && behind.share > past.share + .1, `it curls behind the ridge (${JSON.stringify({ behind, past })})`)
+    assert.equal((await says(swirls)).plumes, '0', 'no scent drawn for a stand where it swirls')
     assert.deepEqual(errors, [])
-    console.log('PASS: the air at a place (over the land, forecast, slopes, too light, far off), plumes for the stands and you, round a bend in the valley, moving without redrawing the map, turned with the map, resting while measuring, none far from the estate, its switch, none in Activity, and still for less motion.')
+    console.log('PASS: the air at a place (over the land, forecast, slopes, too light, far off), swirling behind a ridge, plumes for the stands and you, round a bend in the valley, moving without redrawing the map, turned with the map, resting while measuring, none far from the estate, its switch, none in Activity, and still for less motion.')
   } finally { await browser.close() }
 })().catch((e) => { console.error(e); process.exit(1) })

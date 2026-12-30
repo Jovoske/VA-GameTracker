@@ -16,6 +16,9 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+# A test asks for the air it needs; none is worked out behind its back.
+os.environ["KEEP_AIR_READY"] = "false"
+
 DEFAULT_DSN = "postgresql+psycopg://postgres@/postgres?host=/tmp&port=55432"
 ADMIN_DSN = os.environ.get("GAMESENSE_TEST_DSN", DEFAULT_DSN)
 
@@ -76,13 +79,15 @@ def spawned(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def no_elevation_service(monkeypatch):
-    """No test downloads the hill shape: the IGN has nothing for it, unless it says so."""
-    from app import terrain
+    """No test downloads the hill shape or the LiDAR map's heights: the IGN has nothing
+    for it, unless it says so."""
+    from app import relief, terrain
 
-    def nothing(box):
+    def nothing(*box):
         raise LookupError("no elevation service in a test")
 
     monkeypatch.setattr(terrain, "_from_ign", nothing)
+    monkeypatch.setattr(relief, "_ask", nothing)
 
 
 @pytest.fixture(autouse=True)

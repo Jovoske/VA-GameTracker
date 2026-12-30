@@ -5,6 +5,7 @@ the weather at processing time instead of when the animal was photographed.
 """
 from __future__ import annotations
 
+import math
 import threading
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -32,6 +33,26 @@ _FIELDS = {
     "rain_mm": "precipitation",
     "cloud_cover_pct": "cloud_cover",
 }
+# What warms and cools each hillside (forecasting/flow.py), of a forecast only: the archive
+# has these under other names, and a photo's weather doesn't need them. The sun's two are
+# what it gives at that hour; Open-Meteo's plain ones are the mean of the hour before.
+SUN_AND_SKY = (
+    "cloud_cover_low,cloud_cover_mid,cloud_cover_high,direct_normal_irradiance_instant,"
+    "diffuse_radiation_instant,temperature_120m,soil_moisture_0_to_1cm"
+)
+_SKY_FIELDS = {
+    "cloud_low_pct": "cloud_cover_low",
+    "cloud_mid_pct": "cloud_cover_mid",
+    "cloud_high_pct": "cloud_cover_high",
+    "sun_wm2": "direct_normal_irradiance_instant",
+    "sky_wm2": "diffuse_radiation_instant",
+    "temp_120m_c": "temperature_120m",
+    "soil_wet": "soil_moisture_0_to_1cm",
+}
+# If Open-Meteo ever drops one of them it says no to the whole question, and the wind must
+# not go with it: then it is asked for the plain forecast, and for these again a day later.
+ASK_AGAIN_SECONDS = 24 * 3600
+_no_sky_until = 0.0
 
 
 # One day's hourly data per (lat, lng, day, archive or forecast), so a backfill of
@@ -80,8 +101,9 @@ def _lock_for(key) -> threading.Lock:
         return _FETCHING.setdefault(key, threading.Lock())
 
 
-def _fresh(entry, recent: bool) -> bool:
-    return not recent or time.monotonic() - entry[1] < FORECAST_TTL_SECONDS
+def _fresh(entry, recent: bool, ahead: float = 0.0) -> bool:
+    """Whether a copy is still new, and will be `ahead` seconds from now."""
+    return not recent or time.monotonic() - entry[1] < FORECAST_TTL_SECONDS - ahead
 
 
 def _paused(*which) -> bool:
@@ -93,6 +115,30 @@ def _refused(e: Exception) -> bool:
     """A 4xx other than "slow down": Open-Meteo answered, and said no to this day."""
     status = getattr(getattr(e, "response", None), "status_code", None)
     return isinstance(status, int) and 400 <= status < 500 and status != 429
+
+
+def _ask_forecast(params: dict) -> dict:
+    """A forecast's hourly answer, with the sun and the sky in it where they can be had."""
+    global _no_sky_until
+    if time.monotonic() >= _no_sky_until:
+        try:
+            resp = httpx.get(FORECAST_URL, params={**params, "hourly": f"{HOURLY},{SUN_AND_SKY}"},
+                             timeout=TIMEOUT)
+            resp.raise_for_status()
+            return resp.json().get("hourly", {})
+        except Exception as e:
+            if not _refused(e):
+                raise
+            refused = e
+    else:
+        refused = None
+    resp = httpx.get(FORECAST_URL, params={**params, "hourly": HOURLY}, timeout=TIMEOUT)
+    resp.raise_for_status()
+    if refused is not None:
+        # The same question without them was fine, so it was them.
+        log.warning("weather.sun_and_sky_refused", error=str(refused))
+        _no_sky_until = time.monotonic() + ASK_AGAIN_SECONDS
+    return resp.json().get("hourly", {})
 
 
 def _fetch_day_hourly(lat: float, lng: float, day: str, recent: bool, tz: str) -> tuple:
@@ -128,7 +174,6 @@ def _fetch_day_hourly(lat: float, lng: float, day: str, recent: bool, tz: str) -
             return now_had[2], now_had[0], False  # fetched while this one waited
         if _paused(service, key):
             return fallback()
-        url = FORECAST_URL if recent else ARCHIVE_URL
         params = {
             "latitude": lat, "longitude": lng, "hourly": HOURLY,
             "timezone": tz, "start_date": day, "end_date": day,
@@ -137,9 +182,12 @@ def _fetch_day_hourly(lat: float, lng: float, day: str, recent: bool, tz: str) -
             "timeformat": "unixtime",
         }
         try:
-            resp = httpx.get(url, params=params, timeout=TIMEOUT)
-            resp.raise_for_status()
-            hourly = resp.json().get("hourly", {})
+            if recent:
+                hourly = _ask_forecast(params)
+            else:
+                resp = httpx.get(ARCHIVE_URL, params=params, timeout=TIMEOUT)
+                resp.raise_for_status()
+                hourly = resp.json().get("hourly", {})
         except Exception as e:
             log.warning("weather.fetch_failed", service=service, error=str(e))
             # The pause is the failure's cache: nobody waits on this service (or,
@@ -186,7 +234,8 @@ def _nth(arr, i: int):
 
 
 def forecast_hours(
-    lat: float, lng: float, first: date, days: int, tz: str = "Europe/Madrid"
+    lat: float, lng: float, first: date, days: int, tz: str = "Europe/Madrid",
+    ahead: float = 0.0,
 ) -> dict:
     """Every forecast hour of `days` days from `first` (the estate's days), for the
     hour-by-hour wind of the week (forecasting/wind_week.py).
@@ -195,7 +244,8 @@ def forecast_hours(
     day copies weather_at reads: Tonight's wind at the sit and the hour it falls in
     on the week's strip come from the same forecast. What can't be had is served as
     weather_at serves it: the last good copy, marked stale; a day with none has no
-    hours.
+    hours. `ahead`: fetch it already if it would be old in so many seconds, for whoever
+    has something to work out from it before anybody asks (thermal.make_ready).
 
     {"hours": {unix seconds: {field: value}}, "fetched_at": when the oldest copy used
     was fetched (aware) or None, "stale": whether any of it is an old copy kept
@@ -207,7 +257,7 @@ def forecast_hours(
 
     def missing() -> list[str]:
         return [d for d in wanted
-                if not (_DAY_CACHE.get(keys[d]) and _fresh(_DAY_CACHE[keys[d]], True))]
+                if not (_DAY_CACHE.get(keys[d]) and _fresh(_DAY_CACHE[keys[d]], True, ahead))]
 
     lock_key = ("days", lat, lng, wanted[0], days, tz)
     if missing() and not _paused("forecast", lock_key):
@@ -232,31 +282,79 @@ def forecast_hours(
     oldest: datetime | None = None
     stale = False
     for d in wanted:
-        had = _DAY_CACHE.get(keys[d])
-        if had is None or time.monotonic() - had[1] >= STALE_LIMIT_SECONDS:
+        had = _kept(keys[d])
+        if had is None:
             continue
         if not _fresh(had, True) and _FAILED & {keys[d], "forecast", lock_key}:
             stale = True
         if oldest is None or had[0] < oldest:
             oldest = had[0]
-        hourly = had[2]
-        for i, t in enumerate(hourly.get("time") or []):
-            if isinstance(t, int | float) and not isinstance(t, bool):
-                hours[int(t)] = {key: _nth(hourly.get(field), i) for key, field in _FIELDS.items()}
+        hours.update(_by_hour(had[2], _FIELDS))
     return {"hours": hours, "fetched_at": oldest, "stale": stale}
+
+
+def _kept(key) -> tuple | None:
+    had = _DAY_CACHE.get(key)
+    return None if had is None or time.monotonic() - had[1] >= STALE_LIMIT_SECONDS else had
+
+
+def _by_hour(hourly: dict, fields: dict) -> dict:
+    """{unix seconds: {field: value}} of a day's answer."""
+    return {int(t): {key: _nth(hourly.get(field), i) for key, field in fields.items()}
+            for i, t in enumerate(hourly.get("time") or [])
+            if isinstance(t, int | float) and not isinstance(t, bool)}
+
+
+def kept_hours(lat: float, lng: float, first: date, days: int, tz: str = "Europe/Madrid") -> dict:
+    """The forecast hours already here for `days` days from `first`, the sun and the sky
+    among them: {unix seconds: {field: value}}. Never asks Open-Meteo, so whoever has just
+    been given a wind gets the rest of the very same forecast."""
+    lat, lng = round(lat, 4), round(lng, 4)
+    hours: dict = {}
+    for d in range(days):
+        had = _kept((lat, lng, (first + timedelta(days=d)).isoformat(), True, tz))
+        if had is not None:
+            hours.update(_by_hour(had[2], {**_FIELDS, **_SKY_FIELDS}))
+    return hours
+
+
+def between(hours: dict, at: datetime) -> dict | None:
+    """The forecast's wind and cloud at a moment, from hours as forecast_hours gives them:
+    its own hour, or in between two. None without one."""
+    s = at.timestamp()
+    hour = int(s // 3600) * 3600
+    f = (s - hour) / 3600.0
+    near = [(hours.get(hour), 1.0 - f)] + ([(hours.get(hour + 3600), f)] if f else [])
+    if any(w is None or w.get("wind_dir_deg") is None or w.get("wind_speed_kmh") is None
+           for w, _ in near):
+        return None
+    clouds = [(w["cloud_cover_pct"], part) for w, part in near
+              if w.get("cloud_cover_pct") is not None]
+    cloud = (sum(c * part for c, part in clouds) / sum(part for _, part in clouds)
+             if clouds else None)
+    first = near[0][0]
+    if len(near) == 1:
+        return {"wind_dir_deg": first["wind_dir_deg"],
+                "wind_speed_kmh": first["wind_speed_kmh"], "cloud_cover_pct": cloud}
+    # As arrows, not as numbers: halfway between 350 and 10 degrees is north. The speed is
+    # the hours' own, or a wind that turns round would be read as one that drops.
+    e, n = (sum(part * w["wind_speed_kmh"] * turn(math.radians(w["wind_dir_deg"]))
+                for w, part in near) for turn in (math.sin, math.cos))
+    turned = math.degrees(math.atan2(e, n)) % 360.0 if math.hypot(e, n) > 1e-6 else None
+    return {"wind_dir_deg": first["wind_dir_deg"] if turned is None else round(turned, 1),
+            "wind_speed_kmh": round(sum(part * w["wind_speed_kmh"] for w, part in near), 1),
+            "cloud_cover_pct": cloud}
 
 
 def _fetch_days(lat: float, lng: float, todo: list[str], keys: dict, tz: str, which) -> None:
     """One call for the days from todo[0] to todo[-1], each kept as its own day."""
     params = {
-        "latitude": lat, "longitude": lng, "hourly": HOURLY,
+        "latitude": lat, "longitude": lng,
         "timezone": tz, "start_date": todo[0], "end_date": todo[-1],
         "timeformat": "unixtime",
     }
     try:
-        resp = httpx.get(FORECAST_URL, params=params, timeout=TIMEOUT)
-        resp.raise_for_status()
-        split = _split_days(resp.json().get("hourly", {}), tz)
+        split = _split_days(_ask_forecast(params), tz)
     except Exception as e:
         log.warning("weather.fetch_failed", service="forecast", days=len(todo), error=str(e))
         # A refusal is about the days asked for (too far ahead), not the service:

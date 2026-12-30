@@ -14,7 +14,7 @@ const assert=require('node:assert/strict');
  await page.addInitScript(()=>localStorage.setItem('gs_token','map-activity-fixture'));
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const tile=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
- await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
+ await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
  // Two cameras 420 m apart (a sounder went from one to the other last night) and one far off.
  const ok={status:'ok',detail:'Reporting normally',producing:true,hours_since_report:1};
  const cam=(id,name,lat,lon)=>({id,name,lat,lon,battery_pct:80,signal_pct:60,last_report_at:new Date().toISOString(),health:ok,can_rename:true,latest:{image_id:'i-'+id,captured_at:new Date(Date.now()-3600e3).toISOString(),species_id:'wild_boar',label:'Wild boar'},new_count:0,last_night:[],last_night_status:'watched'});

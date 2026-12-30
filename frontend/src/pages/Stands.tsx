@@ -3,6 +3,7 @@ import { CloudSlashIcon } from '@phosphor-icons/react/dist/csr/CloudSlash'
 import { LadderIcon } from '@phosphor-icons/react/dist/csr/Ladder'
 import { MapPinIcon } from '@phosphor-icons/react/dist/csr/MapPin'
 import { MinusCircleIcon } from '@phosphor-icons/react/dist/csr/MinusCircle'
+import { SpiralIcon } from '@phosphor-icons/react/dist/csr/Spiral'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
@@ -47,9 +48,10 @@ const estateClock = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
 const windWhen = (w: WindReport) => cap(windFor(w))
 
 /** The verdict as a shape, so right and wrong never rest on colour alone: a tick, a
- *  warning, a dash for too light to call, the wind itself when there is no verdict. */
+ *  warning, a dash for too light to call, a spiral where it swirls, the wind itself when
+ *  there is no verdict. */
 function WindMark({ status }: { status?: string | null }) {
-  const Icon = status === 'clean' ? CheckCircleIcon : status === 'scent_carries' ? WarningIcon : status === 'too_light' ? MinusCircleIcon : WindIcon
+  const Icon = status === 'clean' ? CheckCircleIcon : status === 'scent_carries' ? WarningIcon : status === 'too_light' ? MinusCircleIcon : status === 'swirls' ? SpiralIcon : WindIcon
   return <Icon size={20} aria-hidden="true" className="stand-wind-mark" data-wind={status && judgedWind(status) ? status : undefined} />
 }
 

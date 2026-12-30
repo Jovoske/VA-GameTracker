@@ -240,6 +240,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Cold air lies under the wind here and runs downhill to the {dir} at about {speed} km/h. "
         "Your scent goes with it."
     ),
+    "thermal.swirls": (
+        "The wind breaks over the ridge here and swirls behind it. It has no one direction to "
+        "go by."
+    ),
     "thermal.estate.downhill": (
         "Forecast is calm, so the land decides. Cold air runs down the slopes and along the "
         "valleys, a different way at each stand. Tap a stand to see where its scent goes."
@@ -253,6 +257,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Calm and sunny, so warm air drifts up the slopes in the sun. It is weak, and turns "
         "downhill as each slope loses the sun. Tap a stand to see where its scent goes."
     ),
+    "thermal.estate.swirls": (
+        "The wind breaks over the steeper ridges and swirls behind them: that is where the "
+        "streaks curl. A stand there has no clean way for its scent to go."
+    ),
     "thermal.estate.undecided": (
         "The wind is light, and over most of the estate it and the slopes are about equally "
         "strong, so either may win. Check it on the spot."
@@ -264,6 +272,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.no_position": "{stand} has no position on the map yet.",
     "bedding.none": "No bedding area drawn yet. Draw it on the map to get wind advice here.",
     "bedding.too_light": "Wind {dir} {speed} km/h — too light to call. {why}",
+    "bedding.swirls": (
+        "Wind {dir} {speed} km/h breaks over the ridge here and swirls behind it. Your scent "
+        "can go any way."
+    ),
     "bedding.thermals_decide": "Thermals will decide this one; read them at the truck.",
     "bedding.lead.katabatic": (
         "Forecast calm, so the slope decides — cold air drains {dir} at ~{speed} km/h{fall}"
@@ -278,6 +290,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "bedding.caveat.dusk": " It reverses around dusk, so check it on the ground.",
     "bedding.caveat.dem": " The terrain model sees the hillside, not your gully.",
+    "bedding.caveat.swirls": " It swirls here, behind the ridge, so expect it to swing.",
     "bedding.into_own": "into {zone}, the bedding your seat is in",
     "bedding.into_near": "into {zone} {m} m away",
     "bedding.into_far": "into {zone}, {m} m away",
@@ -586,6 +599,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.wind.clean": "wind right",
     "plan.wind.wrong": "wind wrong",
     "plan.wind.too_light": "wind too light to call",
+    "plan.wind.swirls": "the wind swirls there",
     "plan.wind.no_forecast": "no wind forecast",
     "plan.no_plan": "No plan tonight",
     "plan.sunset": "sunset {time}",

@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     estate_lat: float = 39.0947
     estate_lon: float = -1.3608
 
+    # Work out the evening's air before anybody opens the map (forecasting/thermal.py): some
+    # ten seconds of one processor each time the forecast changes. Off, the first to ask waits.
+    keep_air_ready: bool = True
+
     # SPYPOINT (Milestone 1)
     spypoint_username: str = ""
     spypoint_password: str = ""

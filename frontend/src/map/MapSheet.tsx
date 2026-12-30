@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import SwitchRow from '../components/SwitchRow'
 import { fmtNumber, t } from '../i18n'
 import { VIEWS, type View } from './activity'
-import { BASES, CALLOUT_ZOOM, CATASTRO_MINZOOM, type BaseId, type MapPrefs } from './basemaps'
+import { BASES, CALLOUT_ZOOM, CATASTRO_MINZOOM, type BaseId, type MapPrefs, type Relief } from './basemaps'
 import type { Camera } from './geometry'
 import type { Layers } from './layers'
 import type { Box } from './offline'
@@ -57,7 +57,7 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
   terrain: { needed: boolean; outside: string[]; busy: boolean; err: string; onLoad: () => void }
   /** How the likely paths layer is doing: a line under its switch, or null. */
   paths: string | null
-  offline: { cameras: Camera[]; viewBox: () => Box | null; onBox: (box: Box | null) => void }
+  offline: { cameras: Camera[]; relief: Relief | null; viewBox: () => Box | null; onBox: (box: Box | null) => void }
 }) {
   const layer = (key: keyof Layers) => (on: boolean) => onPrefs({ ...prefs, layers: { ...prefs.layers, [key]: on } })
   const missing = unplaced.filter(u => u.km == null)
@@ -72,9 +72,10 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
 
     <section aria-labelledby="msheet-type">
       <h3 id="msheet-type">{t('msheet.type')}</h3>
-      <div className="msheet-segments" role="radiogroup" aria-label={t('msheet.type')}>
+      <div className="msheet-segments msheet-segments--four" role="radiogroup" aria-label={t('msheet.type')}>
         {BASES.map(b => <button key={b.id} type="button" role="radio" aria-checked={prefs.base === b.id} onClick={() => prefs.base === b.id ? onRetryBase() : onPrefs({ ...prefs, base: b.id as BaseId })}>{t(b.label)}</button>)}
       </div>
+      {prefs.base === 'lidar' && !baseNote && <p className="msheet-note">{t('base.lidarNote')}</p>}
       {baseNote && <p className="msheet-note msheet-note--warn" role="status">{baseNote}</p>}
       <SwitchRow label={t('msheet.catastro')} on={prefs.catastro} onChange={on => onPrefs({ ...prefs, catastro: on })}
         note={catastroNote ?? (prefs.catastro && zoom < CATASTRO_MINZOOM ? t('msheet.zoomCloser') : t('msheet.catastroNote'))} />
@@ -118,7 +119,7 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
       {!admin && missing.length > 0 && <p className="msheet-note">{t('msheet.notPlaced', { count: missing.length, names: missing.map(u => u.name).join(', ') })}</p>}
     </section>
 
-    <OfflinePanel admin={admin} cameras={offline.cameras} base={prefs.base} viewBox={offline.viewBox} onBox={offline.onBox} />
+    <OfflinePanel admin={admin} cameras={offline.cameras} base={prefs.base} relief={offline.relief} viewBox={offline.viewBox} onBox={offline.onBox} />
 
     <section aria-labelledby="msheet-size">
       <h3 id="msheet-size">{t('msheet.size')}</h3>

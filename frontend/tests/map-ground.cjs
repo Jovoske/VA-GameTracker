@@ -58,7 +58,7 @@ for (let row = 0; row < 10; row++) for (let col = 0; col < 12; col++) cells.push
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push(e.stack || e.message))
     await page.addInitScript(() => { localStorage.setItem('gs_token', 'map-ground-fixture'); localStorage.setItem('gs_map_layers', JSON.stringify({ exposure: true })) })
-    await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/, (r) => r.fulfill({ contentType: 'image/png', body: tile }))
+    await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/, (r) => r.fulfill({ contentType: 'image/png', body: tile }))
     await page.route('**/api/**', (r) => {
       const path = new URL(r.request().url()).pathname
       const json = path === '/api/map/tonight' ? data : path === '/api/map/cameras' ? [] : path === '/api/auth/me' ? { id: 'me', role: 'admin' } : undefined

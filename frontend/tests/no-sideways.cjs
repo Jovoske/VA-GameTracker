@@ -54,7 +54,7 @@ const assert=require('node:assert/strict');
   page.now={lang};page.asked=[];
   await page.addInitScript(l=>{localStorage.setItem('gs_token','sideways-fixture');localStorage.gs_lang??=l},lang);
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
+  await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
   await page.route('**/api/**',async r=>{const u=new URL(r.request().url());
    if(/\/images\/[^/]+\/(thumb|file)$/.test(u.pathname))return r.fulfill({contentType:'image/png',body:tile});
    if(u.pathname==='/api/map/activity')page.asked.push(u.searchParams.get('species'));

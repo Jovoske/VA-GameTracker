@@ -57,6 +57,7 @@ def clean_weather(monkeypatch):
     monkeypatch.setattr(weather, "_DAY_CACHE", {})
     monkeypatch.setattr(weather, "_down_until", {})
     monkeypatch.setattr(weather, "_FAILED", set())
+    monkeypatch.setattr(weather, "_no_sky_until", 0.0)
     clock = [1000.0]
     monkeypatch.setattr(weather.time, "monotonic", lambda: clock[0])
     return clock

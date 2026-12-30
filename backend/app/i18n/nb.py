@@ -271,6 +271,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Kald luft ligger under vinden her og renner nedover mot {dir} i omtrent {speed} km/t. "
         "Teften din følger med."
     ),
+    "thermal.swirls": (
+        "Vinden bryter over ryggen og virvler her bak den. Den har ingen retning du kan stole "
+        "på."
+    ),
     "thermal.estate.downhill": (
         "Varselet er vindstille, så terrenget avgjør. Kald luft renner ned liene og langs "
         "dalene, en ny vei ved hver post. Trykk på en post for å se hvor lukten går."
@@ -283,6 +287,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "thermal.estate.uphill": (
         "Stille og sol, så varm luft stiger opp liene i sola. Den er svak og snur nedover når "
         "sola forlater lia. Trykk på en post for å se hvor lukten går."
+    ),
+    "thermal.estate.swirls": (
+        "Vinden bryter over de bratteste ryggene og virvler bak dem: der krøller strekene seg. "
+        "På en slik post har teften ingen ren vei ut."
     ),
     "thermal.estate.undecided": (
         "Vinden er svak, og over det meste av området er den og liene omtrent like sterke, så "
@@ -297,6 +305,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Ingen liggeplasser tegnet inn ennå — tegn inn hvor dyrene ligger, så blir dette et råd."
     ),
     "bedding.too_light": "Vind {dir} {speed} km/t — for svak til å vurdere. {why}",
+    "bedding.swirls": (
+        "Vind {dir} {speed} km/t bryter over ryggen og virvler her bak den. Teften din kan gå "
+        "hvor som helst."
+    ),
     "bedding.thermals_decide": "Termikken avgjør denne; les den av ved bilen.",
     "bedding.lead.katabatic": (
         "Vindstille varsel, så hellingen avgjør — kald luft renner mot {dir} i ~{speed} km/t{fall}"
@@ -311,6 +323,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "bedding.caveat.dusk": " Den snur rundt skumringen, så sjekk på stedet.",
     "bedding.caveat.dem": " Terrengmodellen ser lia, ikke kløfta di.",
+    "bedding.caveat.swirls": " Her bak ryggen virvler den, så regn med at den skifter.",
     "bedding.into_own": "inn i {zone}, liggeplassen posten din står i",
     "bedding.into_near": "inn i {zone} {m} m unna",
     "bedding.into_far": "inn i {zone}, {m} m unna",
@@ -624,6 +637,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.wind.clean": "riktig vind",
     "plan.wind.wrong": "feil vind",
     "plan.wind.too_light": "for svak vind til å vurdere",
+    "plan.wind.swirls": "vinden virvler der",
     "plan.wind.no_forecast": "ingen vindvarsel",
     "plan.no_plan": "Ingen plan i kveld",
     "plan.sunset": "solnedgang {time}",

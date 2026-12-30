@@ -50,7 +50,7 @@ const assert=require('node:assert/strict');
   const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',hasTouch:true,isMobile:true,timezoneId:'Europe/Madrid',locale:'en-GB'});
   await ctx.addInitScript(openAll);
   if(token)await ctx.addInitScript(t=>{if(!localStorage.getItem('gs_token'))localStorage.setItem('gs_token',t)},token);
-  await ctx.route(/ign\.es|catastro\.meh\.es|arcgisonline|open-meteo/,r=>r.fulfill({contentType:'image/png',body:tile}));
+  await ctx.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline|open-meteo/,r=>r.fulfill({contentType:'image/png',body:tile}));
   const page=await ctx.newPage(),seen={urls:[],refused:[],images:[]};
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());

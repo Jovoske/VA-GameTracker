@@ -327,6 +327,7 @@
 .msheet section + section, .msheet section + .msheet-offline, .msheet-offline + section { padding-top: var(--s-2); border-top: 1px solid var(--border); }
 .msheet h3 { margin: var(--s-4) 0 var(--s-2); font-size: var(--fs-caption); font-weight: 600; color: var(--text-dim); }
 .msheet-segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; margin-bottom: var(--s-1); background: var(--surface-2); border-radius: var(--r-ctl); }
+.msheet-segments--four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .msheet-segments--two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--s-3); }
 .msheet-segments button { min-width: 0; min-height: var(--tap); padding: 4px 6px; border: 0; border-radius: calc(var(--r-ctl) - 2px); background: transparent; color: var(--text-dim); font: inherit; font-size: var(--fs-sub); font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; cursor: pointer; transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
 .msheet-segments button[aria-checked='true'] { background: var(--surface-3); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .35); }

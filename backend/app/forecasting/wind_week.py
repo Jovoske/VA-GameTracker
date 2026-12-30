@@ -75,6 +75,11 @@ def _hours_of(night: date) -> list[tuple[int, datetime]]:
     return out
 
 
+def evening_hours(night: date) -> list[datetime]:
+    """The moments an evening is judged at, for having its air ready (thermal.make_ready)."""
+    return [at for _, at in _hours_of(night)]
+
+
 def _span(run: list[int]) -> str:
     """"19–21 h", or "21 h" for one hour."""
     return t("time.clock", h=run[0] if len(run) == 1 else f"{run[0]}–{run[-1]}")

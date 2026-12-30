@@ -98,7 +98,7 @@ const server=http.createServer((req,res)=>{
  const context=async(serviceWorkers='block')=>{
   const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers,hasTouch:true,isMobile:true,timezoneId:'Europe/Madrid',locale:'en-GB'});
   await ctx.addInitScript(()=>{if(!localStorage.getItem('gs_token'))localStorage.setItem('gs_token','never-blank-fixture')});
-  await ctx.route(/ign\.es|catastro|arcgisonline|openfreemap|maptiler/,r=>r.fulfill({contentType:'image/png',body:png}));
+  await ctx.route(/ign\.es|idee\.es|catastro|arcgisonline|openfreemap|maptiler/,r=>r.fulfill({contentType:'image/png',body:png}));
   return ctx;
  };
  const open=async(ctx)=>{const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));return page};
