@@ -3,11 +3,11 @@ import { useEffect, useRef } from 'react'
 import { useReducedMotion } from '../hooks'
 import { windToken } from './geometry'
 import { token } from './layers'
-import { airAt, type Field, type Plume } from './windField'
+import { airAt, hasAir, type Field, type Plume } from './windField'
 
 /**
- * The wind, moving: streaks drift over the ground the way the air goes, and the scent
- * of each stand (and yours) billows out from it.
+ * The wind, moving: streaks drift over the ground the way the air goes, round the hills
+ * and down the valleys, and the scent of each stand (and yours) billows out along it.
  *
  * Drawn on a canvas of its own between the map and the pins, not as a map layer: a
  * moving layer would have MapLibre draw the whole map again thirty times a second,
@@ -17,7 +17,13 @@ import { airAt, type Field, type Plume } from './windField'
  *
  * A phone asked for less motion gets the same picture standing still.
  */
-type Streak = { x: number; y: number; bearing: number; v: number; age: number; life: number; zoom: number }
+type Streak = {
+  x: number; y: number; bearing: number; v: number; age: number; life: number; zoom: number
+  /** How far it strays from the air's own way, and how much faster than the rest it goes. */
+  stray: number; pace: number
+  /** Where it has been, the latest first, a TRAIL_S apart: x, y, x, y… */
+  trail: number[]; since: number
+}
 /** Mercator to screen: maxPitch is 0, so three points say it all. */
 type View = { ox: number; oy: number; ax: number; ay: number; bx: number; by: number; world: number; zoom: number; turn: number }
 
@@ -25,6 +31,8 @@ const FRAME_MS = 1000 / 30
 const AREA_PER_STREAK = 5200 // px² of map
 const MAX_STREAKS = 170
 const TAIL_S = 1.5
+const TRAIL_S = .3 // a tail that bends is drawn in pieces this long
+const TRAIL = Math.round(TAIL_S / TRAIL_S)
 const HEAD_PX = 2.6
 // Below this the estate is a thumbnail, and its wind would be a blot on it.
 const MIN_ZOOM = 10.5
@@ -57,7 +65,7 @@ function toWorld(v: View, px: number, py: number): [number, number] {
 }
 
 class WindFlow {
-  field: Field = []
+  field: Field = { grid: null, known: [] }
   plumes: Plume[] = []
   reached: GeoJSON.Polygon[] = []
   streaming = true
@@ -123,12 +131,14 @@ class WindFlow {
 
   private step(dt: number) {
     this.clock += dt
-    if (!this.streaming || !this.field.length || this.map.getZoom() < MIN_ZOOM || !this.w || !this.h) { this.streaks = []; this.count(); return }
+    if (!this.streaming || !hasAir(this.field) || this.map.getZoom() < MIN_ZOOM || !this.w || !this.h) { this.streaks = []; this.count(); return }
     const v = viewOf(this.map), want = Math.min(MAX_STREAKS, Math.round(this.w * this.h / AREA_PER_STREAK)), edge = 40
     this.streaks = this.streaks.filter(s => {
-      s.age += dt
-      const go = s.v * dt / v.world, r = rad(s.bearing)
-      s.x += Math.sin(r) * go; s.y -= Math.cos(r) * go
+      // Standing still they can't fade: at another zoom others take their place.
+      if (this.still && Math.abs(v.zoom - s.zoom) > .1) return false
+      s.age += dt; s.since += dt
+      if (s.since >= TRAIL_S) { s.since = 0; s.trail.unshift(s.x, s.y); s.trail.length = Math.min(s.trail.length, TRAIL * 2) }
+      this.drift(s, dt / v.world)
       // Zoomed well in or out since: they would bunch up or thin out, so they fade.
       if (Math.abs(v.zoom - s.zoom) > .8) s.life = Math.min(s.life, s.age + .4)
       const [px, py] = toScreen(v, s.x, s.y)
@@ -140,15 +150,32 @@ class WindFlow {
       const [x, y] = toWorld(v, Math.random() * this.w, Math.random() * this.h), at = new MercatorCoordinate(x, y).toLngLat()
       const air = airAt(this.field, [at.lng, at.lat])
       if (!air) continue
-      const life = 2.6 + Math.random() * 2.6
-      this.streaks.push({
-        x, y, life, zoom: v.zoom,
+      const life = 2.6 + Math.random() * 2.6, stray = (Math.random() - .5) * 8, pace = .8 + Math.random() * .4
+      const s: Streak = {
+        x, y, life, zoom: v.zoom, stray, pace, trail: [], since: 0,
         // The first ones are already under way, so the map doesn't open on a pulse.
         age: this.still ? life / 2 : opening ? Math.random() * life : 0,
-        bearing: air.bearing + (Math.random() - .5) * 8, v: pxPerSecond(air.speed) * (.8 + Math.random() * .4),
-      })
+        bearing: air.bearing + stray, v: pxPerSecond(air.speed) * pace,
+      }
+      // Those have a tail already: back up the wind, the way they came.
+      if (s.age) {
+        const back = { ...s }
+        for (let k = 0; k < TRAIL && (this.still || (k + 1) * TRAIL_S <= s.age); k++) { this.drift(back, -TRAIL_S / v.world); s.trail.push(back.x, back.y) }
+      }
+      this.streaks.push(s)
     }
     this.count()
+  }
+  /** A streak carried on (or back) by the air where it is; `per` is seconds a world. */
+  private drift(s: Streak, per: number) {
+    if (this.field.grid) {
+      const at = new MercatorCoordinate(s.x, s.y).toLngLat(), air = airAt(this.field, [at.lng, at.lat])
+      if (air) { s.bearing = air.bearing + s.stray; s.v = pxPerSecond(air.speed) * s.pace }
+      // It has run into air too light to call: it goes no further than it must.
+      else s.life = Math.min(s.life, Math.max(s.age, 0) + .5)
+    }
+    const r = rad(s.bearing)
+    s.x += Math.sin(r) * s.v * per; s.y -= Math.cos(r) * s.v * per
   }
   private count() { this.canvas.dataset.streaks = this.streaks.length ? 'on' : 'off' }
 
@@ -204,41 +231,57 @@ class WindFlow {
     if (!tail) return
     ctx.fillStyle = ink(this.colors.air, 1)
     for (const s of this.streaks) {
-      const [px, py] = toScreen(v, s.x, s.y), r = rad(s.bearing - v.turn - 90), cos = Math.cos(r) * dpr, sin = Math.sin(r) * dpr
-      const length = Math.max(6, s.v * (this.still ? TAIL_S : Math.min(TAIL_S, s.age)))
+      const head = toScreen(v, s.x, s.y)
       ctx.globalAlpha = .9 * clamp(s.age / .5, 0, 1) * clamp((s.life - s.age) / .8, 0, 1)
-      ctx.setTransform(cos, sin, -sin, cos, px * dpr, py * dpr)
-      ctx.drawImage(tail, -length, -HEAD_PX, length, HEAD_PX * 2)
+      this.drawTail(ctx, tail, [head, ...s.trail.flatMap((x, i) => i % 2 ? [] : [toScreen(v, x, s.trail[i + 1])])], TRAIL + (s.since > 0 ? 1 : 0), HEAD_PX, dpr)
       ctx.beginPath(); ctx.arc(0, 0, HEAD_PX, 0, Math.PI * 2); ctx.fill()
     }
   }
+  /** A tail along the points it came by, the latest first; `full` pieces are a whole one.
+   *  Leaves the canvas at the head, turned the way it goes. */
+  private drawTail(ctx: CanvasRenderingContext2D, tail: HTMLCanvasElement, at: [number, number][], full: number, wide: number, dpr: number) {
+    const piece = tail.width / Math.max(full, at.length - 1)
+    for (let k = at.length - 1; k > 0; k--) {
+      const [x, y] = at[k - 1], dx = x - at[k][0], dy = y - at[k][1], long = Math.hypot(dx, dy)
+      const cos = long ? dx / long * dpr : dpr, sin = long ? dy / long * dpr : 0
+      ctx.setTransform(cos, sin, -sin, cos, x * dpr, y * dpr)
+      // The least bit over the last piece, so that no seam shows.
+      if (long > .1) ctx.drawImage(tail, tail.width - k * piece, 0, piece, tail.height, -long - .3, -wide, long + .3, wide * 2)
+    }
+    if (at.length < 2) ctx.setTransform(dpr, 0, 0, dpr, at[0][0] * dpr, at[0][1] * dpr)
+  }
 
-  /** Scent leaving a stand. The one chosen fills the cone the server judged it by; the
-   *  others are a slim wisp the same way, so a map of stands stays readable. */
+  /** Scent leaving a stand, along the line it follows over the ground. The one chosen
+   *  fills the shape the server judged it by; the others are a slim wisp the same way, so
+   *  a map of stands stays readable. */
   private drawPlume(ctx: CanvasRenderingContext2D, v: View, p: Plume, seed: number, dpr: number) {
-    const m = MercatorCoordinate.fromLngLat(p.at), [px, py] = toScreen(v, m.x, m.y)
+    const m = MercatorCoordinate.fromLngLat(p.path[0]), [px, py] = toScreen(v, m.x, m.y)
     const length = p.range * m.meterInMercatorCoordinateUnits() * v.world * (p.chosen ? 1 : .9)
     if (length < 14 || px < -length || py < -length || px > this.w + length || py > this.h + length) return
     const rgb = this.colors[p.status] ?? this.colors.me, half = rad(p.chosen ? p.half : Math.min(p.half * .6, 15))
-    const r = rad(p.bearing - v.turn - 90), cos = Math.cos(r) * dpr, sin = Math.sin(r) * dpr
-    ctx.setTransform(cos, sin, -sin, cos, px * dpr, py * dpr)
+    const place = along(p.path.map(at => { const w = MercatorCoordinate.fromLngLat(at); return toScreen(v, w.x, w.y) }))
+    /** A puff `d` along the plume, `angle` off its middle. */
+    const at = (d: number, angle: number, out = 0) => place(d * Math.cos(angle), d * Math.sin(angle) + out)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.globalAlpha = 1
     const drift = this.clock * pxPerSecond(p.speed), wave = clamp(length / 5, 14, 46)
+    // It fades with the distance from the stand: a line that turns back on itself is shorter.
+    let far = 0
+    for (let d = length / 8; d <= length + 1; d += length / 8) { const [x, y] = place(d, 0); far = Math.max(far, Math.hypot(x - px, y - py)) }
     // Two bodies of air, the inner one brighter, their edges rolling outwards out of step.
     for (const [k, [reach, wide, alpha]] of ([[1, 1, .38], [.84, .66, .34]] as const).entries()) {
       const R = length * reach
       const fading = (c: string, a: number) => {
-        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R)
+        const g = ctx.createRadialGradient(px, py, 0, px, py, far * reach)
         g.addColorStop(0, ink(c, a)); g.addColorStop(.55, ink(c, a * .8)); g.addColorStop(1, ink(c, 0))
         return g
       }
       const steps = clamp(Math.round(R / 7), 10, 110), phase = seed * 2.4 + k * 1.7
       const edge = (side: 1 | -1, i: number): [number, number] => {
         const d = R * i / steps, n = billow((d - drift * (1 - k * .2)) / wave * 2 + phase + side * 1.9)
-        const angle = side * half * wide * (.42 + .58 * n)
-        return [d * Math.cos(angle), d * Math.sin(angle) + side * Math.min(4, d * .3)]
+        return at(d, side * half * wide * (.42 + .58 * n), side * Math.min(4, d * .3))
       }
-      ctx.beginPath(); ctx.moveTo(0, 0)
+      ctx.beginPath(); ctx.moveTo(px, py)
       for (let i = 1; i <= steps; i++) ctx.lineTo(...edge(1, i))
       for (let i = steps; i > 0; i--) ctx.lineTo(...edge(-1, i))
       // Something dark under it first: sage and amber are lost on a pale field or a topo map.
@@ -253,13 +296,31 @@ class WindFlow {
     for (let k = 0; k < puffs; k++) {
       const trip = this.clock * speed / length + k / puffs + seed * .37, u = trip % 1, d = u * length
       // The same puff takes another line each time it sets out again.
-      const lane = ((Math.sin((Math.floor(trip) * 7.1 + k * 12.9 + seed * 3.3) * 43.7) * 1e4) % 1) * .72
-      const angle = half * lane + r, c = Math.cos(angle) * dpr, q = Math.sin(angle) * dpr, long = Math.min(d, speed * .8, length * .3)
+      const lane = half * ((Math.sin((Math.floor(trip) * 7.1 + k * 12.9 + seed * 3.3) * 43.7) * 1e4) % 1) * .72
+      const long = Math.min(d, speed * .8, length * .3)
       ctx.globalAlpha = .95 * clamp(u / .12, 0, 1) * clamp((1 - u) / .45, 0, 1)
-      ctx.setTransform(c, q, -q, c, px * dpr, py * dpr)
-      ctx.drawImage(tail, d - long, -head, long, head * 2)
-      ctx.beginPath(); ctx.arc(d, 0, head, 0, Math.PI * 2); ctx.fill()
+      this.drawTail(ctx, tail, [0, 1, 2, 3].map(i => at(d - long * i / 3, lane)), 3, head, dpr)
+      ctx.beginPath(); ctx.arc(0, 0, head, 0, Math.PI * 2); ctx.fill()
     }
+  }
+}
+/** Places by how far along a line they are and how far to the right of it, in pixels. Past
+ *  its end the line goes on as it was going. */
+function along(line: [number, number][]) {
+  const gone = [0], ways = line.slice(1).map(([x, y], i) => {
+    const dx = x - line[i][0], dy = y - line[i][1], d = Math.hypot(dx, dy) || 1e-6
+    gone.push(gone[i] + d)
+    return [dx / d, dy / d]
+  })
+  // At a bend, the way between the two: a plume has no corners.
+  const at = line.map((_, i) => { const a = ways[Math.max(0, i - 1)], b = ways[Math.min(ways.length - 1, i)], x = a[0] + b[0], y = a[1] + b[1], d = Math.hypot(x, y) || 1; return [x / d, y / d] })
+  return (s: number, right: number): [number, number] => {
+    let i = clamp(Math.floor(s / gone[gone.length - 1] * ways.length), 0, ways.length - 1)
+    while (i > 0 && gone[i] > s) i--
+    while (i < ways.length - 1 && gone[i + 1] < s) i++
+    const u = clamp((s - gone[i]) / (gone[i + 1] - gone[i]), 0, 1), past = s - gone[i]
+    const wx = at[i][0] * (1 - u) + at[i + 1][0] * u, wy = at[i][1] * (1 - u) + at[i + 1][1] * u
+    return [line[i][0] + ways[i][0] * past - wy * right, line[i][1] + ways[i][1] * past + wx * right]
   }
 }
 
@@ -268,7 +329,7 @@ class WindFlow {
 export function useWindFlow(map: Map | null, ready: boolean, { on, streaming, field, plumes, reached }: { on: boolean; streaming: boolean; field: Field; plumes: Plume[]; reached: GeoJSON.Polygon[] }) {
   const still = useReducedMotion()
   const flow = useRef<WindFlow | null>(null)
-  const live = on && (plumes.length > 0 || field.length > 0)
+  const live = on && (plumes.length > 0 || hasAir(field))
   useEffect(() => {
     if (!map || !ready || !live) return
     const f = flow.current = new WindFlow(map, still)

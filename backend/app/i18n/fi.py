@@ -268,6 +268,36 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Tyyntä ja aurinkoista, joten ilma nousee rinnettä ylös suuntaan {dir}. Se kääntyy ja valuu"
         " takaisin alas auringonlaskun aikoihin."
     ),
+    "thermal.undecided": (
+        "Heikko tuuli ja rinne ovat tässä suunnilleen yhtä vahvoja, joten kumpi tahansa voi "
+        "voittaa. Tarkista paikan päällä."
+    ),
+    "thermal.sheltered": (
+        "Kylmä ilma makaa tässä tuulen alla ja valuu alarinteeseen suuntaan {dir} noin {speed} "
+        "km/h. Hajusi kulkee sen mukana."
+    ),
+    "thermal.estate.downhill": (
+        "Ennuste on tyyni, joten maasto ratkaisee. Kylmä ilma valuu rinteitä alas ja laaksoja "
+        "pitkin, joka passilla eri suuntaan. Napauta passia, niin näet, minne sen haju kulkee."
+    ),
+    "thermal.estate.settling": (
+        "Ennuste on tyyni, joten maasto ratkaisee. Rinteet alkavat jäähtyä ja niiden ilma "
+        "kääntyy alarinteeseen. Suunta voi vielä vaihdella hämärän aikaan. Napauta passia, niin"
+        " näet, minne sen haju kulkee."
+    ),
+    "thermal.estate.uphill": (
+        "Tyyntä ja aurinkoista, joten lämmin ilma nousee auringon puoleisia rinteitä ylös. "
+        "Virtaus on heikko ja kääntyy alas, kun aurinko poistuu rinteeltä. Napauta passia, niin"
+        " näet, minne sen haju kulkee."
+    ),
+    "thermal.estate.undecided": (
+        "Tuuli on heikko, ja suurimmassa osassa aluetta se ja rinteet ovat suunnilleen yhtä "
+        "vahvoja, joten kumpi tahansa voi voittaa. Tarkista paikan päällä."
+    ),
+    "thermal.estate.flat": (
+        "Tuuli on heikko ja maa enimmäkseen lähes tasaista, joten mikään ei ratkaise ilman "
+        "suuntaa. Tarkista paikan päällä."
+    ),
     "bedding.no_position": "Passilla {stand} ei ole vielä sijaintia kartalla.",
     "bedding.none": (
         "Makuupaikkoja ei ole vielä piirretty — piirrä, missä eläimet makaavat, niin tästä tulee "
@@ -283,8 +313,13 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.lead.anabatic": (
         "Tyyntä ja aurinkoista — ilma nousee rinnettä suuntaan {dir} noin {speed} km/h"
     ),
+    "bedding.lead.sheltered": (
+        "Kylmä ilma makaa tässä ennustetun tuulen alla ja valuu suuntaan {dir} noin {speed} "
+        "km/h{fall}"
+    ),
+    "bedding.lead.bent": "Tuuli tässä {dir} {speed} km/h, maaston muokkaamana (ennuste {forecast})",
     "bedding.caveat.dusk": " Se kääntyy hämärissä, joten tarkista paikan päällä.",
-    "bedding.caveat.dem": " Noin 90 metrin maastomalli näkee rinteen, ei sinun notkoasi.",
+    "bedding.caveat.dem": " Maastomalli näkee rinteen, ei sinun notkoasi.",
     "bedding.into_own": "makuupaikalle {zone}, jonka sisällä passisi on",
     "bedding.into_near": "makuupaikalle {zone} {m} m päähän",
     "bedding.into_far": "makuupaikalle {zone}, {m} m päähän",
@@ -304,9 +339,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Se rajaa, mistä etsiä; se ei valitse paikkaa."
     ),
     "bedding.safe.note_calm": (
-        "Ennuste on tyyni, joten tämä seuraa maastoa: jokainen ruutu käyttää omaa kaltevuuttaan, "
-        "koska kylmä ilma valuu pimeällä alarinteeseen. Noin 90 metrin maastomalli näkee rinteen, "
-        "ei notkoa, jossa istut."
+        "Ennuste on tyyni, joten tämä seuraa maastoa: jokainen ruutu käyttää omaa ilmaansa, joka "
+        "pimeällä valuu rinnettä alas ja laaksoa pitkin. Maastomalli näkee rinteen, ei notkoa, "
+        "jossa istut."
     ),
 
     # ---- what changed --------------------------------------------------------

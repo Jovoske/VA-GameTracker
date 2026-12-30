@@ -18,6 +18,9 @@ python-multipart==0.0.20
 httpx==0.28.1
 structlog==24.4.0
 astral==3.2
+# The air over the land (forecasting/airflow.py). pgvector and ultralytics bring it and
+# choose the version, so it is not pinned here.
+numpy>=1.26
 # AI detection: MegaDetector v6 loaded directly via Ultralytics (no PytorchWildlife —
 # it drags in unused librosa/torchaudio). torch/torchvision installed (CPU) in the Dockerfile.
 ultralytics==8.4.66

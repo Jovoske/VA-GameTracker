@@ -232,6 +232,35 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Calm and sunny, so air is moving up the slope toward the {dir}. It will turn and run "
         "back downhill around sunset."
     ),
+    "thermal.undecided": (
+        "A light wind and the slope are about equally strong here, so either may win. Check it on"
+        " the spot."
+    ),
+    "thermal.sheltered": (
+        "Cold air lies under the wind here and runs downhill to the {dir} at about {speed} km/h. "
+        "Your scent goes with it."
+    ),
+    "thermal.estate.downhill": (
+        "Forecast is calm, so the land decides. Cold air runs down the slopes and along the "
+        "valleys, a different way at each stand. Tap a stand to see where its scent goes."
+    ),
+    "thermal.estate.settling": (
+        "Forecast is calm, so the land decides. The slopes are starting to cool and the air on "
+        "them is turning downhill. It may still swing around dusk. Tap a stand to see where its"
+        " scent goes."
+    ),
+    "thermal.estate.uphill": (
+        "Calm and sunny, so warm air drifts up the slopes in the sun. It is weak, and turns "
+        "downhill as each slope loses the sun. Tap a stand to see where its scent goes."
+    ),
+    "thermal.estate.undecided": (
+        "The wind is light, and over most of the estate it and the slopes are about equally "
+        "strong, so either may win. Check it on the spot."
+    ),
+    "thermal.estate.flat": (
+        "The wind is light and most of the ground is near flat, so nothing settles which way "
+        "the air goes. Check it on the spot."
+    ),
     "bedding.no_position": "{stand} has no position on the map yet.",
     "bedding.none": "No bedding area drawn yet. Draw it on the map to get wind advice here.",
     "bedding.too_light": "Wind {dir} {speed} km/h — too light to call. {why}",
@@ -241,8 +270,14 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "bedding.fall": " ({pct}% fall)",
     "bedding.lead.anabatic": "Calm and sunny — air is drawn upslope {dir} at ~{speed} km/h",
+    "bedding.lead.sheltered": (
+        "Cold air lies under the forecast’s wind here and drains {dir} at ~{speed} km/h{fall}"
+    ),
+    "bedding.lead.bent": (
+        "Wind {dir} {speed} km/h here, as the land leaves it (forecast {forecast})"
+    ),
     "bedding.caveat.dusk": " It reverses around dusk, so check it on the ground.",
-    "bedding.caveat.dem": " A ~90 m terrain model sees the hillside, not your gully.",
+    "bedding.caveat.dem": " The terrain model sees the hillside, not your gully.",
     "bedding.into_own": "into {zone}, the bedding your seat is in",
     "bedding.into_near": "into {zone} {m} m away",
     "bedding.into_far": "into {zone}, {m} m away",
@@ -260,9 +295,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "where to look; it does not pick the seat."
     ),
     "bedding.safe.note_calm": (
-        "Forecast is calm, so this follows the ground: each square uses its own fall line, "
-        "because cold air drains downhill after dark. A ~90 m terrain model sees the hillside, "
-        "not the gully you are sitting in."
+        "Forecast is calm, so this follows the ground: each square uses its own air, down its "
+        "slope and along the valley after dark. The terrain model sees the hillside, not the "
+        "gully you are sitting in."
     ),
 
     # ---- what changed --------------------------------------------------------

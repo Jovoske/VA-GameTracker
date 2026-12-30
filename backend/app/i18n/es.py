@@ -271,6 +271,37 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Calma y sol, así que el aire sube por la ladera hacia el {dir}. Se dará la vuelta y bajará"
         " hacia la puesta de sol."
     ),
+    "thermal.undecided": (
+        "Aquí el viento flojo y la ladera tienen una fuerza parecida, así que puede ganar "
+        "cualquiera. Compruébalo en el sitio."
+    ),
+    "thermal.sheltered": (
+        "Aquí el aire frío se queda bajo el viento y baja hacia el {dir} a unos {speed} km/h. Tu "
+        "olor va con él."
+    ),
+    "thermal.estate.downhill": (
+        "La previsión es de calma, así que manda el terreno. El aire frío baja por las laderas "
+        "y sigue los valles, en cada puesto hacia un lado distinto. Toca un puesto para ver "
+        "adónde va su olor."
+    ),
+    "thermal.estate.settling": (
+        "La previsión es de calma, así que manda el terreno. Las laderas empiezan a enfriarse y"
+        " su aire se está girando cuesta abajo. Aún puede cambiar al anochecer. Toca un puesto "
+        "para ver adónde va su olor."
+    ),
+    "thermal.estate.uphill": (
+        "Calma y sol, así que el aire caliente sube por las laderas soleadas. Es flojo, y se "
+        "gira cuesta abajo cuando cada ladera pierde el sol. Toca un puesto para ver adónde va "
+        "su olor."
+    ),
+    "thermal.estate.undecided": (
+        "El viento es flojo y en casi toda la finca tiene una fuerza parecida a la de las "
+        "laderas, así que puede ganar cualquiera. Compruébalo en el sitio."
+    ),
+    "thermal.estate.flat": (
+        "El viento es flojo y casi todo el terreno es llano, así que nada decide hacia dónde va"
+        " el aire. Compruébalo en el sitio."
+    ),
     "bedding.no_position": "{stand} aún no tiene posición en el mapa.",
     "bedding.none": (
         "Aún no hay encames dibujados — dibuja dónde se encaman y esto se convierte en consejo."
@@ -285,8 +316,15 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.lead.anabatic": (
         "Calma y sol — el aire sube ladera arriba hacia el {dir} a ~{speed} km/h"
     ),
+    "bedding.lead.sheltered": (
+        "Bajo el viento de la previsión hay aquí aire frío, que baja hacia el {dir} a ~{speed} "
+        "km/h{fall}"
+    ),
+    "bedding.lead.bent": (
+        "Viento {dir} {speed} km/h aquí, tal como lo deja el terreno (previsión {forecast})"
+    ),
     "bedding.caveat.dusk": " Se da la vuelta al anochecer, así que compruébalo sobre el terreno.",
-    "bedding.caveat.dem": " Un modelo del terreno de ~90 m ve la ladera, no tu barranco.",
+    "bedding.caveat.dem": " El modelo del terreno ve la ladera, no tu barranco.",
     "bedding.into_own": "al encame {zone}, en el que está tu puesto",
     "bedding.into_near": "al encame {zone} a {m} m",
     "bedding.into_far": "al encame {zone}, a {m} m",
@@ -306,9 +344,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Acota dónde buscar; no elige el puesto."
     ),
     "bedding.safe.note_calm": (
-        "La previsión es de calma, así que esto sigue el terreno: cada cuadro usa su propia línea "
-        "de máxima pendiente, porque el aire frío baja al oscurecer. Un modelo del terreno de ~90 m"
-        " ve la ladera, no el barranco en el que estás."
+        "La previsión es de calma, así que esto sigue el terreno: cada cuadro usa su propio aire,"
+        " que al oscurecer baja por la ladera y sigue el valle. El modelo del terreno ve la "
+        "ladera, no el barranco en el que estás."
     ),
 
     # ---- what changed --------------------------------------------------------

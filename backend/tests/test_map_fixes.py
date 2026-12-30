@@ -304,18 +304,24 @@ def test_the_hill_shape_reaches_a_stand_3_km_out(db_session, estate, monkeypatch
     ew, ns = estate_area.side_m({"south": grid.min_lat, "north": grid.max_lat,
                                  "west": grid.min_lon, "east": grid.max_lon})
     assert ns / (grid.steps - 1) <= 260, "posts stay about 250 m apart"
-    slope = terrain.slope_at(grid, far.lat, far.lon)
-    assert slope["downhill_deg"] == 0 and slope["slope_pct"] > 1.5
+    # Its own slope's air on a calm night: downhill is north there.
+    night = thermal.regime(db_session, lat=far.lat, lon=far.lon, wind_dir_deg=90.0,
+                           wind_speed_kmh=1.0, when=datetime(2026, 9, 26, 21, tzinfo=UTC))
+    assert night["source"] == "katabatic" and night["slope"]["slope_pct"] > 1.5
+    assert abs((night["wind_dir_deg"] - 180.0 + 180.0) % 360.0 - 180.0) < 10
 
 
 def test_the_slope_at_the_edge_is_not_halved(db_session):
     """The edge's clamped central difference used to halve the slope there."""
     n = 5
-    grid = TerrainGrid(min_lat=39.0, max_lat=39.0 + 4 * 0.001, min_lon=-1.4, max_lon=-1.396,
-                       steps=n, elevations=[100.0 - 10 * i for i in range(n) for _ in range(n)])
-    inside = terrain.slope_at(grid, 39.002, -1.398)["slope_pct"]
-    edge = terrain.slope_at(grid, 39.0, -1.398)["slope_pct"]
-    assert edge == pytest.approx(inside, rel=0.01)
+    db_session.add(TerrainGrid(
+        min_lat=39.0, max_lat=39.0 + 4 * 0.001, min_lon=-1.4, max_lon=-1.396,
+        steps=n, elevations=[100.0 - 10 * i for i in range(n) for _ in range(n)]))
+    db_session.commit()
+    inside, edge = (thermal.regime(
+        db_session, lat=lat, lon=-1.398, when=datetime(2026, 9, 26, 21, tzinfo=UTC),
+        wind_dir_deg=90.0, wind_speed_kmh=1.0)["slope"]["slope_pct"] for lat in (39.002, 39.0))
+    assert inside == pytest.approx(9.0, abs=0.2) and edge == pytest.approx(inside, rel=0.05)
 
 
 def test_outside_the_hill_shape_is_not_called_flat(db_session, estate):

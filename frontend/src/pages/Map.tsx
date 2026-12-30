@@ -37,7 +37,7 @@ import { useMeasure } from '../map/useMeasure'
 import { useMyPosition } from '../map/useMyPosition'
 import { useReplay } from '../map/useReplay'
 import { useWindFlow } from '../map/useWindFlow'
-import { windField, windPlumes } from '../map/windField'
+import { windField, windPlumes, type Field } from '../map/windField'
 import WindHud from '../map/WindHud'
 import '../map/map.css'
 
@@ -70,6 +70,7 @@ const freshTiles = () => ({ fails: {} as Record<string, number>, loaded: {} as R
 // How long the hill shape is waited for after the button, asking every few seconds.
 const TERRAIN_WAIT_MS = 3 * 60_000
 const TERRAIN_POLL_MS = 3_000
+const NO_AIR: Field = { grid: null, known: [] }
 type TerrainStatus = { state: 'none' | 'loading' | 'loaded' | 'failed'; error: string | null }
 
 /**
@@ -82,6 +83,7 @@ function withoutWind(d: MapData): MapData {
     ...d,
     conditions: { wind_dir_deg: null, wind_speed_kmh: null },
     airflow: { source: 'unknown', wind_dir_deg: null, wind_speed_kmh: null },
+    wind_field: null,
     stands: d.stands.map(s => ({ ...s, wind: { status: 'no_wind_data', text: t('mapPage.earlierWind') } })),
     safe_ground: { status: 'no_wind_data', cells: [] },
   }
@@ -436,7 +438,7 @@ export default function MapPage() {
 
   // The wind itself, moving over the ground, and each stand's scent (yours too, with your
   // position on). Off in Activity and Replay, like the rest of tonight's wind.
-  const field = useMemo(() => data ? windField(data, ESTATE_CENTER) : [], [data])
+  const field = useMemo(() => data ? windField(data, ESTATE_CENTER) : NO_AIR, [data])
   const chosenStand = selected?.kind === 'stand' ? selected.id : undefined
   const plumes = useMemo(() => data ? windPlumes(data, field, chosenStand, me.fix ? [me.fix.lng, me.fix.lat] : null) : [], [data, field, chosenStand, me.fix])
   const windOn = prefs.layers.wind && view === 'cameras'
@@ -785,12 +787,14 @@ export default function MapPage() {
   const from = air?.source !== 'unknown' ? air?.wind_dir_deg : null
   const speed = air?.wind_speed_kmh
   // Nothing loaded is not the same as calm air: never state a verdict without the forecast.
-  const windWord = !data ? (loading ? t('common.checking') : t('mapPage.windNotLoaded')) : from != null ? directionFrom(from) : speed == null ? t('sitWind.no_wind_data') : t('mapPage.tooLight')
+  // On a calm evening each slope has its own air: no one direction for the estate.
+  const slopes = from == null && air?.source === 'katabatic' ? t('mapPage.downhill') : from == null && air?.source === 'anabatic' ? t('mapPage.uphill') : null
+  const windWord = !data ? (loading ? t('common.checking') : t('mapPage.windNotLoaded')) : slopes ?? (from != null ? directionFrom(from) : speed == null ? t('sitWind.no_wind_data') : t('mapPage.tooLight'))
   // Everything on the map is judged for the sit, 45 min after sunset, or now once dark.
   const cond = data?.conditions
   const windAt = !cond ? '' : cond.wind_now ? t('wind.now') : cond.wind_at_local ? t('mapPage.atTime', { time: cond.wind_at_local }) : ''
   const calm = windAt ? t('mapPage.calmAt', { when: windAt }) : t('mapPage.calm')
-  const windLabel = air?.source === 'katabatic' ? t('mapPage.katabatic', { calm })
+  const windLabel = slopes ? calm : air?.source === 'katabatic' ? t('mapPage.katabatic', { calm })
     : air?.source === 'anabatic' ? t('mapPage.anabatic', { calm })
       : t('mapPage.windWhen', { when: windAt || t('week.tonight') })
   const unplaced: Unplaced[] = [
@@ -914,7 +918,7 @@ export default function MapPage() {
           {/* Tonight's wind says nothing about where the game was: the views that show that
               turn the wind off, and the map gets the room instead. */}
           {view === 'cameras' && <WindHud from={from ?? null} speed={data ? speed ?? null : null} bearing={bearing} label={windLabel} word={windWord}
-            scent={from != null ? scentTowards(downwind(from)) : null} open={windOpen} onToggle={() => setWindOpen(v => !v)}>
+            scent={from != null ? scentTowards(downwind(from)) : slopes && t('mapPage.ownAir')} open={windOpen} onToggle={() => setWindOpen(v => !v)}>
             {!data && <p>{loading ? t('mapPage.gettingWind') : t('mapPage.windWithMap')}</p>}
             {air?.text && <p>{air.text}</p>}
             {cond && (cond.wind_now
@@ -922,6 +926,7 @@ export default function MapPage() {
               : cond.wind_at_local && <p>{cond.sunset_local ? t('mapPage.judgedForSunset', { time: cond.wind_at_local, sunset: cond.sunset_local }) : t('mapPage.judgedFor', { time: cond.wind_at_local })}</p>)}
             {cond?.forecast_stale && cond.forecast_fetched_at && <p>{t('mapPage.oldForecast', { time: fmtTime(cond.forecast_fetched_at, { timeZone: 'Europe/Madrid' }) })}</p>}
             <p>{t('mapPage.flow')}</p>
+            {field.grid && <p>{t('mapPage.flowLand')}</p>}
             <p className="map-caveat">{t('mapPage.indication')}</p>
           </WindHud>}
           <div className="map-notices">

@@ -274,6 +274,37 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Stilla och soligt, så luften stiger uppför sluttningen mot {dir}. Den vänder och rinner "
         "nedför igen runt solnedgången."
     ),
+    "thermal.undecided": (
+        "En svag vind och sluttningen är ungefär lika starka här, så endera kan vinna. "
+        "Kontrollera på plats."
+    ),
+    "thermal.sheltered": (
+        "Kall luft ligger under vinden här och rinner nedför mot {dir} i cirka {speed} km/h. Din "
+        "vittring följer med."
+    ),
+    "thermal.estate.downhill": (
+        "Prognosen är vindstilla, så terrängen avgör. Kall luft rinner nedför sluttningarna och"
+        " längs dalarna, åt olika håll vid varje pass. Tryck på ett pass för att se vart dess "
+        "vittring går."
+    ),
+    "thermal.estate.settling": (
+        "Prognosen är vindstilla, så terrängen avgör. Sluttningarna börjar svalna och luften på"
+        " dem vänder nedåt. Den kan fortfarande svänga i skymningen. Tryck på ett pass för att "
+        "se vart dess vittring går."
+    ),
+    "thermal.estate.uphill": (
+        "Stilla och soligt, så varm luft stiger uppför de soliga sluttningarna. Den är svag och"
+        " vänder nedåt när solen lämnar sluttningen. Tryck på ett pass för att se vart dess "
+        "vittring går."
+    ),
+    "thermal.estate.undecided": (
+        "Vinden är svag, och över större delen av området är den och sluttningarna ungefär lika"
+        " starka, så endera kan vinna. Kontrollera på plats."
+    ),
+    "thermal.estate.flat": (
+        "Vinden är svag och det mesta av marken är nästan plan, så inget avgör vart luften går."
+        " Kontrollera på plats."
+    ),
     "bedding.no_position": "{stand} har ingen position på kartan än.",
     "bedding.none": "Inga liggplatser ritade än — rita var djuren ligger så blir det här ett råd.",
     "bedding.too_light": "Vind {dir} {speed} km/h — för svag för att bedöma. {why}",
@@ -284,8 +315,14 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "bedding.fall": " ({pct} % lutning)",
     "bedding.lead.anabatic": "Stilla och soligt — luften dras uppför mot {dir} i ~{speed} km/h",
+    "bedding.lead.sheltered": (
+        "Kall luft ligger här under prognosens vind och rinner mot {dir} i ~{speed} km/h{fall}"
+    ),
+    "bedding.lead.bent": (
+        "Vind {dir} {speed} km/h här, så som terrängen formar den (prognos {forecast})"
+    ),
     "bedding.caveat.dusk": " Den vänder runt skymningen, så kontrollera på plats.",
-    "bedding.caveat.dem": " En terrängmodell på ~90 m ser sluttningen, inte din ravin.",
+    "bedding.caveat.dem": " Terrängmodellen ser sluttningen, inte din ravin.",
     "bedding.into_own": "in i {zone}, liggplatsen som ditt pass ligger i",
     "bedding.into_near": "in i {zone} {m} m bort",
     "bedding.into_far": "in i {zone}, {m} m bort",
@@ -305,9 +342,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "du ska leta; den väljer inte platsen."
     ),
     "bedding.safe.note_calm": (
-        "Prognosen är vindstilla, så det här följer marken: varje ruta använder sin egen fallinje, "
-        "eftersom kall luft rinner nedför efter mörkret. En terrängmodell på ~90 m ser sluttningen,"
-        " inte ravinen du sitter i."
+        "Prognosen är vindstilla, så det här följer marken: varje ruta använder sin egen luft, "
+        "som efter mörkret rinner nedför sluttningen och längs dalen. Terrängmodellen ser "
+        "sluttningen, inte ravinen du sitter i."
     ),
 
     # ---- what changed --------------------------------------------------------

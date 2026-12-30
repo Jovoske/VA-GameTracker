@@ -1,18 +1,26 @@
 // The moving wind on the map (map/windField.ts, map/useWindFlow.ts): the air at a place
-// (the forecast across the estate, each slope's own near it, none where it is too light
-// to call or far from the estate), and what is drawn: it moves by itself without the map
+// (as the server worked it out over the hills and valleys; with no hill shape the forecast
+// across the estate, each slope's own near it, none where it is too light to call or far
+// from the estate), scent that bends with the valley, and what is drawn: it moves by itself without the map
 // drawing again, the way the wind blows on a turned map too, stands still for a phone
 // asked for less motion, and goes with its switch, in Activity, and far from the estate.
 const assert = require('node:assert/strict'), vm = require('node:vm'), { buildSync } = require('esbuild')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 
-const code = buildSync({ entryPoints: ['src/map/windField.ts'], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' }).outputFiles[0].text
+const code = buildSync({ stdin: { contents: "export * from './src/map/windField'; export { distanceM, offset, windGeometry } from './src/map/geometry'", resolveDir: process.cwd() }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' }).outputFiles[0].text
 const ctx = { module: { exports: {} } }; vm.runInNewContext(code, ctx)
-const { windField, airAt, windPlumes } = ctx.module.exports
+const { windField, airAt, hasAir, follow, windPlumes, distanceM, offset, windGeometry } = ctx.module.exports
 const CENTRE = [-1.3608, 39.0947]
 const stand = (id, lon, lat, wind) => ({ id, name: id, lon, lat, approaches: [], wind: { text: '', ...wind } })
 const judged = (bearing, source = 'synoptic', speed = 12) => ({ status: 'clean', source, scent_bearing: bearing, speed_kmh: speed, range_m: 780, half_deg: 20 })
 const tonight = (airflow, stands) => ({ conditions: {}, airflow, zones: [], stands, safe_ground: { cells: [] }, routes: [], scent_range_m: 400 })
+/** The bearing a line sets out on. */
+const way = ([a, b]) => (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360
+const inside = ([x, y], [ring]) => ring.reduce((is, [xi, yi], i) => { const [xj, yj] = ring[(i || ring.length) - 1]; return (yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi ? !is : is }, false)
+// A valley that comes from the west and turns north at the estate's centre: the air follows
+// it at 7.2 km/h. Nothing to call along the south edge.
+const LAND = { south: 39.08, west: -1.38, north: 39.11, east: -1.34, rows: 31, cols: 41, e: [], n: [] }
+for (let i = 0; i < LAND.rows; i++) for (let j = 0; j < LAND.cols; j++) { const east = LAND.west + j * .001 < -1.3605, calm = i < 4; LAND.e.push(calm || !east ? 0 : 72); LAND.n.push(calm || east ? 0 : 72) }
 const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
 
 // ── the air at a place ──
@@ -25,7 +33,7 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
   assert.equal(windPlumes(d, f).length, 1)
   assert.equal(windPlumes(d, f, 'a')[0].chosen, true)
   const mine = windPlumes(d, f, undefined, CENTRE)[1]
-  assert.ok(mine.status === 'me' && near(mine.bearing, 90) && mine.range === 780, 'your own scent, as far as the nearest stand’s carries')
+  assert.ok(mine.status === 'me' && near(way(mine.path), 90) && mine.range === 780, 'your own scent, as far as the nearest stand’s carries')
   assert.equal(windPlumes(d, f, undefined, [5.36, 51.69]).length, 1, 'no scent of yours drawn at home')
 }
 {
@@ -40,8 +48,41 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
   assert.equal(airAt(f, [-1.375, 39.095]), null)
   assert.equal(airAt(f, [-1.40, 39.12]), null, 'slope air is not carried kilometres off')
   assert.equal(windPlumes(d, f).length, 2)
-  assert.equal(windField(tonight(undefined, []), CENTRE).length, 0, 'an answer with no airflow')
-  assert.equal(windField(tonight({ source: 'unknown', wind_dir_deg: null, wind_speed_kmh: null }, [stand('a', -1.36, 39.09, { status: 'no_wind_data' })]), CENTRE).length, 0, 'no forecast, no wind')
+  assert.equal(hasAir(windField(tonight(undefined, []), CENTRE)), false, 'an answer with no airflow')
+  assert.equal(hasAir(windField(tonight({ source: 'unknown', wind_dir_deg: null, wind_speed_kmh: null }, [stand('a', -1.36, 39.09, { status: 'no_wind_data' })]), CENTRE)), false, 'no forecast, no wind')
+}
+{
+  // The hill shape is loaded: the air is the land's own at every place, whatever a stand near it says.
+  const calm = { ...tonight({ source: 'katabatic', wind_dir_deg: null, wind_speed_kmh: 2 }, [stand('a', -1.370, 39.095, judged(200, 'katabatic', 2))]), wind_field: LAND }
+  const f = windField(calm, CENTRE)
+  assert.ok(near(airAt(f, [-1.370, 39.095]).bearing, 90) && Math.abs(airAt(f, [-1.370, 39.095]).speed - 7.2) < .01, 'along the valley, in km/h')
+  assert.ok(near(airAt(f, [-1.350, 39.095]).bearing, 0), 'and north past the bend')
+  const turning = airAt(f, [-1.3605, 39.095]).bearing
+  assert.ok(turning > 20 && turning < 70, `on the bend it is between the two (${turning})`)
+  assert.equal(airAt(f, [-1.370, 39.081]), null, 'too light to call along the south edge')
+  assert.equal(airAt(f, [-1.330, 39.095]), null, 'a calm evening says nothing past the hill shape')
+  const windy = windField({ ...calm, airflow: { source: 'synoptic', wind_dir_deg: 270, wind_speed_kmh: 14 } }, CENTRE)
+  assert.ok(near(airAt(windy, [-1.330, 39.095]).bearing, 90) && Math.abs(airAt(windy, [-1.330, 39.095]).speed - 14) < .01, 'a real wind blows on past it')
+  // An answer that doesn't add up is not drawn as wind.
+  assert.equal(windField({ ...calm, wind_field: { ...LAND, e: [1] } }, CENTRE).grid, null)
+  assert.equal(windField({ ...calm, wind_field: null }, CENTRE).grid, null)
+
+  // Your own scent goes round the corner with it, as long as the nearest stand's.
+  const [, mine] = windPlumes(calm, f, undefined, [-1.3625, 39.095]), end = mine.path[mine.path.length - 1]
+  assert.ok(near(way(mine.path), 90, 2) && end[1] > 39.097 && end[0] < -1.3585, `it turns north (${end})`)
+  const gone = mine.path.slice(1).reduce((sum, p, i) => sum + distanceM(mine.path[i], p), 0), share = Math.sin(20 * Math.PI / 180)
+  assert.ok(Math.abs(gone + gone * share - 780) < 2, `its round end reaches as far (${gone})`)
+  assert.equal(windPlumes(calm, f, undefined, [-1.370, 39.081]).length, 1, 'none of yours where it is too light to call')
+
+  // A stand's is the line the server judged it by, and its edge is that line, widening.
+  const path = follow(f, [-1.3625, 39.095], 90, 780 / (1 + share)), judgedBy = { ...judged(90, 'katabatic', 7), path }
+  const bent = stand('b', -1.3625, 39.095, judgedBy), edge = windGeometry(bent, 400).coordinates
+  assert.equal(windPlumes({ ...calm, stands: [bent] }, f, 'b')[0].path, path)
+  assert.ok(inside(offset(path[20][1], path[20][0], 270, 120), edge) && !inside(offset(path[20][1], path[20][0], 270, 220), edge), 'as wide as it was judged, round the bend')
+  assert.ok(inside(offset(end[1], end[0], 0, 780 - gone - 8), edge) && !inside(offset(end[1], end[0], 0, 780 - gone + 8), edge), 'and as far')
+  assert.ok(!inside(offset(39.095, -1.3625, 90, 600), edge), 'not straight on')
+  // No line from an older server: the straight cone, as before.
+  assert.ok(inside(offset(39.095, -1.3625, 90, 600), windGeometry(stand('c', -1.3625, 39.095, judged(90)), 400).coordinates))
 }
 
 ;(async () => {
@@ -51,7 +92,7 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
   data.terrain_loaded = true
   const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
   const errors = []
-  async function open(reducedMotion) {
+  async function open(reducedMotion, data) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion, serviceWorkers: 'block', geolocation: { latitude: 39.0925, longitude: -1.3595, accuracy: 8 }, permissions: ['geolocation'] })
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push(e.stack || e.message))
@@ -78,7 +119,7 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
     return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360
   })
   try {
-    const [page, calm] = await Promise.all([open('no-preference'), open('reduce')])
+    const [page, calm] = await Promise.all([open('no-preference', data), open('reduce', data)])
     assert.deepEqual(await says(page), { plumes: '2', streaks: 'on' })
     // Over the picture, under every pin.
     assert.ok(await page.evaluate(() => { const c = document.querySelector('.map-wind'); return c.previousElementSibling === window.__gsMap.getCanvas() && c.nextElementSibling?.classList.contains('map-pin') && getComputedStyle(c).pointerEvents === 'none' }))
@@ -127,7 +168,24 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
     assert.ok(still !== 0 && await picture(calm) === still, 'it stands still')
     await calm.evaluate(() => window.__gsMap.jumpTo({ bearing: 90 })); await calm.waitForTimeout(200)
     assert.ok(near(await plumeWay(calm), 0, 15))
+    // Zoomed in, the streaks are as long as they were, not stretched with the map.
+    await calm.evaluate(() => window.__gsMap.jumpTo({ bearing: 0, zoom: window.__gsMap.getZoom() + 2 })); await calm.waitForTimeout(200)
+
+    // A calm evening over the hills: no one direction for the estate, and scent that follows
+    // the valley round its bend.
+    const at = [-1.3625, 39.095], share = Math.sin(20 * Math.PI / 180), path = follow({ grid: LAND, known: [] }, at, 90, 780 / (1 + share))
+    const valley = { ...tonight({ source: 'katabatic', wind_dir_deg: null, wind_speed_kmh: 2, text: 'Forecast is calm, so the land decides.' }, [stand('b', ...at, { ...judged(90, 'katabatic', 7), path })]), wind_field: LAND, terrain_loaded: true }
+    const land = await open('reduce', valley)
+    const hud = land.locator('.map-windbar')
+    assert.match(await hud.innerText(), /Calm[\s\S]*Air runs downhill[\s\S]*Differs at each stand[\s\S]*2/)
+    assert.equal(await hud.locator('.wind-dial--none').count(), 1, 'no arrow that would be wrong at most stands')
+    await hud.click(); await land.getByText('Worked out from the shape of the land', { exact: false }).waitFor(); await hud.click()
+    /** Green ink around a place on the ground, of the plume. */
+    const ink = (lngLat) => land.evaluate((at) => { const c = document.querySelector('.map-wind'), k = c.width / c.clientWidth, p = window.__gsMap.project(at), d = c.getContext('2d').getImageData(Math.round(p.x * k) - 6, Math.round(p.y * k) - 6, 12, 12).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] && d[i + 3] > 12) n++; return n }, lngLat)
+    await land.evaluate((center) => window.__gsMap.jumpTo({ center, zoom: 15 }), at); await land.waitForTimeout(200)
+    assert.ok(await ink(path[14]) > 40, 'its scent is drawn round the bend')
+    assert.equal(await ink(offset(at[1], at[0], 90, 420)), 0, 'and not straight on')
     assert.deepEqual(errors, [])
-    console.log('PASS: the air at a place (forecast, slopes, too light, far off), plumes for the stands and you, moving without redrawing the map, turned with the map, resting while measuring, none far from the estate, its switch, none in Activity, and still for less motion.')
+    console.log('PASS: the air at a place (over the land, forecast, slopes, too light, far off), plumes for the stands and you, round a bend in the valley, moving without redrawing the map, turned with the map, resting while measuring, none far from the estate, its switch, none in Activity, and still for less motion.')
   } finally { await browser.close() }
 })().catch((e) => { console.error(e); process.exit(1) })
