@@ -42,20 +42,30 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
 [aria-checked='true'] > .switch, .switch[data-on='true'] { background: var(--accent); box-shadow: none; }
 [aria-checked='true'] > .switch::after, .switch[data-on='true']::after { transform: translateX(20px); background: #fff; }
 
-/* ── filter chips ── one of several, on one line that scrolls sideways rather
-   than wrapping into a block that pushes the page down. */
-.chips { display: flex; gap: var(--s-2); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter); scroll-padding: 0 var(--gutter); }
-.chips::-webkit-scrollbar { display: none; }
-.chips--wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+/* ── filter chips ── one of several, wrapped so that every choice is in view. On one
+   line that scrolled sideways, five of Tonight's eight were off a phone's screen. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* As heavy picked as not: a chip that grew when tapped pushed the next one to
+   another row, under the thumb. */
 .chip {
-  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 16px;
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--tap); padding: 0 12px;
   background: transparent; color: var(--text-dim); border: 1px solid var(--border-strong); border-radius: var(--r-pill);
-  font: inherit; font-size: var(--fs-sub); font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer;
+  font: inherit; font-size: var(--fs-sub); font-weight: 500; line-height: 1.2; cursor: pointer;
   transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), border-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
 }
-.chip[aria-pressed='true'], .chip[aria-checked='true'], .chip--on { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
+.chip[aria-pressed='true'], .chip[aria-checked='true'], .chip--on { background: var(--text); border-color: var(--text); color: var(--bg); }
 .chip:disabled { opacity: 0.5; cursor: default; }
 @media (hover: hover) { .chip:hover:not(:disabled):not([aria-pressed='true']):not(.chip--on) { color: var(--text); border-color: var(--text-faint); } }
+/* The quiet last things in a group of chips: "4 more", "Edit list". */
+.chip-quiet {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 var(--s-2);
+  background: none; border: 0; border-radius: var(--r-pill); color: var(--text-dim);
+  font: inherit; font-size: var(--fs-sub); font-weight: 500; line-height: 1.2; cursor: pointer;
+}
+.chip-quiet:active { color: var(--text); }
+@media (hover: hover) { .chip-quiet:hover { color: var(--text); } }
+.chip-quiet > svg { flex-shrink: 0; transition: transform var(--d-base) var(--ease-out); }
+.chip-quiet[aria-expanded='true'] > svg { transform: rotate(180deg); }
 
 /* ── segmented control ── two to four views of the same thing. */
 .segmented { display: flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--r-ctl); }

@@ -1484,7 +1484,6 @@ const fi: Dict = {
   'activity.close': 'Sulje liikkeet, takaisin kamerakuviin',
   'activity.part': 'Yön osa',
   'activity.which': 'Mikä eläin',
-  'activity.allAnimals': 'Kaikki eläimet',
   'activity.legend': 'Mitä ympyrät tarkoittavat',
   'activity.legendNote': 'Ympyrän koko: käyntejä yössä, kun kamera toimi. Yöt, jolloin se ei toiminut, jätetään pois.',
   'activity.more': '{n} lisää',

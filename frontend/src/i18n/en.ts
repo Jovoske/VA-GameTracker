@@ -1487,7 +1487,6 @@ const en = {
   'activity.close': 'Close activity, back to the camera photos',
   'activity.part': 'Part of the night',
   'activity.which': 'Which animal',
-  'activity.allAnimals': 'All animals',
   'activity.legend': 'What the circles mean',
   'activity.legendNote': 'Circle size: visits per night, counting only the nights the camera was working.',
   'activity.more': '{n} more',

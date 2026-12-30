@@ -1,5 +1,7 @@
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { MoreChip, inFront, useRoomy } from '../components/MoreChip'
+import { useMedia } from '../hooks'
 import { t } from '../i18n'
 import { PARTS, PERIODS, circleRadius, legendSizes, rateWords, type Activity, type ActivityCamera, type ActivityFilters } from './activity'
 
@@ -20,7 +22,16 @@ export function ActivityBar({ filters, onFilters, data, onClose, cardOpen = fals
   // The chosen animal keeps its chip even in a period it wasn't seen in.
   const chosen = filters.species !== 'all' && !options.some(o => o.species_id === filters.species)
     ? [{ species_id: filters.species, label: data?.species === filters.species && data.species_label ? data.species_label : t('activity.thisAnimal'), visits: 0 }] : []
-  const chips = [...chosen, ...options]
+  const chips = [...chosen, ...options].map(o => ({ id: o.species_id!, label: o.label }))
+  // The animals wrap, so none is off to the side, but every row of them is taken from
+  // the map: two on a tall phone, one on a short one or a phone on its side.
+  const short = useMedia('(max-height: 740px)'), roomy = useRoomy()
+  const [open, setOpen] = useState(false)
+  // The last animal looked at stays beside "All animals", to go back and forth between.
+  const [last, setLast] = useState(filters.species)
+  const front = inFront(chips, [last], roomy ? Infinity : short ? 1 : 4)
+  // The answer is on the map, so a choice folds the list away again.
+  const pick = (species: string) => { setOpen(false); if (species !== 'all') setLast(species); onFilters({ ...filters, species }) }
   const rates = (data?.cameras ?? []).flatMap(c => c.per_night ? [c.per_night] : [])
   const top = Math.max(0, ...rates)
   const [small, big] = legendSizes(top)
@@ -41,8 +52,9 @@ export function ActivityBar({ filters, onFilters, data, onClose, cardOpen = fals
       </button>)}
     </div>
     <div className="mode-chips" role="radiogroup" aria-label={t('activity.which')}>
-      <button type="button" role="radio" aria-checked={filters.species === 'all'} onClick={() => onFilters({ ...filters, species: 'all' })}>{t('activity.allAnimals')}</button>
-      {chips.map(o => <button key={o.species_id} type="button" role="radio" aria-checked={filters.species === o.species_id} onClick={() => onFilters({ ...filters, species: o.species_id! })}>{o.label}</button>)}
+      <button type="button" role="radio" aria-checked={filters.species === 'all'} onClick={() => pick('all')}>{t('tonight.anything')}</button>
+      {(open ? chips : front).map(o => <button key={o.id} type="button" role="radio" aria-checked={filters.species === o.id} onClick={() => pick(o.id)}>{o.label}</button>)}
+      {front.length < chips.length && <MoreChip count={chips.length - front.length} open={open} onToggle={() => setOpen(v => !v)} />}
     </div>
     <div className="mode-legend" aria-label={t('activity.legend')}>
       {/* Circles stop growing at TOP_RATE, so a busier camera is "10+" in the key. */}

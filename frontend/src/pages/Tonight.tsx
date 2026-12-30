@@ -20,7 +20,7 @@ import { TrendUpIcon } from '@phosphor-icons/react/dist/csr/TrendUp'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { WifiSlashIcon } from '@phosphor-icons/react/dist/csr/WifiSlash'
 import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   type Failure,
@@ -37,6 +37,7 @@ import {
 import ActivityWeeks, { type Activity } from '../components/ActivityWeeks'
 import PhotoFreshness, { type Freshness } from '../components/PhotoFreshness'
 import HarvestPrompt from '../components/Harvest'
+import { MoreChip, inFront, useRoomy } from '../components/MoreChip'
 import { useSitPrompts } from '../components/SitPrompts'
 import { WindWeekLine, WindWeekStrip, judgedWind, useWindWeek } from '../components/WindWeek'
 import { type Key, fmtNumber, fmtTime, minutesSince, t, tOr } from '../i18n'
@@ -214,6 +215,10 @@ function savePick(sel: string[]) {
 const huntable = (all: SpeciesOpt[]) => all.filter((s) => s.huntable && s.detections > 0)
 const samePick = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
 
+/** On a phone, with more animals than this the rest wait behind "2 more", "Edit list"
+ *  with them: two rows of chips, so where to sit stays high on the first screen. */
+const TOP_ANIMALS = 4
+
 // The week's wind asks again this often while Tonight stays open.
 const WEEK_EVERY_MS = 15 * 60_000
 
@@ -282,6 +287,11 @@ export default function Tonight() {
   // Whether the chips are known yet (a saved list, or an answer). Until then their
   // row is held open, so the plan under it doesn't drop when they come.
   const [speciesKnown, setSpeciesKnown] = useState(() => !!peek<SpeciesOpt[]>('/species'))
+  const [allAnimals, setAllAnimals] = useState(false)
+  // Worked out when the list comes and when it folds, not at each tap: an animal let go
+  // of keeps its place, so a second tap on the same spot is still that animal.
+  const roomy = useRoomy()
+  const front = useMemo(() => inFront(species, pickedRef.current, roomy ? Infinity : TOP_ANIMALS), [species, allAnimals, roomy])
   const [err, setErr] = useState('')
   const [notice, setNotice] = useState('')
   const [checking, setChecking] = useState(true)
@@ -421,17 +431,19 @@ export default function Tonight() {
   const verdictIn = useReveal(!!f)
   const grown = useReveal(!!d)
 
-  /* Which animals the ground is ranked for, on one line that scrolls sideways. Chips
-     list only species left on in Settings that the cameras have actually recorded.
+  /* Which animals the ground is ranked for. Chips list only species left on in Settings
+     that the cameras have actually recorded. They wrap, and the least seen of a long
+     list wait behind "2 more": nothing to scroll sideways for.
      Also on the "could not load" screen: the plan saved for another pick
      ("Anything") is one tap away. */
+  const folds = front.length < species.length
   const chips = species.length > 0 ? (
     <div className="tn-after" role="group" aria-label={t('tonight.after')}>
       <div className="chips tn-chips">
         <button className="chip tn-chip" aria-pressed={picked.length === 0} onClick={pickAll}>
           {t('tonight.anything')}
         </button>
-        {species.map((s) => (
+        {(allAnimals ? species : front).map((s) => (
           <button
             key={s.id}
             className="chip tn-chip"
@@ -442,15 +454,18 @@ export default function Tonight() {
             {s.common_name}
           </button>
         ))}
-        <Link to="/settings#advice" className="tn-chip-edit">
-          <SlidersHorizontalIcon size={18} aria-hidden="true" />{t('tonight.editList')}
-        </Link>
+        {folds && <MoreChip count={species.length - front.length} open={allAnimals} onToggle={() => setAllAnimals((v) => !v)} />}
+        {(!folds || allAnimals) && (
+          <Link to="/settings#advice" className="chip-quiet tn-chip-edit">
+            <SlidersHorizontalIcon size={18} aria-hidden="true" />{t('tonight.editList')}
+          </Link>
+        )}
       </div>
     </div>
   ) : !speciesKnown && (
     <div className="tn-after" aria-hidden="true">
       <div className="chips tn-chips-wait">
-        <span className="skeleton" /><span className="skeleton" /><span className="skeleton" /><span className="skeleton" />
+        {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="skeleton" />)}
       </div>
     </div>
   )

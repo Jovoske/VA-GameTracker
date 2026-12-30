@@ -70,22 +70,24 @@ export function useReveal(ready = true): boolean {
   return on
 }
 
+/** Whether a media query holds, kept up as a phone is turned. For what CSS can't
+ *  decide: how many chips to draw, motion driven from JS. */
+export function useMedia(query: string): boolean {
+  const [holds, setHolds] = useState(() => window.matchMedia?.(query).matches ?? false)
+  useEffect(() => {
+    const mq = window.matchMedia?.(query)
+    if (!mq) return
+    const on = () => setHolds(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [query])
+  return holds
+}
+
 /**
  * Whether the user has asked their phone to calm down.
  *
  * Only needed where motion is driven from JS and CSS cannot see it — the wind
  * arrowhead on the map. Everything else branches in theme.css.
  */
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!mq) return
-    const on = () => setReduced(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return reduced
-}
+export const useReducedMotion = () => useMedia('(prefers-reduced-motion: reduce)')

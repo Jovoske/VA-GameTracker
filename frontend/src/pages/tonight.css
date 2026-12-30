@@ -16,16 +16,11 @@
 .tn-busy { display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); }
 .tn-skel-sub { width: 9.5em; margin-top: var(--s-1); font-size: var(--fs-sub); line-height: 1.45; height: 1.45em; }
 
-/* ── I'm after ── one line of chips; "Edit list" is the quiet last thing on it. */
+/* ── I'm after ── two rows of chips until "2 more" is tapped. The same room is held
+   while they load, so the plan under them doesn't drop when they come. */
 .tn-after { margin-bottom: var(--s-4); }
-.tn-chip-edit {
-  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 var(--s-3);
-  border-radius: var(--r-pill); color: var(--text-dim); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap;
-}
-.tn-chip-edit:active { color: var(--text); }
-@media (hover: hover) { .tn-chip-edit:hover { color: var(--text); } }
-.tn-chips-wait { overflow: hidden; }
-.tn-chips-wait .skeleton { flex-shrink: 0; width: 96px; height: var(--tap); border-radius: var(--r-pill); }
+.tn-chips-wait { height: calc(2 * var(--tap) + 6px); overflow: hidden; }
+.tn-chips-wait .skeleton { flex-shrink: 0; width: 84px; height: var(--tap); border-radius: var(--r-pill); }
 
 /* ── the answer ── the verdict as a badge, the place as the biggest words on the
    page, one sentence of why, and four figures. */
