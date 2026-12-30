@@ -1780,7 +1780,17 @@ const nb: Dict = {
   'mapPage.oldForecast': 'Fikk ikke tak i en nyere prognose: denne er fra {time}.',
   'mapPage.flow': 'De rosa strekene driver dit luften går, raskere når det blåser mer. Skyen fra hver post er lukten derfra. Trykk på en post for å se hvor langt den bærer. Med posisjonen din på er den lyse skyen din egen lukt.',
   'mapPage.flowLand': 'Regnet ut fra terrengformen: hvordan åser og daler bøyer den varslede vinden, hvilke lier sola har forlatt, og hvor kald luft renner ned og samler seg. Trær og små kløfter ser den ikke.',
+  'mapPage.slide': 'Dra i tiden under kartet for å se hvordan vinden dreier utover kvelden. Med en post åpen er grønt på linja når lukten derfra går klar av liggeplassene.',
+  'mapPage.slid': 'Viser kl. {time}: vinden, hver post og den luktsikre marka. De andre sidene vurderer for kl. {sit}.',
+  'mapPage.slidNow': 'Viser kl. {time}: vinden, hver post og den luktsikre marka. De andre sidene vurderer for nå.',
   'mapPage.indication': 'Bare en pekepinn. Vinden nær bakken virvler.',
+
+  // ── the time slider under the map ──
+  'windTime.label': 'Tid på kvelden',
+  'windTime.play': 'Spill av kvelden',
+  'windTime.back': 'Tilbake til kl. {time}',
+  'windTime.backNow': 'Tilbake til nå',
+
   'mapPage.trying': 'Prøver…',
   'mapPage.keepThisMap': 'OK, behold dette kartet',
   'mapPage.emptyAdmin': 'Ingenting på kartet ennå. Legg til en post her, og koble til kameraer i Innstillinger.',

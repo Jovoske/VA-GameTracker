@@ -12,8 +12,8 @@ import type { Camera } from './geometry'
  *     round everything placed: GET /estate), at the zooms a hunter uses, within a
  *     size budget;
  *   - the stands, cameras, bedding and tonight's map (the service worker keeps
- *     /map/tonight and /map/cameras whenever the map loads; this asks for them
- *     fresh), the likely paths, and each camera's sheet: its photo strip, the
+ *     /map/tonight, /map/evening and /map/cameras whenever the map loads; this asks
+ *     for them fresh), the likely paths, and each camera's sheet: its photo strip, the
  *     team's marked photos and their small photos.
  * The service worker (public/sw.js) answers from ESTATE_CACHE when there is no
  * signal: map pictures and small photos first from there, the rest when the network
@@ -310,6 +310,8 @@ export async function download({ base, box, cameras, signal, onProgress }: {
     onProgress({ done: 0, total: cameras.length + 2, bytes, stage: 'sheets' })
     await Promise.all([getFresh('/map/tonight', { save: true, timeoutMs: 30_000 }), getFresh('/map/cameras', { save: true, timeoutMs: 30_000 })])
       .catch(() => { throw new Error(t('offline.noData')) })
+    // The time slider's evening. The map does without it, so a miss is no failure.
+    await getFresh('/map/evening', { save: true, timeoutMs: 30_000 }).catch(() => null)
     const keep = async (path: string) => {
       wanted.add(href(`/api${path}`))
       const answer = await keepJson(cache, path, signal)

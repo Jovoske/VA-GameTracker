@@ -1783,7 +1783,17 @@ const en = {
   'mapPage.oldForecast': 'No newer forecast could be had: this one is from {time}.',
   'mapPage.flow': 'The pink streaks drift the way the air goes, faster in more wind. The plume from each stand is its scent. Tap a stand to see how far it carries. With your position on, your own scent is the pale plume.',
   'mapPage.flowLand': 'Worked out from the shape of the land: how hills and valleys bend the forecast’s wind, which slopes the sun has left, and where cold air runs down and gathers. It can’t see trees or small gullies.',
+  'mapPage.slide': 'Slide the time under the map to see the wind turn through the evening. With a stand open, green on the slider is when its scent misses the bedding.',
+  'mapPage.slid': 'Showing {time}: the wind, every stand and the scent-safe ground. The other pages judge for {sit}.',
+  'mapPage.slidNow': 'Showing {time}: the wind, every stand and the scent-safe ground. The other pages judge for now.',
   'mapPage.indication': 'An indication only. Wind near the ground swirls.',
+
+  // ── the time slider under the map ──
+  'windTime.label': 'Time of the evening',
+  'windTime.play': 'Play the evening',
+  'windTime.back': 'Back to {time}',
+  'windTime.backNow': 'Back to now',
+
   'mapPage.trying': 'Trying…',
   'mapPage.keepThisMap': 'OK, keep this map',
   'mapPage.emptyAdmin': 'Nothing on the map yet. Add a stand here, and connect cameras in Settings.',

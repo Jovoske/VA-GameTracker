@@ -105,7 +105,7 @@ def _named(runs: list[list[int]]) -> list[list[int]]:
     return sorted(ranked[:NAMED], key=lambda r: r[0])
 
 
-def _fingerprint(db: Session, stand_id) -> str:
+def fingerprint(db: Session, stand_id) -> str:
     """What the answer rests on besides the forecast: the stands, the bedding and
     the hill shape. A change to any of them makes the answer again."""
     q = (select(Stand.id, Stand.name, Stand.lat, Stand.lon, Stand.approach_dirs_deg)
@@ -212,14 +212,14 @@ def week(db: Session, *, stand_id=None, now: datetime | None = None) -> dict:
     if stand_id is not None:
         q = q.where(Stand.id == stand_id)
     stands = list(db.scalars(q).all())
-    fingerprint = _fingerprint(db, stand_id)
+    rests_on = fingerprint(db, stand_id)
     # The forecast with no database connection held while Open-Meteo answers (K-04).
     release(db)
     forecast = forecast_hours(settings.estate_lat, settings.estate_lon, current_night(now),
                               FORECAST_DAYS, tz=settings.estate_timezone)
     fetched = forecast["fetched_at"]
     # Its words are in the reader's language, so each language keeps its own answer.
-    key = (bucket, fingerprint, fetched, forecast["stale"], str(stand_id) if stand_id else None,
+    key = (bucket, rests_on, fetched, forecast["stale"], str(stand_id) if stand_id else None,
            current())
     with _CACHE_GUARD:
         hit = _CACHE.get(key)

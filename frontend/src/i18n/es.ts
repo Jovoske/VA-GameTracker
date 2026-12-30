@@ -1780,7 +1780,17 @@ const es: Dict = {
   'mapPage.oldForecast': 'No se pudo conseguir una previsión más nueva: esta es de las {time}.',
   'mapPage.flow': 'Las estelas rosas van hacia donde va el aire, más rápido cuanto más viento. La nube que sale de cada puesto es su olor. Toca un puesto para ver hasta dónde llega. Con tu posición activada, la nube clara es tu propio olor.',
   'mapPage.flowLand': 'Calculado con la forma del terreno: cómo lomas y valles desvían el viento previsto, qué laderas ha dejado ya el sol y por dónde baja y se junta el aire frío. No ve los árboles ni los barrancos pequeños.',
+  'mapPage.slide': 'Desliza la hora bajo el mapa para ver cómo gira el viento durante la tarde. Con un puesto abierto, el verde indica cuándo su olor no llega a los encames.',
+  'mapPage.slid': 'Mostrando las {time}: el viento, cada puesto y el terreno sin olor. Las demás páginas valoran las {sit}.',
+  'mapPage.slidNow': 'Mostrando las {time}: el viento, cada puesto y el terreno sin olor. Las demás páginas valoran el momento actual.',
   'mapPage.indication': 'Solo orientativo. El viento a ras de suelo hace remolinos.',
+
+  // ── the time slider under the map ──
+  'windTime.label': 'Hora de la tarde',
+  'windTime.play': 'Reproducir la tarde',
+  'windTime.back': 'Volver a las {time}',
+  'windTime.backNow': 'Volver a ahora',
+
   'mapPage.trying': 'Intentando…',
   'mapPage.keepThisMap': 'Vale, dejar este mapa',
   'mapPage.emptyAdmin': 'Aún no hay nada en el mapa. Añade aquí un puesto y conecta las cámaras en Ajustes.',

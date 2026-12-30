@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { useReducedMotion } from '../hooks'
 import { windToken } from './geometry'
 import { token } from './layers'
-import { airAt, hasAir, type Field, type Plume } from './windField'
+import { airAt, between, hasAir, type Field, type Plume } from './windField'
 
 /**
  * The wind, moving: streaks drift over the ground the way the air goes, round the hills
@@ -36,6 +36,8 @@ const TRAIL = Math.round(TAIL_S / TRAIL_S)
 const HEAD_PX = 2.6
 // Below this the estate is a thumbnail, and its wind would be a blot on it.
 const MIN_ZOOM = 10.5
+/** Another time chosen: the plumes swing round to it, and the streaks lean into it. */
+const TURN_S = .55
 const rad = (d: number) => d * Math.PI / 180
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 /** Streak speed on the screen: a breath of slope air crawls, a gale runs. */
@@ -77,6 +79,12 @@ class WindFlow {
   private clock = 0
   private last = 0
   private drawn = 0
+  /** When the wind last changed, and what the plumes were then. */
+  private turned = -Infinity
+  private before: Plume[] = []
+  /** How far each plume's edge has rolled, and how many times its puffs have run out:
+   *  added up as they go, so that a change of speed or of zoom is no jump. */
+  private rolled: Record<string, { at: number; edge: number; trips: number }> = {}
   private frame = 0
   private tails: Record<string, HTMLCanvasElement | null> = {}
   private colors: Record<string, string> = {}
@@ -102,12 +110,27 @@ class WindFlow {
   }
   /** New wind, another stand chosen, or you moved. */
   set(field: Field, plumes: Plume[], reached: GeoJSON.Polygon[], streaming: boolean) {
-    // Another wind: the streaks of the old one go, rather than blow across the new.
-    if (field !== this.field || !streaming) this.streaks = []
+    if (!streaming || (this.still && field !== this.field)) this.streaks = []
+    if (field !== this.field && !this.still) {
+      this.before = this.now(); this.turned = this.clock
+      // The streaks stay and turn with it. The grid is read as they go; without one, now.
+      if (!field.grid) for (const s of this.streaks) {
+        const at = new MercatorCoordinate(s.x, s.y).toLngLat(), air = airAt(field, [at.lng, at.lat])
+        if (air) { s.bearing = air.bearing + s.stray; s.v = pxPerSecond(air.speed) * s.pace } else s.life = Math.min(s.life, s.age + .5)
+      }
+    }
     this.field = field; this.plumes = plumes; this.reached = reached; this.streaming = streaming
     // What is drawn, for the browser checks.
     this.canvas.dataset.plumes = String(plumes.length)
     if (this.still) this.settled()
+  }
+
+  /** The plumes as they stand this moment: swinging round for a while after a change. */
+  private now(): Plume[] {
+    const u = (this.clock - this.turned) / TURN_S
+    if (u >= 1) return this.plumes
+    const k = 1 - (1 - clamp(u, 0, 1)) ** 3
+    return this.plumes.map(p => { const was = this.before.find(b => b.id === p.id); return was ? between(was, p, k) : p })
   }
 
   private tick = (now: number) => {
@@ -170,7 +193,11 @@ class WindFlow {
   private drift(s: Streak, per: number) {
     if (this.field.grid) {
       const at = new MercatorCoordinate(s.x, s.y).toLngLat(), air = airAt(this.field, [at.lng, at.lat])
-      if (air) { s.bearing = air.bearing + s.stray; s.v = pxPerSecond(air.speed) * s.pace }
+      if (air) {
+        // Just after a change it comes round over a few frames, rather than snap to it.
+        const k = this.clock - this.turned < TURN_S ? .22 : 1, turn = ((air.bearing + s.stray - s.bearing) % 360 + 540) % 360 - 180
+        s.bearing += turn * k; s.v += (pxPerSecond(air.speed) * s.pace - s.v) * k
+      }
       // It has run into air too light to call: it goes no further than it must.
       else s.life = Math.min(s.life, Math.max(s.age, 0) + .5)
     }
@@ -187,8 +214,9 @@ class WindFlow {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     const v = viewOf(this.map)
     this.drawReached(ctx, v, dpr)
+    const plumes = this.now()
     // The chosen one last, over its neighbours.
-    for (const chosen of [false, true]) for (const [i, p] of this.plumes.entries()) if (p.chosen === chosen) this.drawPlume(ctx, v, p, i, dpr)
+    for (const chosen of [false, true]) for (const [i, p] of plumes.entries()) if (p.chosen === chosen) this.drawPlume(ctx, v, p, i, dpr)
     this.drawStreaks(ctx, v, dpr)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1
   }
@@ -264,7 +292,9 @@ class WindFlow {
     const at = (d: number, angle: number, out = 0) => place(d * Math.cos(angle), d * Math.sin(angle) + out)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.globalAlpha = 1
-    const drift = this.clock * pxPerSecond(p.speed), wave = clamp(length / 5, 14, 46)
+    const roll = this.rolled[p.id] ??= { at: 0, edge: 0, trips: 0 }, gone = (this.clock - roll.at) * pxPerSecond(p.speed)
+    roll.at = this.clock; roll.edge += gone; roll.trips += gone * 1.25 / length
+    const drift = roll.edge, wave = clamp(length / 5, 14, 46)
     // It fades with the distance from the stand: a line that turns back on itself is shorter.
     let far = 0
     for (let d = length / 8; d <= length + 1; d += length / 8) { const [x, y] = place(d, 0); far = Math.max(far, Math.hypot(x - px, y - py)) }
@@ -294,7 +324,7 @@ class WindFlow {
     const puffs = clamp(Math.round(length / (p.chosen ? 24 : 34)), 3, 22), head = p.chosen ? 2.4 : 2
     ctx.fillStyle = ink(rgb, 1)
     for (let k = 0; k < puffs; k++) {
-      const trip = this.clock * speed / length + k / puffs + seed * .37, u = trip % 1, d = u * length
+      const trip = roll.trips + k / puffs + seed * .37, u = trip % 1, d = u * length
       // The same puff takes another line each time it sets out again.
       const lane = half * ((Math.sin((Math.floor(trip) * 7.1 + k * 12.9 + seed * 3.3) * 43.7) * 1e4) % 1) * .72
       const long = Math.min(d, speed * .8, length * .3)

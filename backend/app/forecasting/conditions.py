@@ -69,12 +69,17 @@ def sunset_of(night: date) -> datetime | None:
     return _sun(night).get("sunset")
 
 
+def sunrise_after(night: date) -> datetime | None:
+    """Sunrise on the morning that ends `night` (aware)."""
+    return _sun(night + timedelta(days=1)).get("sunrise")
+
+
 @lru_cache(maxsize=512)
 def sun_times(night: date) -> dict:
     """"19:56" and "07:58": the sunset that starts `night` and the sunrise that ends
     it, on the estate's clock. What a saved sit shows with no signal."""
     return {"sunset_local": clock(sunset_of(night)),
-            "sunrise_local": clock(_sun(night + timedelta(days=1)).get("sunrise"))}
+            "sunrise_local": clock(sunrise_after(night))}
 
 
 def sit_time(now: datetime | None = None) -> tuple[datetime, bool]:

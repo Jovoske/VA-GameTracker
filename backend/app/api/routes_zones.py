@@ -1,12 +1,13 @@
 """Zones drawn on the map (bedding), and the composite the map renders for tonight."""
 from __future__ import annotations
 
+import gzip
 import uuid
 from datetime import datetime, timezone
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -236,6 +237,23 @@ def map_tonight(_: User = Depends(get_current_user), db: Session = Depends(get_d
         "scent_range_m": bedding.SCENT_RANGE_M,
         **_terrain(db, stands),
     }
+
+
+@router.get("/map/evening")
+def map_evening(
+    _: Annotated[User, Depends(get_current_user)], db: DB,
+    accept_encoding: Annotated[str, Header()] = "",
+) -> Response:
+    """The same picture for every half hour of the evening (forecasting/evening.py), for
+    the map's time slider: one answer, so sliding needs no signal."""
+    from app.forecasting.evening import evening
+
+    packed = evening(db)
+    if "gzip" not in accept_encoding:
+        return Response(gzip.decompress(packed), media_type="application/json",
+                        headers={"Vary": "Accept-Encoding"})
+    return Response(packed, media_type="application/json",
+                    headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
 
 
 def _terrain(db: Session, stands: list[dict]) -> dict:
