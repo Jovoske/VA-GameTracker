@@ -81,6 +81,27 @@ def group_type(boxes: list[dict], species_key: str | None) -> tuple[int, str]:
     return n, "group"
 
 
+def animals_box(info: dict | None, width: int | None, height: int | None) -> list[float] | None:
+    """Where the animals stand in a photo, so a small copy can show them up close:
+    [left, top, width, height] round all of them, as parts of the photo (0..1). `info`
+    is the sighting's stored boxes. None without a box, or when the photo's own size
+    isn't known."""
+    if not isinstance(info, dict) or not width or not height:
+        return None
+    found = [b["bbox"] for b in info.get("boxes") or []
+             if b.get("bbox") and b.get("confidence", 1.0) >= CONF]
+    if not found and info.get("xyxy"):
+        found = [info["xyxy"]]
+    if not found:
+        return None
+    left, right = max(0.0, min(b[0] for b in found)), min(width, max(b[2] for b in found))
+    top, bottom = max(0.0, min(b[1] for b in found)), min(height, max(b[3] for b in found))
+    if left >= right or top >= bottom:
+        return None
+    return [round(part, 3) for part in (
+        left / width, top / height, (right - left) / width, (bottom - top) / height)]
+
+
 def type_groups(db: Session, *, limit: int = 5000) -> dict:
     """Backfill group_size/group_type on existing detections: from the boxes the
     species pass stored with them, or by re-detecting frames stored before it did."""

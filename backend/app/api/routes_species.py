@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.ai.classifier import ESTATE_KEYS, default_name
 from app.ai.species import BIG_GAME
 from app.api.deps import get_current_admin, get_current_user
-from app.api.routes_photos import after_cursor, fixed_names, next_cursor
+from app.api.routes_photos import after_cursor, fixed_names, last_taken_first, next_cursor
 from app.api.visibility import NO_PEOPLE, VISIBLE_ANIMAL, VISIBLE_SIGHTING
 from app.core.db import get_db
 from app.forecasting.model import (
@@ -185,7 +185,7 @@ def _gallery(db: Session, species_id: str, label: str | None, before: datetime |
         "group_size": r.group_size,
         "notes_count": counts.get(r.id, 0),
         "fixed_by": fixers.get(r.corrected_by) if r.corrected_at is not None else None,
-    } for r in rows]
+    } for r in last_taken_first(db, rows, more)]
     return items, more, rows
 
 

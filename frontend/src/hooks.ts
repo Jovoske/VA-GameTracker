@@ -84,6 +84,9 @@ export function useMedia(query: string): boolean {
   return holds
 }
 
+/** A tablet or a computer: room to show everything at once. */
+export const useRoomy = () => useMedia('(min-width: 641px) and (min-height: 501px)')
+
 /**
  * Whether the user has asked their phone to calm down.
  *

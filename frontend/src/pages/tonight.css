@@ -41,6 +41,20 @@
 .tn-figures .tn-figure-long { font-size: var(--fs-body); line-height: 1.35; letter-spacing: 0; overflow-wrap: break-word; }
 .tn-figures .tn-figure-warn { color: var(--warn); }
 .tn-first { margin-top: var(--s-4); }
+
+/* What came here last, a photo of each visit, at the foot of the card: under the answer
+   and its figures, never in their way. Three across at every width. */
+.tn-last { margin-top: var(--s-4); }
+.tn-last-title { margin: 0 0 var(--s-2); font-size: var(--fs-caption); line-height: 1.4; font-weight: 600; color: var(--text-dim); }
+.tn-last-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.tn-last-tile { display: block; width: 100%; padding: 0; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-caption); line-height: 1.35; text-align: left; }
+button.tn-last-tile { cursor: pointer; }
+.tn-last-tile > span { display: block; }
+.tn-last-tile > span:last-child { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+/* The whole photo, whatever its shape, or the part with the animals (LastVisits.closeUp). */
+.tn-last-tile > .tn-last-photo { position: relative; aspect-ratio: 16 / 9; margin-bottom: 6px; border-radius: var(--r-chip); background: var(--surface-2); overflow: hidden; }
+.tn-last-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 374px) { .tn-last-tile { font-size: var(--fs-micro); } }
 @media (max-width: 359px) {
   .tn-figures .stat { padding: 10px var(--s-3); }
   .tn-figures .stat-value { font-size: var(--fs-headline); }
@@ -52,7 +66,10 @@
 .tn-skel-badge { width: 104px; height: 28px; border-radius: var(--r-pill); }
 .tn-skel-place { width: 62%; height: 32px; margin-top: var(--s-3); }
 .tn-skel-reason { width: 92%; height: 16px; margin-top: 12px; }
-.tn-skel-figures { height: 146px; margin-top: 20px; border-radius: var(--r-ctl); }
+/* The reason takes a second line on a phone. */
+.tn-skel-reason--more { width: 48%; margin-top: 7px; }
+@media (min-width: 641px) { .tn-hero--wait > .tn-skel-reason--more { display: none; } }
+.tn-skel-figures { height: 171px; margin-top: 20px; border-radius: var(--r-ctl); }
 
 /* ── under the answer ── */
 .tn-notices { display: grid; gap: var(--s-2); margin-top: var(--s-3); }
@@ -65,7 +82,13 @@
 /* Which stand and what time a wind line is for. */
 .tn-when { display: block; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-dim); }
 .tn-same { margin-top: var(--s-3); }
+.tn-play { margin-top: var(--s-3); }
+.tn-play-wait .row-main > span > .skeleton { display: inline-block; width: 9em; max-width: 100%; height: .9em; vertical-align: -1px; }
+.tn-play-wait .row-sub > .skeleton { width: 14em; }
 .tonight .tn-sect { margin: var(--s-8) 0 var(--s-3); }
+/* Places that open their photos: each row is a link in its own item, the line between
+   them drawn as between plain rows. */
+.tn-places > li + li > .row::before { content: ''; position: absolute; top: 0; left: var(--s-4); right: 0; border-top: 1px solid var(--border); }
 .tn-section { margin: 0; }
 /* A row's icon takes the tone of what it says: for (the accent), against (amber). */
 .tonight .row-icon--ok { color: var(--accent); }

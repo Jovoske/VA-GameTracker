@@ -100,7 +100,7 @@ const assert=require('node:assert/strict');
  assert.match(hero,/2 nights at Charca left out: photos not checked yet\./);
  assert.doesNotMatch(hero,/The camera watches all night|cameras were sending photos/,'no line that is the same every night');
  // The other places by their last nights; the year in a list of its own, under them.
- assert.match(hero,/Next best spots\s*Vega\s*Red deer · Seen on 1 of the last 14 nights \(2 nights missing\)\s*Little chance\s*Loma\s*Wild boar · Seen on 0 of the last 14 nights \(14 nights missing\)/);
+ assert.match(hero,/Next best spots\s*Vega\s*Little chance\s*Red deer · Seen on 1 of the last 14 nights \(2 nights missing\)\s*Loma\s*Too few nights\s*Wild boar · Seen on 0 of the last 14 nights \(14 nights missing\)/);
  const year=page.locator('#tn-overall-h').locator('..');
  assert.match(await year.innerText(),/Busiest spots over the year\s*MP14-waterhole\s*Red deer · Seen on 75 of 133 nights\s*Charca\s*Wild boar · Seen on 21 of 30 nights\s*Up to a year back, nights with photos only\. Tonight’s plan uses just the last 14 nights\./);
  assert.ok((await year.boundingBox()).y>(await page.locator('.tn-verdict').boundingBox()).y,'tonight first, the year after it');
@@ -150,7 +150,7 @@ const assert=require('node:assert/strict');
  await page.goto(base+'/');
  await page.locator('.tn-verdict-label').waitFor();
  const kept=await page.locator('.tn-verdict').innerText();
- assert.match(kept,/Vega\s*Red deer · Seen on 4 of 40 nights/);assert.doesNotMatch(kept,/· Seen on \d+ of the last/);
+ assert.match(kept,/Vega\s*Little chance\s*Red deer · Seen on 4 of 40 nights/);assert.doesNotMatch(kept,/· Seen on \d+ of the last/);
  assert.equal(await page.locator('#tn-overall-h').count(),0,'and no list of the year');
  assert.equal(await page.locator('#tn-weeks-h').count(),0,'a plan from before the chart has none');
  await page.close();

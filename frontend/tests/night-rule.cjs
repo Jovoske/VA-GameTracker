@@ -14,7 +14,7 @@ const { buildSync } = require('esbuild')
 const built = buildSync({ entryPoints: [path.join(__dirname, '..', 'src', 'night.ts')], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' })
 const mod = { exports: {} }
 new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require)
-const { nightOf, fromEarlierNight, nightBefore, startedSitIsOn, nightLabel, photoHeading, whenSeen, estateStamp } = mod.exports
+const { nightOf, fromEarlierNight, nightBefore, startedSitIsOn, nightLabel, photoHeading, whenSeen, whenShort, estateStamp } = mod.exports
 
 // On each clock-change morning, 05:59 is still the night before and 06:00 is the new one.
 const cases = [
@@ -121,6 +121,14 @@ for (const [iso, label, seen] of heads) {
 assert.notEqual(photoHeading('2026-09-27T08:15:00Z', sun1930).key, photoHeading('2026-09-27T17:00:00Z', sun1930).key)
 assert.equal(photoHeading('2026-09-26T20:00:00Z', sun1930).key, photoHeading('2026-09-26T23:30:00Z', sun1930).key)
 assert.match(photoHeading('2026-09-10T08:00:00Z', sun1930).label, /10/)
+// Under a small photo: the heading's words this past week, just the date before that. The
+// heading of a week ago to the day is still a weekday's; the night before it is a date.
+for (const [iso, short] of [
+  ['2026-09-27T17:00:00Z', 'Tonight'], ['2026-09-27T08:15:00Z', 'Today'], ['2026-09-26T23:30:00Z', 'Last night'],
+  ['2026-09-26T10:00:00Z', 'Yesterday'], ['2026-09-25T00:51:00Z', `${weekday('2026-09-24', 'short')} night`],
+  ['2026-09-21T10:00:00Z', weekday('2026-09-21', 'long')], ['2026-09-21T02:00:00Z', whenSeen('2026-09-21T02:00:00Z', sun1930)],
+]) assert.equal(whenShort(iso, sun1930), short, iso)
+assert.match(whenShort('2026-09-21T02:00:00Z', sun1930), /^20 Sept?$/)
 // Saved photos are named on the estate's clock, to the second, like the server's.
 assert.equal(estateStamp('2026-09-25T20:05:07Z'), '2026-09-25_22-05-07')
 assert.equal(estateStamp('2026-11-25T20:05:00Z'), '2026-11-25_21-05-00')

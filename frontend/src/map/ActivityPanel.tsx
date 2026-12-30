@@ -1,7 +1,7 @@
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { MoreChip, inFront, useRoomy } from '../components/MoreChip'
-import { useMedia } from '../hooks'
+import { MoreChip, inFront } from '../components/MoreChip'
+import { useMedia, useRoomy } from '../hooks'
 import { t } from '../i18n'
 import { PARTS, PERIODS, circleRadius, legendSizes, rateWords, type Activity, type ActivityCamera, type ActivityFilters } from './activity'
 

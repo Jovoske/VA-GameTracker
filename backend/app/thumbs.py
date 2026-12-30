@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 
 from PIL import Image as PImage
-from PIL import ImageOps
+from PIL import ImageOps, UnidentifiedImageError
 
 from app import media
 from app.core.config import settings
@@ -24,6 +24,19 @@ from app.core.config import settings
 # several MB on the estate's weak signal.
 THUMB_WIDTH = 320
 THUMB_QUALITY = 70
+
+
+def photo_size(path: str | None) -> tuple[int, int] | None:
+    """A photo's own width and height in pixels, from the first bytes of its file. None
+    when the file isn't there (now); (0, 0) for one that is no picture. Never raises: no
+    photo is worth less for not knowing."""
+    try:
+        with PImage.open(path) as im:
+            return im.size
+    except UnidentifiedImageError:
+        return 0, 0
+    except Exception:  # not there, locked, or no path at all
+        return None
 
 
 def thumb_path(image_id: uuid.UUID) -> Path:

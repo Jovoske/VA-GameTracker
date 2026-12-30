@@ -9,7 +9,7 @@ import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { ageLabel, api, fromEarlierNight, getFresh, noAnswer, noAnswerWords, peek, peekMe, savedCopy, thumbUrl, whenLabel, whoAmI, type Got, type StaleWhy } from '../api'
 import { useRefetchOnReturn } from '../hooks'
@@ -30,7 +30,7 @@ import { progressWords } from '../map/OfflinePanel'
 import { PickBody, PickHeader } from '../map/PickSheet'
 import { PIN_ICONS, addCallout, declutterLabels, paintBadge, pinsAt, type Pin, type PinRef } from '../map/pins'
 import { StandBody, StandHeader, ZoneBody, ZoneHeader } from '../map/PlaceSheet'
-import ReplayBar from '../map/ReplayBar'
+import ReplayBar, { ReplayApart } from '../map/ReplayBar'
 import ScalePill from '../map/ScalePill'
 import { useActivity } from '../map/useActivity'
 import { useMeasure } from '../map/useMeasure'
@@ -108,6 +108,9 @@ export default function MapPage() {
   // What the cameras show: their photos (the normal map), where the game is, or a
   // night played back. In the address, so a reload or Back comes back to it.
   const [view, setViewState] = useState<View>(() => { const v = params.get('view'); return isView(v) ? v : 'cameras' })
+  // Tonight's "Play last night" opens the replay running. That once: the address loses it
+  // below, so a reload, or Back to here, is a map standing still.
+  const autoplay = useRef(params.get('play') === '1')
   const [replayPhoto, setReplayPhoto] = useState<number | null>(null)
   // Bumped on every choice, even the same pin again, so a close in progress is called off.
   const [selKey, setSelKey] = useState(0)
@@ -516,6 +519,7 @@ export default function MapPage() {
     for (const k of SELECTION_KINDS) next.delete(k)
     if (selected) next.set(selected.kind, selected.id)
     if (view === 'cameras') next.delete('view'); else next.set('view', view)
+    next.delete('play')
     if (next.toString() !== current.toString()) setParams(next, { replace: true })
   }, [selected, view, setParams])
 
@@ -568,26 +572,6 @@ export default function MapPage() {
     }
   }, [ready, data, cameras, seenTick])
 
-  // Activity and Replay: every placed camera in view above the docked bar, with room
-  // round each for its circle or its photo (a photo pops up above its camera).
-  const placedKey = (data ? camerasInView(data, cameras) : cameras.filter(c => validLngLat(c.lon, c.lat))).map(c => `${c.id}:${c.lon},${c.lat}`).join('|')
-  useEffect(() => {
-    const instance = map.current
-    if (!instance || !ready || view === 'cameras' || !placedKey) return
-    const frame = requestAnimationFrame(() => {
-      instance.resize()
-      const pts = placedKey.split('|').map(p => p.split(':')[1].split(',').map(Number) as LngLat)
-      const { clientWidth: w, clientHeight: h } = instance.getCanvas()
-      if (w < 120 || h < 80) return // a sliver of map: leave it where it is
-      // Photos pop up above their cameras in Replay, so more room there; a small
-      // map gives up some of it rather than zoom out to nothing.
-      const side = Math.min(view === 'replay' ? 96 : 64, w * .2)
-      const padding = { top: Math.min(view === 'replay' ? 96 : 60, h * .25), bottom: Math.min(40, h * .1), left: side, right: Math.max(side, Math.min(72, w * .2)) }
-      instance.fitBounds([[Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1]))], [Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]],
-        { padding: roomFor(instance, padding), maxZoom: 16, duration: 300 })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [view, ready, placedKey])
   // The camera being read stays in sight above its card.
   useEffect(() => {
     if (view !== 'activity' || !pickedId) return
@@ -792,7 +776,34 @@ export default function MapPage() {
   // Activity and Replay dock their controls under the map; a sheet opened over the
   // map (a camera, the Map sheet) puts them away until it closes.
   const modeBar = view !== 'cameras' && !editing && !sheet
-  const replay = useReplay(mapObj, ready, view === 'replay', modeBar, cameras, setReplayPhoto)
+  const inView = useMemo(() => data ? camerasInView(data, cameras) : cameras.filter(c => validLngLat(c.lon, c.lat)), [data, cameras])
+  const replay = useReplay(mapObj, ready, view === 'replay', modeBar, inView, setReplayPhoto, autoplay)
+  // Activity and Replay: every placed camera in view above the docked bar, with room
+  // round each for its circle or its photo (a photo pops up above its camera). A night's
+  // replay goes closer, to the cameras that saw something: a camera far from the others
+  // would shrink the rest to one heap. Until the night is here the map stays as it is.
+  const cameThere = view === 'replay' ? inView.filter(c => replay.visits.some(v => v.camera_id === c.id)) : []
+  // The cameras without a place here show their visits at the map's edge: room for those.
+  const edge = view === 'replay' && replay.offMap > 0
+  const placedKey = view === 'replay' && !replay.data ? '' : (cameThere.length ? cameThere : inView).map(c => `${c.id}:${c.lon},${c.lat}`).join('|')
+  useEffect(() => {
+    const instance = map.current
+    if (!instance || !ready || view === 'cameras') return
+    const frame = requestAnimationFrame(() => {
+      instance.resize()
+      if (!placedKey) return
+      const pts = placedKey.split('|').map(p => p.split(':')[1].split(',').map(Number) as LngLat)
+      const { clientWidth: w, clientHeight: h } = instance.getCanvas()
+      if (w < 120 || h < 80) return // a sliver of map: leave it where it is
+      // Photos pop up above their cameras in Replay, so more room there; a small
+      // map gives up some of it rather than zoom out to nothing.
+      const side = Math.min(view === 'replay' ? 96 : 64, w * .2)
+      const padding = { top: Math.min(view === 'replay' ? 96 : 60, h * .25), bottom: Math.min(!edge ? 40 : w > 640 ? 72 : 200, h * (edge ? .55 : .1)), left: side, right: Math.max(side, Math.min(72, w * .2)) }
+      instance.fitBounds([[Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1]))], [Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]],
+        { padding: roomFor(instance, padding), maxZoom: view === 'replay' ? 15 : 16, duration: 300 })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [view, ready, placedKey, edge])
   function setView(next: View) {
     setViewState(next); setSelected(null); setPick(null); setSettingsOpen(false); setReplayPhoto(null); setWindOpen(false)
     if (next !== 'activity') act.pick(null)
@@ -906,7 +917,8 @@ export default function MapPage() {
                 : <button type="button" onClick={() => { choose(null); setSettingsOpen(true); setSnap('full') }}>{t('mapPage.placeThem')}</button>}
             </span>}
           </div>}
-          {far.length > 0 && admin && !farNoted && !sheet && !editing && <div className="map-pill map-pill--empty" role="status">
+          {/* Not over a night being played: its visits there are named at the map's edge. */}
+          {far.length > 0 && admin && !farNoted && !sheet && !editing && view !== 'replay' && <div className="map-pill map-pill--empty" role="status">
             <span>{t('mapPage.farOff', { count: far.length, names: fmtList(far.map(f => f.camera.name)) })}</span>
             <span className="map-pill-actions">
               <button type="button" onClick={() => { if (far.length === 1) choose({ kind: 'camera', id: far[0].camera.id }); else { choose(null); setSettingsOpen(true); setSnap('full') } }}>{far.length === 1 ? t('mapPage.move', { name: far[0].camera.name }) : t('mapPage.placeThem')}</button>
@@ -928,6 +940,7 @@ export default function MapPage() {
           {view === 'replay' && replay.data && !replay.visits.length && <div className="map-pill map-pill--empty" role="status"><span>{t('mapPage.nothingCame')}</span></div>}
         </div>
         {!ready && <div className="map-loading" role="status">{t('mapPage.loadingMap')}</div>}
+        {modeBar && view === 'replay' && <ReplayApart replay={replay} cameras={cameras} />}
         {modeBar && view === 'activity' && act.picked && act.data && <ActivityCard camera={act.picked} data={act.data}
           onOpen={() => openCameraSheet(act.picked!.camera_id)} onClose={() => act.pick(null)} onHeight={onSheetHeight} />}
 

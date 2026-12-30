@@ -8,6 +8,7 @@ from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.api.routes_photos import last_taken_first
 from app.api.visibility import VISIBLE_SIGHTING
 from app.core.db import get_db
 from app.forecasting.insights import compute_insights
@@ -117,7 +118,7 @@ def class_images(
                 "camera": r.name,
                 "group_size": r.group_size,
             }
-            for r in rows
+            for r in last_taken_first(db, rows, more)
         ],
         "next_before": rows[-1].captured_at if more else None,
         "next_before_id": str(rows[-1].id) if more else None,

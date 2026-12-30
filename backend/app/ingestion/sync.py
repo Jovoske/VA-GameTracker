@@ -31,7 +31,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import geo, jobs, media
+from app import geo, jobs, media, thumbs
 from app.core.config import settings
 from app.core.db import error_name
 from app.core.logging import failure, get_logger
@@ -200,6 +200,7 @@ def _store_file(estate_id, camera: Camera, image: Image, data: bytes) -> None:
             os.unlink(temporary)
     image.original_path = media.stored(path)
     image.file_hash = hashlib.sha256(data).hexdigest()
+    image.width, image.height = thumbs.photo_size(path) or (None, None)
 
 
 def _stored(estate_id, camera: Camera, image: Image, data: bytes) -> bool:

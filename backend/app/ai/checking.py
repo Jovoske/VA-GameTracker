@@ -46,7 +46,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, case, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import jobs, thumbs
+from app import jobs, media, thumbs
 from app.ai import empty_filter, species
 from app.ai.detector import DETECT_CONF, detect, detect_animals, split
 from app.core.config import settings
@@ -71,6 +71,10 @@ RUN_BUDGET = timedelta(minutes=int(os.environ.get("AI_MINUTES_PER_RUN", "10")))
 RESCAN_DAYS = 30
 RESCAN_PER_RUN = 100
 RESCAN_HOURS = range(8, 16)
+
+# SPYPOINT photos stored before their own size was (note_sizes): the start of this many
+# files is read each run, a second's work, until they are all done.
+SIZES_PER_RUN = 500
 
 _HAS_DETECTION = exists().where(Detection.image_id == Image.id)
 
@@ -152,6 +156,23 @@ def let_through_missing(db: Session) -> int:
     ).all()
     for image in images:
         empty_filter.scan_image(db, image)
+    db.commit()
+    return len(images)
+
+
+def note_sizes(db: Session) -> int:
+    """The size of photos stored without it, from their files, newest first. A sighting's
+    boxes are in the photo's own pixels, so only with its size do they say where in it the
+    animals stand (grouping.animals_box). No model needed."""
+    images = db.scalars(
+        select(Image).where(
+            Image.width.is_(None), Image.original_path.isnot(None), _HAS_DETECTION,
+        ).order_by(Image.captured_at.desc()).limit(SIZES_PER_RUN)
+    ).all()
+    for image in images:
+        size = thumbs.photo_size(media.resolve(image.original_path))
+        if size:
+            image.width, image.height = size
     db.commit()
     return len(images)
 
@@ -315,6 +336,7 @@ def check_photos(db: Session, *, limit: int | None = None, budget: timedelta | N
     result: dict = {"checked": 0, "empty": 0, "animal": 0, "by_species": {}, "failed": 0,
                     "given_up": 0, "rescanned": 0, "found_on_rescan": 0}
     result["no_file"] = let_through_missing(db)
+    note_sizes(db)
 
     ids = list(db.scalars(
         select(Image.id).where(WAITING).order_by(Image.captured_at.desc()).limit(limit)

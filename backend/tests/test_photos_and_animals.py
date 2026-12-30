@@ -81,11 +81,12 @@ def _camera(db, estate, name="Charca"):
 
 
 def _photo(db, cam, at, species=("wild_boar",), *, empty=False, sex="unknown",
-           group_type=None, conf=0.8, embedding=None, commit=True):
+           group_type=None, conf=0.8, embedding=None, commit=True, **source):
     """One frame. `species` are its sightings; () an animal nobody named; `empty`
-    the detector's verdict (None: not checked yet)."""
+    the detector's verdict (None: not checked yet); `source` what the camera's maker or
+    the receiver said of it (received_at, spypoint_photo_id)."""
     img = Image(camera_id=cam.id, captured_at=at, original_path="p.jpg", is_empty_frame=empty,
-                processed_at=None if empty is None else at)
+                processed_at=None if empty is None else at, **source)
     db.add(img)
     db.flush()
     for sid in species:
@@ -132,6 +133,61 @@ def test_every_frame_of_a_burst_is_reached_across_a_page_break(client, db_sessio
     # Newest first, and the burst's frames in id order within their minute.
     times = [p["captured_at"] for p in got]
     assert times == sorted(times, reverse=True)
+
+
+def _shuffled_burst(db, cam, at, n, source):
+    """`n` photos stamped one moment, taken in the order of the list returned, their
+    random ids in another order than that."""
+    for _ in range(20):
+        burst = [_photo(db, cam, at, commit=False, **source(i)) for i in range(n)]
+        ids = [p.id for p in burst]
+        if ids not in (sorted(ids), sorted(ids, reverse=True)):
+            db.commit()
+            return [str(i) for i in ids]
+        db.rollback()
+    raise AssertionError("twenty bursts in id order")
+
+
+@pytest.mark.parametrize("source", [
+    lambda i: {"received_at": NIGHT + timedelta(seconds=20 * i)},             # Suntek, by email
+    lambda i: {"spypoint_photo_id": f"66f1c0de000000000000{i:04x}"},          # SPYPOINT's own id
+    lambda i: {"nordic_photo_id": str(998 + i)},                              # 998 … 1002
+], ids=["arrival", "spypoint", "nordic"])
+def test_a_burst_with_one_time_comes_in_the_order_it_was_taken(client, db_session, estate, source):
+    """Suntek stamps minutes: a burst's photos share one time, and by their random ids
+    the boar walked backwards. Every list has the last one taken first."""
+    _, headers = _user(db_session, estate)
+    cam = _camera(db_session, estate)
+    after = str(_photo(db_session, cam, NIGHT + timedelta(minutes=5)).id)
+    before = str(_photo(db_session, cam, NIGHT - timedelta(minutes=5)).id)
+    burst = _shuffled_burst(db_session, cam, NIGHT, 5, source)
+    want = [after, *reversed(burst), before]
+
+    assert [p["image_id"] for p in _feed(client, headers)] == want
+    strip = client.get(f"/api/cameras/{cam.id}/images", headers=headers).json()
+    assert [p["id"] for p in strip] == want
+    gallery = client.get("/api/species/wild_boar/photos", headers=headers).json()
+    assert [p["image_id"] for p in gallery["items"]] == want
+    makeup = client.get("/api/insights/class?key=wild_boar", headers=headers).json()
+    assert [p["image_id"] for p in makeup["items"]] == want
+
+    # A page break inside the burst: nothing lost, nothing twice, on any page size.
+    for limit in range(1, 8):
+        got = [p["image_id"] for p in _feed(client, headers, limit=limit)]
+        assert sorted(got) == sorted(want), f"limit {limit}"
+
+
+def test_a_photo_says_where_its_animals_stand(client, db_session, estate):
+    """So a small copy can show the deer at the photo's edge, not the tree in its middle."""
+    _, headers = _user(db_session, estate)
+    cam = _camera(db_session, estate)
+    known = _photo(db_session, cam, NIGHT, width=1920, height=1080)
+    seen = db_session.scalar(select(Detection).where(Detection.image_id == known.id))
+    seen.bbox = {"boxes": [{"confidence": 0.9, "bbox": [0, 540, 480, 810]}]}
+    db_session.commit()
+    _photo(db_session, cam, NIGHT - timedelta(hours=2))  # its size isn't known
+    _photo(db_session, cam, NIGHT - timedelta(hours=4), species=())  # nobody named it
+    assert [p["animal_box"] for p in _feed(client, headers)] == [[0.0, 0.5, 0.25, 0.25], None, None]
 
 
 def test_an_older_app_paging_by_time_alone_still_works(client, db_session, estate):
