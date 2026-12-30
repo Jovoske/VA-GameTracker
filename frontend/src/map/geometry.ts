@@ -54,7 +54,7 @@ export type MapData = {
   conditions: {
     wind_dir_deg: number | null; wind_speed_kmh: number | null
     // What the wind bar, the stands and the shading are judged for, and tonight's sunset.
-    wind_at_local?: string; wind_now?: boolean; sunset_local?: string | null; sunset?: string | null
+    wind_at?: string; wind_at_local?: string; wind_now?: boolean; sunset_local?: string | null; sunset?: string | null
     forecast_fetched_at?: string | null; forecast_stale?: boolean
   }
   airflow: { source: string; wind_dir_deg: number | null; wind_speed_kmh: number | null; text?: string; confidence?: string }

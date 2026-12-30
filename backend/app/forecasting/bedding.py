@@ -25,7 +25,9 @@ own sequence of visits (activity.usual_paths).
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
+from functools import lru_cache
 
 import numpy as np
 from sqlalchemy import select
@@ -47,6 +49,9 @@ BEDDING_RELEVANT_M = 1500.0
 
 # Points along a plume's middle line, the first at the stand: every 20 to 35 m.
 PLUME_POINTS = 25
+
+# Squares along each side of the ground that is judged round the bedding.
+GROUND_STEPS = 26
 
 
 def bedding_zones(db: Session) -> list[Zone]:
@@ -278,8 +283,48 @@ def stand_wind_report(
     }
 
 
+def _outlines(zones: list[Zone]) -> str:
+    return json.dumps([z.polygon for z in zones], sort_keys=True)
+
+
+@lru_cache(maxsize=8)
+def _ground_round(outlines: str, steps: int) -> list[tuple[float, float, float]]:
+    """The squares of ground round the bedding (`_outlines`) that get a call, and how far
+    each is from it. The wind has no part in it, so it is worked out once for the outlines
+    rather than for every half hour of the evening."""
+    polygons = json.loads(outlines)
+    b = geo.bounds(polygons)
+    if b is None:
+        return []
+    min_lat, min_lon, max_lat, max_lon = b
+    # Expand the box by roughly the scent range so the useful ground around the
+    # bedding is included, not just the bedding itself.
+    pad_lat = SCENT_RANGE_M / 111_000.0
+    pad_lon = pad_lat * 1.4
+    min_lat, max_lat = min_lat - pad_lat, max_lat + pad_lat
+    min_lon, max_lon = min_lon - pad_lon, max_lon + pad_lon
+
+    ground = []
+    for i in range(steps):
+        for j in range(steps):
+            lat = min_lat + (max_lat - min_lat) * (i + 0.5) / steps
+            lon = min_lon + (max_lon - min_lon) * (j + 0.5) / steps
+            near = min(geo.distance_to_polygon_m(p, lat, lon) for p in polygons)
+            if near > 0:  # standing in the bedding is not a "spot", safe or otherwise
+                ground.append((lat, lon, near))
+    return ground
+
+
+def squares(db: Session) -> list[tuple[float, float]]:
+    """Where safe_ground's squares can be, as its cells give their places."""
+    zones = [z for z in bedding_zones(db) if _zone_point(z)]
+    return [(round(lat, 6), round(lon, 6))
+            for lat, lon, _ in _ground_round(_outlines(zones), GROUND_STEPS)] if zones else []
+
+
 def safe_ground(
-    db: Session, *, wind_dir_deg: float | None, wind_speed_kmh: float | None, steps: int = 26,
+    db: Session, *, wind_dir_deg: float | None, wind_speed_kmh: float | None,
+    steps: int = GROUND_STEPS,
     cloud_pct: float | None = None, when: datetime | None = None,
 ) -> dict:
     """Grid of ground where scent would not reach bedding tonight.
@@ -308,25 +353,9 @@ def safe_ground(
     if air is None and probe["source"] == "unknown":
         return nothing
 
-    b = geo.bounds([z.polygon for z in zones])
-    if b is None:
+    ground = _ground_round(_outlines(zones), steps)
+    if not ground:
         return {"status": "no_bedding", "cells": [], "note": t("bedding.draw")}
-    min_lat, min_lon, max_lat, max_lon = b
-    # Expand the box by roughly the scent range so the useful ground around the
-    # bedding is included, not just the bedding itself.
-    pad_lat = SCENT_RANGE_M / 111_000.0
-    pad_lon = pad_lat * 1.4
-    min_lat, max_lat = min_lat - pad_lat, max_lat + pad_lat
-    min_lon, max_lon = min_lon - pad_lon, max_lon + pad_lon
-
-    ground = []
-    for i in range(steps):
-        for j in range(steps):
-            lat = min_lat + (max_lat - min_lat) * (i + 0.5) / steps
-            lon = min_lon + (max_lon - min_lon) * (j + 0.5) / steps
-            near = min(geo.distance_to_polygon_m(z.polygon, lat, lon) for z in zones)
-            if near > 0:  # standing in the bedding is not a "spot", safe or otherwise
-                ground.append((lat, lon, near))
     lats, lons, nears = (np.array(v) for v in zip(*ground, strict=True))
 
     # The same air and the same plume a stand placed there would be judged by, so the

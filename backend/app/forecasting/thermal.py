@@ -62,8 +62,9 @@ BENT_DEG, BENT_SHARE = 20.0, 0.15
 _guard = threading.Lock()
 _ground: tuple[tuple, Ground] | None = None
 _airs: OrderedDict[tuple, Air] = OrderedDict()
-# An evening of the week for every stand is 56 moments, asked for stand by stand.
-KEEP_AIRS = 64
+# An evening of the week for every stand is 56 moments, asked for stand by stand, and the
+# map's own evening (evening.py) some 20 more.
+KEEP_AIRS = 96
 
 
 def _the_ground(db: Session) -> tuple[tuple, Ground] | None:

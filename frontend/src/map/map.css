@@ -67,7 +67,7 @@
 .map-wind-why p { margin: 0 0 var(--s-2); }
 .map-wind-why p.map-caveat { margin-bottom: var(--s-3); }
 
-.map-stage { position: relative; flex: 1; min-height: 320px; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
+.map-stage { --time-h: 0px; position: relative; flex: 1; min-height: 320px; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
 .map-canvas-wrap { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 /* Doubled class: maplibre-gl.css loads later and sets .maplibregl-map to position: relative. */
 .map-canvas-wrap .map-canvas { position: absolute; inset: 0; background: var(--surface-2); }
@@ -81,7 +81,7 @@
    bottom sheet. Both step aside when the sheet is pulled up tall. */
 .map-fabs { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: var(--s-2); transition: bottom var(--d-base) var(--ease-out), opacity var(--d-fast) var(--ease-out); }
 .map-fabs--right { top: var(--s-3); right: var(--s-3); }
-.map-fabs--left { left: var(--s-3); bottom: calc(var(--sheet-h, 0px) + var(--s-3)); }
+.map-fabs--left { left: var(--s-3); bottom: calc(var(--sheet-h, 0px) + var(--time-h) + var(--s-3)); }
 .map-canvas-wrap:has(.bsheet[data-dragging]) .map-fabs { transition: none; }
 .map-stage[data-sheet='tall'] .map-fabs { opacity: 0; visibility: hidden; }
 .map-fab, .map-fab-stack { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow); }
@@ -107,11 +107,45 @@
 .map-fab.is-turned .map-north-n { fill: var(--accent); }
 
 /* Scale: a ruler lying on the map, beside the tools on the left. */
-.map-scale { position: absolute; z-index: 2; left: calc(var(--s-3) + 48px + var(--s-3)); bottom: calc(var(--sheet-h, 0px) + var(--s-4)); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: var(--fs-micro); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 1px 2px var(--bg); pointer-events: none; white-space: nowrap; transition: bottom var(--d-base) var(--ease-out), opacity var(--d-fast) var(--ease-out); }
+.map-scale { position: absolute; z-index: 2; left: calc(var(--s-3) + 48px + var(--s-3)); bottom: calc(var(--sheet-h, 0px) + var(--time-h) + var(--s-4)); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: var(--fs-micro); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 1px 2px var(--bg); pointer-events: none; white-space: nowrap; transition: bottom var(--d-base) var(--ease-out), opacity var(--d-fast) var(--ease-out); }
 .map-scale i { display: block; height: 6px; border: 1.5px solid var(--text); border-top: 0; filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 1px 2px var(--bg)); }
 .map-canvas-wrap:has(.bsheet[data-dragging]) .map-scale { transition: none; }
 /* Activity and Replay dock their bar and photos down there: the ruler goes to the top. */
 .map-stage[data-view] .map-scale { top: var(--s-3); bottom: auto; left: var(--s-4); }
+
+/* ── the time slider ── the evening as one strip of light, afternoon to night, with the
+   hour in the thumb. The tools beside the map stand on it; it rides on a stand's sheet. */
+.map-stage[data-time] { --time-h: 76px; }
+/* The wind's words run to a second line at some hours: the glass holds still for them. */
+@media (max-width: 420px) and (min-width: 375px) { .map-stage[data-time] .map-windbar { min-height: 88px; } }
+.map-page .maplibregl-ctrl-bottom-right { transition: bottom var(--d-base) var(--ease-out); }
+.map-stage[data-time] .maplibregl-ctrl-bottom-right { bottom: var(--time-h); }
+.wind-time { position: absolute; z-index: 3; left: var(--s-3); right: var(--s-3); bottom: calc(var(--sheet-h, 0px) + var(--s-3)); height: 64px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; padding: 0 var(--s-1); border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow); animation: wind-time-in .4s var(--ease-out) backwards; transition: bottom var(--d-base) var(--ease-out), opacity var(--d-fast) var(--ease-out), visibility var(--d-fast); }
+@keyframes wind-time-in { from { opacity: 0; transform: translateY(12px); } }
+.map-canvas-wrap:has(.bsheet[data-dragging]) .wind-time { transition: none; }
+.map-stage[data-sheet='tall'] .wind-time { opacity: 0; visibility: hidden; }
+.wind-time-btn { width: 44px; height: 48px; margin-bottom: 8px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity var(--d-base) var(--ease-out), background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out); }
+.wind-time-btn:not(:disabled):active { transform: scale(.9); background: rgb(255 255 255 / .1); }
+.wind-time-btn:disabled { opacity: .28; cursor: default; }
+/* The whole height takes the thumb; the strip itself is slim. */
+.wind-time-slide { position: relative; flex: 1; min-width: 0; height: 64px; padding: 0 27px; border-radius: 16px; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.wind-time-slide:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.wind-time-track { position: relative; height: 100%; --day: color-mix(in srgb, var(--sand) 82%, var(--text)); --glow: color-mix(in srgb, var(--warn) 62%, var(--wind)); --dark: color-mix(in srgb, var(--camera) 46%, var(--bg)); }
+.wind-time-light { position: absolute; top: 24px; left: -10px; right: -10px; height: 6px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); background: linear-gradient(90deg, var(--day) calc(var(--set) - var(--hour) * 1.6), var(--glow) var(--set), var(--dark) calc(var(--set) + var(--hour) * 1.2), var(--dark) calc(var(--rise) - var(--hour) * 1.2), var(--glow) var(--rise), var(--day) calc(var(--rise) + var(--hour) * 1.6)); }
+.wind-time-sun { position: absolute; top: 7px; margin-left: -7px; color: var(--glow); }
+/* The sit, where the rest of the app judges. */
+.wind-time-sit { position: absolute; top: 20px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: var(--text); }
+/* The open stand's evening: its verdict, moment by moment. */
+.wind-time-verdict { position: absolute; top: 33px; height: 3px; background: rgb(255 255 255 / .16); animation: wind-time-line .3s var(--ease-out) backwards; }
+@keyframes wind-time-line { from { opacity: 0; } }
+.wind-time-hour { position: absolute; top: 44px; transform: translateX(-50%); font-size: var(--fs-micro); line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.wind-time-thumb { position: absolute; top: 13px; width: 52px; height: 28px; margin-left: -26px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: var(--text); color: var(--bg); font-size: var(--fs-caption); font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1px rgb(0 0 0 / .25), 0 3px 10px rgb(0 0 0 / .45); transition: left .28s var(--ease-out), transform .28s var(--ease-spring); }
+/* Under a finger it keeps up with it, and stands clear of it. */
+.wind-time[data-held] .wind-time-thumb { transition: transform .28s var(--ease-spring); transform: translateY(-5px) scale(1.14); }
+/* A short phone with a stand open: the slider takes the room of the tools it would lie on. */
+@media (max-height: 640px) and (max-width: 640px) { .map-stage[data-time][data-sheet='open'] :is(.map-fabs--left, .map-fab-stack, .map-scale) { opacity: 0; visibility: hidden; } }
+/* The smallest phones: every other hour. */
+@media (max-width: 374px) { .wind-time-hour:nth-of-type(even) { display: none; } }
 
 /* One column for everything the map has to say: load errors, the tile banner, the
    measurement, "Saved.". Each is a floating card: the words, then its action. */
@@ -400,11 +434,15 @@
   /* The tools on the left too: a column would run up under the wind. */
   .map-fabs--left { flex-direction: row; }
   .map-scale { left: 128px; }
+  /* And the slider beside them, not under. */
+  .map-stage[data-time] .map-fabs--left { bottom: calc(var(--sheet-h, 0px) + var(--s-3)); }
+  .map-stage[data-time] .map-scale { left: var(--s-4); }
+  .wind-time { left: 128px; }
   .map-fab-stack .map-fab + .map-fab::before { top: 12px; bottom: 12px; left: auto; right: 0; width: 1px; height: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bsheet, .map-fabs, .map-fab, .map-fab > svg, .map-scale, .wind-ring, .wind-air, .map-wind-more, .map-wind-chevron, .map-pin-icon, .zone-tag > span, .msheet-bar i { transition: none; }
-  .wind-hud, .wind-stream, .map-pill, .map-pin.is-selected::before, .map-pin.is-landing .map-pin-icon, .map-pin.is-landing .map-callout, .me-dot::before { animation: none; }
+  .bsheet, .map-fabs, .map-fab, .map-fab > svg, .map-scale, .wind-time, .wind-time-thumb, .wind-time[data-held] .wind-time-thumb, .maplibregl-ctrl-bottom-right, .wind-ring, .wind-air, .map-wind-more, .map-wind-chevron, .map-pin-icon, .zone-tag > span, .msheet-bar i { transition: none; }
+  .wind-hud, .wind-time, .wind-time-verdict, .wind-stream, .map-pill, .map-pin.is-selected::before, .map-pin.is-landing .map-pin-icon, .map-pin.is-landing .map-callout, .me-dot::before { animation: none; }
   .me-dot::before { display: none; }
 }
 

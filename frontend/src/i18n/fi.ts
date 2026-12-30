@@ -1780,7 +1780,17 @@ const fi: Dict = {
   'mapPage.oldForecast': 'Uudempaa ennustetta ei saatu: tämä on ajalta {time}.',
   'mapPage.flow': 'Vaaleanpunaiset viirut kulkevat tuulen suuntaan, sitä nopeammin mitä kovemmin tuulee. Passista lähtevä vana on sen haju. Napauta passia, niin näet, kuinka kauas se kantaa. Kun oma sijaintisi on näkyvissä, vaalea vana on oma hajusi.',
   'mapPage.flowLand': 'Laskettu maaston muodoista: miten mäet ja laaksot kääntävät ennustettua tuulta, miltä rinteiltä aurinko on jo poistunut ja missä kylmä ilma valuu alas ja kerääntyy. Puita ja pieniä notkoja se ei näe.',
+  'mapPage.slide': 'Siirrä aikaa kartan alla, niin näet, miten tuuli kääntyy illan mittaan. Kun passi on auki, vihreä kertoo, milloin sen haju ei osu makuupaikoille.',
+  'mapPage.slid': 'Kartalla klo {time}: tuuli, jokainen passi ja hajuturvallinen maasto. Muut sivut arvioivat klo {sit}.',
+  'mapPage.slidNow': 'Kartalla klo {time}: tuuli, jokainen passi ja hajuturvallinen maasto. Muut sivut arvioivat tämän hetken.',
   'mapPage.indication': 'Vain suuntaa antava. Maanpinnan tuuli pyörii.',
+
+  // ── the time slider under the map ──
+  'windTime.label': 'Illan kellonaika',
+  'windTime.play': 'Toista ilta',
+  'windTime.back': 'Takaisin klo {time}',
+  'windTime.backNow': 'Takaisin nykyhetkeen',
+
   'mapPage.trying': 'Yritetään…',
   'mapPage.keepThisMap': 'OK, pidä tämä kartta',
   'mapPage.emptyAdmin': 'Kartalla ei vielä ole mitään. Lisää passi tähän ja yhdistä kamerat Asetuksissa.',

@@ -1780,7 +1780,17 @@ const sv: Dict = {
   'mapPage.oldForecast': 'Ingen nyare prognos gick att få: den här är från {time}.',
   'mapPage.flow': 'De rosa strecken driver dit luften går, snabbare när det blåser mer. Plymen från varje pass är dess vittring. Tryck på ett pass för att se hur långt den bär. Med din position på är den ljusa plymen din egen vittring.',
   'mapPage.flowLand': 'Uträknat från terrängens form: hur höjder och dalar böjer den prognostiserade vinden, vilka sluttningar solen har lämnat och var kall luft rinner ner och samlas. Träd och små raviner ser den inte.',
+  'mapPage.slide': 'Dra i tiden under kartan för att se hur vinden vrider under kvällen. Med ett pass öppet är grönt på reglaget när dess vittring missar liggplatserna.',
+  'mapPage.slid': 'Visar kl. {time}: vinden, varje pass och den vittringssäkra marken. De andra sidorna bedömer för kl. {sit}.',
+  'mapPage.slidNow': 'Visar kl. {time}: vinden, varje pass och den vittringssäkra marken. De andra sidorna bedömer för just nu.',
   'mapPage.indication': 'Bara en fingervisning. Vinden nära marken virvlar.',
+
+  // ── the time slider under the map ──
+  'windTime.label': 'Tid på kvällen',
+  'windTime.play': 'Spela upp kvällen',
+  'windTime.back': 'Tillbaka till kl. {time}',
+  'windTime.backNow': 'Tillbaka till nu',
+
   'mapPage.trying': 'Försöker…',
   'mapPage.keepThisMap': 'OK, behåll den här kartan',
   'mapPage.emptyAdmin': 'Inget på kartan än. Lägg till ett pass här och anslut kameror i Inställningar.',

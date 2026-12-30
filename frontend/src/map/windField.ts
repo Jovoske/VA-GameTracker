@@ -17,7 +17,7 @@ export type Air = { bearing: number; speed: number }
 type Known = { at: LngLat; air: Air | null; reach: number }
 export type Field = { grid: WindGrid | null; known: Known[] }
 /** A stand's scent, or your own: the line it follows, how far and how wide it carries. */
-export type Plume = { path: LngLat[]; status: string; speed: number; range: number; half: number; chosen: boolean }
+export type Plume = { id: string; path: LngLat[]; status: string; speed: number; range: number; half: number; chosen: boolean }
 
 // How far from a known place its air still says something: a forecast holds over
 // kilometres, the air running down one slope doesn't.
@@ -94,6 +94,20 @@ export function follow(field: Field, from: LngLat, bearing: number, metres: numb
   return path
 }
 
+/** A plume on its way from one shape to another, `u` of the way: it swings round, the short
+ *  way, and never folds through itself. */
+export function between(a: Plume, b: Plume, u: number): Plume {
+  const mix = (x: number, y: number) => x + (y - x) * u, both = { ...b, speed: mix(a.speed, b.speed), range: mix(a.range, b.range), half: mix(a.half, b.half) }
+  if (a.path.length !== b.path.length) return both
+  const k = Math.cos(b.path[0][1] * Math.PI / 180), path = [b.path[0]]
+  for (let i = 1; i < b.path.length; i++) {
+    const [p, q] = [a, b].map(({ path: l }) => { const x = (l[i][0] - l[i - 1][0]) * k, y = l[i][1] - l[i - 1][1]; return { way: Math.atan2(x, y), long: Math.hypot(x, y) } })
+    const turn = ((q.way - p.way) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI, way = p.way + turn * u, long = mix(p.long, q.long)
+    path.push([path[i - 1][0] + long * Math.sin(way) / k, path[i - 1][1] + long * Math.cos(way)])
+  }
+  return { ...both, path }
+}
+
 /** Every stand's scent as it was judged, and yours (`me`) where the air is known. */
 export function windPlumes(data: MapData, field: Field, chosen?: string, me?: LngLat | null): Plume[] {
   const plumes: Plume[] = []
@@ -101,6 +115,7 @@ export function windPlumes(data: MapData, field: Field, chosen?: string, me?: Ln
     if (!validLngLat(s.lon, s.lat) || !windGeometry(s, data.scent_range_m)) continue
     const range = s.wind.range_m ?? data.scent_range_m, half = s.wind.half_deg ?? 22.5, at: LngLat = [s.lon!, s.lat!]
     plumes.push({
+      id: s.id,
       // An older server, or no hill shape: straight down the wind.
       path: s.wind.path?.length ? s.wind.path : [at, offset(at[1], at[0], s.wind.scent_bearing!, plumeWidth(range, half).length)],
       status: s.wind.status, speed: s.wind.speed_kmh ?? 0, range, half, chosen: s.id === chosen,
@@ -111,7 +126,7 @@ export function windPlumes(data: MapData, field: Field, chosen?: string, me?: Ln
     // How far and how wide the server only works out at stands: the nearest one's will do.
     const near = [...plumes].sort((a, b) => distanceM(a.path[0], me) - distanceM(b.path[0], me))[0]
     const range = near?.range ?? data.scent_range_m, half = near?.half ?? 22.5
-    plumes.push({ path: follow(field, me, air.bearing, plumeWidth(range, half).length), status: 'me', speed: air.speed, range, half, chosen: true })
+    plumes.push({ id: 'me', path: follow(field, me, air.bearing, plumeWidth(range, half).length), status: 'me', speed: air.speed, range, half, chosen: true })
   }
   return plumes
 }

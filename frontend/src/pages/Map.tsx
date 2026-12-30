@@ -19,7 +19,7 @@ import BottomSheet, { type Snap } from '../map/BottomSheet'
 import { CameraBody, CameraHeader } from '../map/CameraSheet'
 import CrosshairEditor, { Crosshair, useMapCenter, type Editing } from '../map/CrosshairEditor'
 import { confirmLeave, hasUnsavedDraft, setUnsavedDraft } from '../map/draftGuard'
-import { directionFrom, downwind, scentTowards, isNewCorner, validLngLat, type Camera, type LikelyPath, type LngLat, type MapData } from '../map/geometry'
+import { directionFrom, downwind, isCall, scentTowards, isNewCorner, validLngLat, type Camera, type LikelyPath, type LngLat, type MapData } from '../map/geometry'
 import { ESTATE_CENTER, addLayers, camerasInView, estateBounds, farCameras, fitEstate, renderBox, renderLayers, renderPaths, roomFor } from '../map/layers'
 import MapFab from '../map/MapFab'
 import MapSheet, { type Unplaced } from '../map/MapSheet'
@@ -33,12 +33,14 @@ import ReplayBar, { ReplayApart } from '../map/ReplayBar'
 import ScalePill from '../map/ScalePill'
 import { useActivity } from '../map/useActivity'
 import { useBedding } from '../map/useBedding'
+import { useEvening } from '../map/useEvening'
 import { useMeasure } from '../map/useMeasure'
 import { useMyPosition } from '../map/useMyPosition'
 import { useReplay } from '../map/useReplay'
 import { useWindFlow } from '../map/useWindFlow'
 import { windField, windPlumes, type Field } from '../map/windField'
 import WindHud from '../map/WindHud'
+import WindTime from '../map/WindTime'
 import '../map/map.css'
 
 /** MapLibre's own words (what a screen reader calls the map, a mark on it, the
@@ -64,6 +66,8 @@ const SAVE_TIMEOUT_MS = 20_000
 // How long a save waits for the map to reload before it lets the drawing bar go.
 const RELOAD_WAIT_MS = 8_000
 const LOAD_TIMEOUT_MS = 30_000
+/** The time slider over the map or a sheet, with the air round it (map.css --time-h). */
+const TIME_BAR_PX = 76
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const freshTiles = () => ({ fails: {} as Record<string, number>, loaded: {} as Record<string, number>, errSinceIdle: 0, okSinceErr: 0 })
 
@@ -207,6 +211,13 @@ export default function MapPage() {
   const pickActivityRef = useRef(act.pick); pickActivityRef.current = act.pick
   const pickedId = act.picked?.camera_id
 
+  // The evening under the time slider: what the map shows is `shown`, the wind of the time
+  // chosen. `data` is tonight as the rest of the app judges it, and what everything that
+  // stays put is drawn from.
+  const [loads, setLoads] = useState(0)
+  const evening = useEvening(data, loads, view === 'cameras' && (prefs.layers.wind || prefs.layers.exposure))
+  const shown = evening.shown
+
   const load = useCallback(async () => {
     const request = ++requestId.current
     const started = Date.now()
@@ -220,7 +231,7 @@ export default function MapPage() {
     if (request !== requestId.current) return
     // A count asked for after the camera was marked seen already knows it.
     for (const [id, at] of seen.current) if (at != null && at < started) seen.current.delete(id)
-    if (tonight.status === 'fulfilled') setData(forTonight(tonight.value))
+    if (tonight.status === 'fulfilled') { setData(forTonight(tonight.value)); setLoads(n => n + 1) }
     if (cams.status === 'fulfilled') setCameras(cams.value.data)
     const stale = [tonight, cams].flatMap(r => r.status === 'fulfilled' && r.value.stale ? [r.value] : [])
     setDataAge(stale.length ? { at: stale.map(g => g.at).sort()[0], why: stale[0].why } : null)
@@ -420,10 +431,10 @@ export default function MapPage() {
 
   useEffect(() => {
     const instance = map.current
-    if (!instance || !ready || !data) return
+    if (!instance || !ready || !data || !shown) return
     // Tonight's wind and scent say nothing about where the game was: off in Activity and Replay.
     const layers = view === 'cameras' ? prefs.layers : { ...prefs.layers, wind: false, exposure: false, routes: false }
-    renderLayers(instance, data, layers, selected?.kind === 'stand' ? selected.id : undefined, selected?.kind === 'zone' ? selected.id : undefined)
+    renderLayers(instance, shown, layers, selected?.kind === 'stand' ? selected.id : undefined, selected?.kind === 'zone' ? selected.id : undefined)
     if (!fitted.current) {
       fitEstate(instance, data, cameras, 0, fitPadding())
       fitted.current = true
@@ -431,23 +442,23 @@ export default function MapPage() {
       // Opened on a camera whose position is far off: the estate stays in view, and its
       // sheet has the way to put it right.
       const off = selected?.kind === 'camera' && farCameras(data, cameras).some(f => f.camera.id === selected.id)
-      if (focus && !off && validLngLat(focus.lon, focus.lat)) reveal(focus.lon as number, focus.lat as number, true)
+      if (focus && !off && validLngLat(focus.lon, focus.lat)) reveal(focus.lon as number, focus.lat as number, true, selected?.kind === 'stand' ? timeRoom : 0)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, data, cameras, prefs.layers, selected, view])
+  }, [ready, data, shown, cameras, prefs.layers, selected, view])
 
   // The wind itself, moving over the ground, and each stand's scent (yours too, with your
   // position on). Off in Activity and Replay, like the rest of tonight's wind.
-  const field = useMemo(() => data ? windField(data, ESTATE_CENTER) : NO_AIR, [data])
+  const field = useMemo(() => shown ? windField(shown, ESTATE_CENTER) : NO_AIR, [shown])
   const chosenStand = selected?.kind === 'stand' ? selected.id : undefined
-  const plumes = useMemo(() => data ? windPlumes(data, field, chosenStand, me.fix ? [me.fix.lng, me.fix.lat] : null) : [], [data, field, chosenStand, me.fix])
+  const plumes = useMemo(() => shown ? windPlumes(shown, field, chosenStand, me.fix ? [me.fix.lng, me.fix.lat] : null) : [], [shown, field, chosenStand, me.fix])
   const windOn = prefs.layers.wind && view === 'cameras'
   // The bedding the chosen stand's scent reaches, lit up while its sheet is open.
   const bedding = useMemo(() => prefs.layers.bedding ? data?.zones.filter(z => z.kind === 'bedding') ?? [] : [], [data, prefs.layers.bedding])
   const reachedIds = useMemo(() => {
-    const wind = windOn && chosenStand ? data?.stands.find(s => s.id === chosenStand)?.wind : undefined
+    const wind = windOn && chosenStand ? shown?.stands.find(s => s.id === chosenStand)?.wind : undefined
     return new Set(wind?.status === 'scent_carries' ? (wind.hit_zones ?? []).flatMap(z => z.zone_id ?? []) : [])
-  }, [data, chosenStand, windOn])
+  }, [shown, chosenStand, windOn])
   const reached = useMemo(() => bedding.filter(z => reachedIds.has(z.id)).map(z => z.polygon), [bedding, reachedIds])
   useWindFlow(mapObj, ready, { on: windOn, streaming: !editing && !measure.on, field, plumes, reached })
   useBedding(mapObj, ready, bedding, selected?.kind === 'zone' ? selected.id : undefined, reachedIds)
@@ -487,16 +498,21 @@ export default function MapPage() {
   }
 
   /** Bring a place into the part of the map the sheet doesn't cover. */
-  function reveal(lon: number, lat: number, always = false) {
+  // The time slider rides on a stand's sheet: room for it, whether or not it is in yet.
+  const timeRoom = view === 'cameras' && (prefs.layers.wind || prefs.layers.exposure) && data?.conditions.wind_at && data.conditions.wind_dir_deg != null ? TIME_BAR_PX : 0
+  const timeRoomRef = useRef(0); timeRoomRef.current = timeRoom
+  function reveal(lon: number, lat: number, always = false, bar = 0) {
     const instance = map.current, stage = stageRef.current
     if (!instance || !stage) return
     const w = stage.clientWidth, h = stage.clientHeight, wide = w >= 641
     const p = instance.project([lon, lat])
     // Room for the pin and its name above the sheet's middle height, clear of the
     // round buttons at the sides, and room above for a camera's photo.
-    const covered = wide ? p.x < 480 && p.y > h * .5 - 90 : p.y > h * .5 - 90
+    const covered = wide ? p.x < 480 && p.y > h * .5 - 90 : p.y > h * .5 - 90 - bar
+    // With the slider over the sheet: halfway from the wind's words down to it.
+    const words = stage.querySelector('.map-windbar')?.getBoundingClientRect(), middle = ((words ? words.bottom - stage.getBoundingClientRect().top : 0) + h * .5 - bar) / 2
     if (!always && !covered && p.x > 72 && p.x < w - 72 && p.y > 176) return
-    instance.easeTo({ center: [lon, lat], zoom: always ? Math.max(16, instance.getZoom()) : instance.getZoom(), offset: wide ? [Math.min(230, w / 4), -h * .1] : [0, -h * .25], duration: always ? 0 : 300 })
+    instance.easeTo({ center: [lon, lat], zoom: always ? Math.max(16, instance.getZoom()) : instance.getZoom(), offset: wide ? [Math.min(230, w / 4), -h * .1] : [0, bar ? middle - h / 2 : -h * .25], duration: always ? 0 : 300 })
   }
   // A bedding area opened: its middle moves clear of its own sheet, as a pin does.
   const openZone = selected?.kind === 'zone' && data ? selected.id : null
@@ -524,11 +540,12 @@ export default function MapPage() {
     // The left needs only half a callout: what the right gives up to the buttons comes
     // off here, so the estate is drawn no smaller than it was.
     const left = right > edge ? Math.max(40, edge - (right - edge)) : edge
-    if (!sheet?.height) return { top, right, bottom: edge, left }
+    const bottom = Math.max(edge, timeRoom && timeRoom + 28)
+    if (!sheet?.height) return { top, right, bottom, left }
     const room = (px: number, span: number) => Math.max(edge, Math.min(Math.round(px) + 24, span - edge - 80))
     return sheet.width < wrap.width - 2
-      ? { top, right, bottom: edge, left: room(sheet.right - wrap.left, wrap.width) }
-      : { top, right, left, bottom: room(wrap.bottom - sheet.top, wrap.height) }
+      ? { top, right, bottom, left: room(sheet.right - wrap.left, wrap.width) }
+      : { top, right, left, bottom: room(wrap.bottom - sheet.top + (selected?.kind === 'stand' ? timeRoom : 0), wrap.height) }
   }
 
   const choose = useCallback((next: Selection | null, sheetSnap: Snap = 'half') => {
@@ -538,7 +555,7 @@ export default function MapPage() {
   const chooseRef = useRef(choose); chooseRef.current = choose
   const select = useCallback((pin: PinRef) => {
     choose({ kind: pin.kind, id: pin.id })
-    reveal(pin.lon, pin.lat)
+    reveal(pin.lon, pin.lat, false, pin.kind === 'stand' ? timeRoomRef.current : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choose])
   const selectRef = useRef(select); selectRef.current = select
@@ -780,10 +797,10 @@ export default function MapPage() {
     } finally { if (alive.current) setTerrainBusy(false) }
   }
 
-  const stand = selected?.kind === 'stand' ? data?.stands.find(s => s.id === selected.id) : null
+  const stand = selected?.kind === 'stand' ? shown?.stands.find(s => s.id === selected.id) : null
   const camera = selected?.kind === 'camera' ? cameras.find(c => c.id === selected.id) : null
   const zone = selected?.kind === 'zone' ? data?.zones.find(z => z.id === selected.id) : null
-  const air = data?.airflow
+  const air = shown?.airflow
   const from = air?.source !== 'unknown' ? air?.wind_dir_deg : null
   const speed = air?.wind_speed_kmh
   // Nothing loaded is not the same as calm air: never state a verdict without the forecast.
@@ -791,7 +808,7 @@ export default function MapPage() {
   const slopes = from == null && air?.source === 'katabatic' ? t('mapPage.downhill') : from == null && air?.source === 'anabatic' ? t('mapPage.uphill') : null
   const windWord = !data ? (loading ? t('common.checking') : t('mapPage.windNotLoaded')) : slopes ?? (from != null ? directionFrom(from) : speed == null ? t('sitWind.no_wind_data') : t('mapPage.tooLight'))
   // Everything on the map is judged for the sit, 45 min after sunset, or now once dark.
-  const cond = data?.conditions
+  const cond = shown?.conditions, sitAt = data?.conditions
   const windAt = !cond ? '' : cond.wind_now ? t('wind.now') : cond.wind_at_local ? t('mapPage.atTime', { time: cond.wind_at_local }) : ''
   const calm = windAt ? t('mapPage.calmAt', { when: windAt }) : t('mapPage.calm')
   const windLabel = slopes ? calm : air?.source === 'katabatic' ? t('mapPage.katabatic', { calm })
@@ -812,6 +829,8 @@ export default function MapPage() {
   // Activity and Replay dock their controls under the map; a sheet opened over the
   // map (a camera, the Map sheet) puts them away until it closes.
   const modeBar = view !== 'cameras' && !editing && !sheet
+  // The time slider, under the map or riding on a stand's sheet: its verdict turns with it.
+  const timeBar = view === 'cameras' && !editing && !measure.on && (!sheet || !!stand) && evening.moments.length > 0
   const inView = useMemo(() => data ? camerasInView(data, cameras) : cameras.filter(c => validLngLat(c.lon, c.lat)), [data, cameras])
   const replay = useReplay(mapObj, ready, view === 'replay', modeBar, inView, setReplayPhoto, autoplay)
   // Activity and Replay: every placed camera in view above the docked bar, with room
@@ -909,7 +928,7 @@ export default function MapPage() {
   return <div className={`map-page${prefs.bigPins ? ' map-page--big-pins' : ''}`}>
     <h1 className="sr-only">{t('nav.map')}</h1>
     <div className="map-stage" ref={stageRef} data-editing={editing ? 'true' : undefined} data-labels={zoom >= LABEL_ZOOM ? 'on' : undefined}
-      data-view={view === 'cameras' ? undefined : view}
+      data-view={view === 'cameras' ? undefined : view} data-time={timeBar ? '' : undefined}
       data-callouts={!prefs.layers.photos || view !== 'cameras' ? undefined : zoom >= CALLOUT_ZOOM ? 'on' : 'dots'}>
       <div className="map-canvas-wrap">
         <div ref={mapEl} className="map-canvas" aria-label={t('mapPage.canvas')} />
@@ -921,11 +940,12 @@ export default function MapPage() {
             scent={from != null ? scentTowards(downwind(from)) : slopes && t('mapPage.ownAir')} open={windOpen} onToggle={() => setWindOpen(v => !v)}>
             {!data && <p>{loading ? t('mapPage.gettingWind') : t('mapPage.windWithMap')}</p>}
             {air?.text && <p>{air.text}</p>}
-            {cond && (cond.wind_now
+            {evening.away && cond?.wind_at_local ? <p>{sitAt?.wind_now ? t('mapPage.slidNow', { time: cond.wind_at_local }) : t('mapPage.slid', { time: cond.wind_at_local, sit: sitAt?.wind_at_local ?? '' })}</p> : cond && (cond.wind_now
               ? <p>{cond.sunset_local && cond.sunset && Date.parse(cond.sunset) <= Date.now() ? t('mapPage.judgedNowSunset', { time: cond.sunset_local }) : t('mapPage.judgedNow')}</p>
               : cond.wind_at_local && <p>{cond.sunset_local ? t('mapPage.judgedForSunset', { time: cond.wind_at_local, sunset: cond.sunset_local }) : t('mapPage.judgedFor', { time: cond.wind_at_local })}</p>)}
             {cond?.forecast_stale && cond.forecast_fetched_at && <p>{t('mapPage.oldForecast', { time: fmtTime(cond.forecast_fetched_at, { timeZone: 'Europe/Madrid' }) })}</p>}
             <p>{t('mapPage.flow')}</p>
+            {evening.moments.length > 0 && <p>{t('mapPage.slide')}</p>}
             {field.grid && <p>{t('mapPage.flowLand')}</p>}
             <p className="map-caveat">{t('mapPage.indication')}</p>
           </WindHud>}
@@ -967,6 +987,7 @@ export default function MapPage() {
             {view === 'replay' && replay.data && !replay.visits.length && <div className="map-pill map-pill--empty" role="status"><span>{t('mapPage.nothingCame')}</span></div>}
           </div>
         </div>
+        {timeBar && <WindTime time={evening} now={!!sitAt?.wind_now} stand={chosenStand} words={[windWord, stand && isCall(stand.wind.status) ? stand.wind.text : ''].filter(Boolean).join('. ')} />}
         {!ready && <div className="map-loading" role="status">{t('mapPage.loadingMap')}</div>}
         {modeBar && view === 'replay' && <ReplayApart replay={replay} cameras={cameras} />}
         {modeBar && view === 'activity' && act.picked && act.data && <ActivityCard camera={act.picked} data={act.data}
