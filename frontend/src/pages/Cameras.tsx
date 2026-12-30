@@ -2,6 +2,7 @@ import type { Icon } from '@phosphor-icons/react'
 import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { CloudSlashIcon } from '@phosphor-icons/react/dist/csr/CloudSlash'
@@ -1180,18 +1181,26 @@ export default function Cameras() {
               {admin && !!c.not_shown?.no_file && (
                 <p className="cam-held">{t('cameras.heldNoFile', { count: c.not_shown.no_file })}</p>
               )}
-              <details className="fold fold--quiet cam-details">
-                <summary>{t('problems.details')}</summary>
-                {working && meters}
-                <dl className="facts">
-                  <div><dt>{t('cameras.lastCheckIn')}</dt><dd>{cap(c.last_report_at ? heardAgo(c.last_report_at) : t('cameras.never'))}</dd></div>
-                  <div><dt>{t('nav.photos')}</dt><dd>{[t('cameras.withAnimals', { n: fmtNumber(animalPhotos) }), unchecked > 0 ? t('cameras.uncheckedN', { n: fmtNumber(unchecked) }) : '', c.empty_count > 0 ? t('cameras.emptyN', { n: fmtNumber(c.empty_count) }) : ''].filter(Boolean).join(', ')}</dd></div>
-                  {c.upload_delay_min != null && <div><dt>{t('cameras.arrive')}</dt><dd>{delayWords(c.upload_delay_min)}</dd></div>}
-                  {c.plan_name ? <div><dt>{t('cameras.planName')}</dt><dd>{c.plan_name}</dd></div> : null}
-                  {c.photo_limit != null && c.cycle_end ? <div><dt>{t('cameras.planRenews')}</dt><dd>{fmtDate(c.cycle_end, { day: 'numeric', month: 'short' })}</dd></div> : null}
-                  {c.model ? <div><dt>{t('cameras.model')}</dt><dd>{c.model}</dd></div> : null}
-                </dl>
-              </details>
+              <div className="cam-foot">
+                {/* Every photo it has, without going along the strip for them. */}
+                {imgs.length > 0 && !hidden && (
+                  <Link className="cam-all" to={`/photos?camera=${encodeURIComponent(c.id)}`} aria-label={`${t('camSheet.seeAll')}: ${c.name}`}>
+                    {t('camSheet.seeAll')}<CaretRightIcon size={16} aria-hidden="true" />
+                  </Link>
+                )}
+                <details className="fold fold--quiet cam-details">
+                  <summary>{t('problems.details')}</summary>
+                  {working && meters}
+                  <dl className="facts">
+                    <div><dt>{t('cameras.lastCheckIn')}</dt><dd>{cap(c.last_report_at ? heardAgo(c.last_report_at) : t('cameras.never'))}</dd></div>
+                    <div><dt>{t('nav.photos')}</dt><dd>{[t('cameras.withAnimals', { n: fmtNumber(animalPhotos) }), unchecked > 0 ? t('cameras.uncheckedN', { n: fmtNumber(unchecked) }) : '', c.empty_count > 0 ? t('cameras.emptyN', { n: fmtNumber(c.empty_count) }) : ''].filter(Boolean).join(', ')}</dd></div>
+                    {c.upload_delay_min != null && <div><dt>{t('cameras.arrive')}</dt><dd>{delayWords(c.upload_delay_min)}</dd></div>}
+                    {c.plan_name ? <div><dt>{t('cameras.planName')}</dt><dd>{c.plan_name}</dd></div> : null}
+                    {c.photo_limit != null && c.cycle_end ? <div><dt>{t('cameras.planRenews')}</dt><dd>{fmtDate(c.cycle_end, { day: 'numeric', month: 'short' })}</dd></div> : null}
+                    {c.model ? <div><dt>{t('cameras.model')}</dt><dd>{c.model}</dd></div> : null}
+                  </dl>
+                </details>
+              </div>
             </article>
           )
         })}

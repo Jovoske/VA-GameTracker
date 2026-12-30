@@ -51,7 +51,8 @@
 .cam-last-seen { margin: 0; font-size: var(--fs-sub); color: var(--text-dim); overflow-wrap: anywhere; }
 /* What it sent that no list shows (an admin's): hidden animals, files not in yet. */
 .cam-held { margin: 0; font-size: var(--fs-sub); color: var(--text-dim); overflow-wrap: anywhere; }
-.cam-held a { color: inherit; text-decoration: underline; }
+/* A thumb's height to tap, without moving the lines around it. */
+.cam-held a { padding: 13px 0; color: inherit; text-decoration: underline; }
 
 /* ── the photos ── a strip that scrolls sideways to the card's edges, its height
    held from the start so the cards below don't move as photos arrive (audit I-08). */
@@ -106,6 +107,11 @@
 
 /* The rest, one tap away. */
 .cam-details > summary { min-height: var(--tap); }
+/* The way to all its photos, on the line of Details. */
+.cam-foot { position: relative; }
+.cam-all { position: absolute; top: 0; right: 0; z-index: 1; display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); font-size: var(--fs-sub); font-weight: 500; color: var(--text-dim); text-decoration: none; }
+.cam-all:active { color: var(--text); }
+@media (hover: hover) { .cam-all:hover { color: var(--text); } }
 .cam-details .facts { margin-bottom: var(--s-1); }
 
 /* Retired, for an admin: one row each, with the way back. */

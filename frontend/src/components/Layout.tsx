@@ -148,7 +148,7 @@ export default function Layout() {
     <div ref={frame} className={['layout', onMap ? 'layout--map' : '', here?.wide ? 'layout--wide' : ''].filter(Boolean).join(' ')}>
       <a className="skip-link" href="#main-content">{t('nav.skip')}</a>
       <header className="appbar">
-        <div className="brand"><BrandMark className="brand-mark" />GameSense</div>
+        <div className="brand"><BrandMark className="brand-mark" /><span className="brand-name">GameSense</span></div>
 
         {/* Tablet: links across the bar. Desktop: the sidebar. On phones the bottom tab bar takes over. */}
         <nav className="topnav" aria-label={t('nav.main')}>

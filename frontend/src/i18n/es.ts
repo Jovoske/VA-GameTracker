@@ -1484,7 +1484,6 @@ const es: Dict = {
   'activity.close': 'Cerrar la actividad, volver a las fotos de las cámaras',
   'activity.part': 'Parte de la noche',
   'activity.which': 'Qué animal',
-  'activity.allAnimals': 'Todos los animales',
   'activity.legend': 'Qué significan los círculos',
   'activity.legendNote': 'Tamaño del círculo: visitas por noche con la cámara funcionando. Las noches que no funcionó quedan fuera.',
   'activity.more': '{n} más',

@@ -332,10 +332,9 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .brand { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--tap); margin-right: var(--s-2); font-size: var(--fs-body); font-weight: 600; letter-spacing: -0.015em; white-space: nowrap; color: var(--text); }
 .brand-mark { width: 22px; height: 22px; flex-shrink: 0; color: var(--accent); }
 
-.topnav { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.topnav::-webkit-scrollbar { display: none; }
+.topnav { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; flex: 1; min-width: 0; }
 .topnav a {
-  display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--tap); padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-width: var(--tap); min-height: var(--tap); padding: 0 8px;
   border-radius: var(--r-ctl); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; color: var(--text-dim);
   transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
 }
@@ -345,6 +344,10 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 /* A tablet's bar has the room for the names but not the icons too. */
 .topnav a svg, .topnav-gap { display: none; }
 .signout { margin-left: auto; flex-shrink: 0; }
+/* Every page by name on a tablet held upright and a phone on its side, where the last
+   three were off to the side: the app's own name and Sign out (it is in Settings) give
+   way to them, and the links wrap before one is hidden. */
+@media (max-width: 1023px) { .appbar .brand-name, .appbar .signout { display: none; } }
 
 .tabbar { display: none; }
 main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
@@ -437,8 +440,8 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
   }
   .brand { margin: 0 0 var(--s-3); padding: 0 12px; font-size: var(--fs-headline); }
   .brand-mark { width: 24px; height: 24px; }
-  .topnav { flex-direction: column; align-items: stretch; gap: 2px; overflow: visible; }
-  .topnav a { padding: 0 12px; font-size: var(--fs-body); }
+  .topnav { flex-flow: column nowrap; align-items: stretch; gap: 2px; }
+  .topnav a { justify-content: flex-start; padding: 0 12px; font-size: var(--fs-body); }
   .topnav a svg { display: block; color: var(--text-faint); }
   .topnav a.active svg { color: var(--accent); }
   .topnav a.active { background: var(--surface-3); }

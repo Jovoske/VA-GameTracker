@@ -1484,7 +1484,6 @@ const nb: Dict = {
   'activity.close': 'Lukk aktiviteten, tilbake til kamerabildene',
   'activity.part': 'Del av natta',
   'activity.which': 'Hvilket dyr',
-  'activity.allAnimals': 'Alle dyr',
   'activity.legend': 'Hva sirklene betyr',
   'activity.legendNote': 'Sirkelstørrelse: besøk per natt kameraet virket. Netter det ikke gjorde det, er holdt utenfor.',
   'activity.more': '{n} til',
