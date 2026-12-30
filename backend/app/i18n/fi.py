@@ -221,8 +221,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "kulkeutuu. Piirrä kartalle, missä eläimet makaavat."
     ),
     "wind.no_stand": (
-        "{reading}. Kameran {camera} lähellä ei ole vielä passia, joten tuulta ei voi arvioida "
-        "paikalle. Arvioi itse."
+        "{reading}. Kameran {camera} lähellä ei ole passia, joten sovellus ei voi sanoa, onko "
+        "tuuli siellä sopiva."
+    ),
+    "wind.off_map": (
+        "{reading}. {camera} on kartalla {km} km päässä alueesta, joten sovellus ei löydä sen "
+        "passia. Siirrä kamera sinne, missä se todella on, niin saat tuulineuvon."
     ),
     "wind.arcs.too_light": (
         "Tuuli {dir} {speed} km/h, liian heikko arvioitavaksi. Termiikki ratkaisee. Tarkista "
@@ -349,7 +353,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "health.no_checkin_for": "Ei yhteydenottoa, viimeksi {day}",
     "health.no_checkin": "Ei vielä yhteydenottoa",
-    "health.photo_limit": "Kuvakrediitit loppu ({count}/{limit})",
+    "health.photo_limit": "Kuvapaketti käytetty ({count}/{limit})",
     "health.battery_low": "Akku vähissä ({pct} %)",
     "health.ok": "Toimii normaalisti",
 
@@ -601,15 +605,15 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "push.update": "{visits}{where} alkaen {since}, viimeisin {last}.",
     "push.summary_title": "{n} uutta havaintoa, {animals} eläintä",
     "push.summary_body": "{names}, viimeisin {when}.",
-    "verdict.best_odds": "Parhaat mahdollisuudet",
-    "verdict.worth_a_look": "Kannattaa katsoa",
-    "verdict.quiet": "Hiljaista",
-    "verdict.no_data": "Liian vähän tietoa",
+    "verdict.best_odds": "Hyvät saumat",
+    "verdict.worth_a_look": "Kohtalaiset saumat",
+    "verdict.quiet": "Heikot saumat",
+    "verdict.no_data": "Liian vähän öitä",
     "plan.wind.clean": "tuuli sopiva",
     "plan.wind.wrong": "tuuli väärä",
     "plan.wind.too_light": "tuuli liian heikko arvioitavaksi",
     "plan.wind.no_forecast": "ei tuuliennustetta",
-    "plan.tonight": "{verdict} tänä iltana",
+    "plan.no_plan": "Ei suunnitelmaa täksi illaksi",
     "plan.sunset": "auringonlasku {time}",
     "plan.no_camera": (
         "Viime öitä on liian vähän tämän illan arvioon. Avaa sovellus, niin näet, mitä kamerat"
@@ -865,8 +869,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "ago.h": "{n} t",
     "ago.d": "{n} pv",
     "feed.seen": {
-        "one": "Nähty {n} kerran 2 viime päivän aikana, viimeksi {ago}.",
-        "other": "Nähty {n} kertaa 2 viime päivän aikana, viimeksi {ago}.",
+        "one": "Nähty {n} kerran, viimeksi {ago}.",
+        "other": "Nähty {n} kertaa, viimeksi {ago}.",
     },
     "feed.battery_title": "{camera}: akku vähissä",
     "feed.battery": "{pct} % jäljellä. Ota paristoja mukaan seuraavalla käynnillä.",
@@ -903,15 +907,16 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "other": "{n} yötä tarkistettu tähän mennessä. Osumatarkkuus näkyy {needed} yön jälkeen.",
     },
     "record.verdict": {
-        "one": "Kun arvio oli ”{verdict}”, eläimiä tuli paikalle {came}/{n} kertaa.",
-        "other": "Kun arvio oli ”{verdict}”, eläimiä tuli paikalle {came}/{n} kertaa.",
+        "one": "{verdict}: eläimiä kävi {came}/{n} kerralla.",
+        "other": "{verdict}: eläimiä kävi {came}/{n} kerralla.",
     },
     "record.beats": (
-        "Sen todennäköisyydet osuivat lähemmäs toteutunutta kuin kunkin kameran tavallinen taso."
+        "Suunnitelma osuu paremmin kuin arvio, joka perustuu vain siihen, kuinka usein kukin "
+        "kamera yleensä näkee eläimiä."
     ),
     "record.no_better": (
-        "Sen todennäköisyydet eivät osuneet lähemmäs toteutunutta kuin kunkin kameran tavallinen "
-        "taso."
+        "Toistaiseksi suunnitelma ei osu paremmin kuin arvio, joka perustuu vain siihen, kuinka "
+        "usein kukin kamera yleensä näkee eläimiä."
     ),
     "record.too_few_each": {
         "one": "{n} yö tarkistettu, liian vähän minkään yksittäisen arvion osalta sanottavaksi.",

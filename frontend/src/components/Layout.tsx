@@ -20,6 +20,7 @@ import { loadMap } from '../mapChunk'
 import { useNewerBuild } from '../serviceWorker'
 import { confirmSignOut } from '../sits'
 import BrandMark from './BrandMark'
+import InstallPrompt from './InstallPrompt'
 import { PageBoundary } from './ErrorBoundary'
 import Welcome, { hideWelcome, showWelcome, useWelcomeOpen } from './Welcome'
 
@@ -181,6 +182,9 @@ export default function Layout() {
           <Outlet />
         </PageBoundary>
       </main>
+
+      {/* On the front page only: elsewhere it would sit on a photo or the map. */}
+      {loc.pathname === '/' && !welcome && <InstallPrompt />}
 
       {/* Phone: thumb-reachable bottom tabs. */}
       <nav className="tabbar" aria-label={t('nav.main')} ref={tabbar}>

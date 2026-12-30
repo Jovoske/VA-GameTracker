@@ -32,6 +32,7 @@ import {
   noAnswer,
   noAnswerWords,
   peek,
+  peekMe,
 } from '../api'
 import ActivityWeeks, { type Activity } from '../components/ActivityWeeks'
 import PhotoFreshness, { type Freshness } from '../components/PhotoFreshness'
@@ -101,6 +102,8 @@ type Forecast = {
   where?: {
     camera: string
     camera_id?: string
+    // The animal its nights are counted for (a newer server sends it).
+    species?: string
     verdict: Verdict
     visits?: number
     photos?: number
@@ -138,14 +141,14 @@ type Alert = { type: string; severity: string; title: string; text: string; came
 type SpeciesOpt = { id: string; common_name: string; huntable: boolean; detections: number }
 
 const hh = (n: number) => String(n).padStart(2, '0') + ':00'
-const hours = (w: Window) => w ? t('tonight.fromTo', { from: w.start ?? hh(w.start_hour), to: w.end ?? hh(w.end_hour) }) : t('tonight.notSeenSit')
+const hours = (w: Window) => w ? t('tonight.hours', { from: w.start ?? hh(w.start_hour), to: w.end ?? hh(w.end_hour) }) : t('tonight.notSeenSit')
 /** Which stand and when the wind line is for: "Puente, for 20:41" or "Puente, now".
  *  Only a call has a time: "isn't on the map yet" is not a verdict for 20:41. */
 const windFor = (w: Wind) => [w.stand, isCall(w.status) && (w.now ? t('wind.now') : w.at_local && t('wind.forTime', { time: w.at_local }))].filter(Boolean).join(', ')
 const estateTime = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
 const visitsOf = (cl: ClassCount) => cl.visits ?? cl.count ?? 0
 /** What a camera saw lately, every night accounted for: "Seen on 6 of the last 14
- *  nights (3 not counted)". `counted` is the nights of them the camera can vouch for;
+ *  nights (3 nights missing)". `counted` is the nights of them the camera can vouch for;
  *  the rest it sent no photos on, or they are not checked yet. A plan kept from before
  *  the ranking counted the last nights says its year. */
 const seenWords = (f: Forecast, n: number, counted: number) => {
@@ -519,13 +522,14 @@ export default function Tonight() {
   // Made before this morning's 06:00: that was an earlier night's plan.
   const old = fromEarlierNight(plan!.at)
   const oldWords = nightOf(plan!.at) === nightOf(Date.now() - 86_400_000) ? t('tonight.madeLastNight') : t('tonight.madeEarlier')
-  const hasNumbers = !!(f.where && f.where.length > 0) || !!f.calibration?.statement || !!d
-  // A camera the Changed line is already about isn't said again under Alerts as
+  // A camera the Changed line is already about isn't said again further down as
   // "quiet" (audit G-23). The server uses one rule for both, so "Nothing changed"
   // never has a quiet camera beside it; a plan kept from earlier (no signal) could,
   // and then the line wins.
   const nothingChanged = f.changed?.kind === 'none' && !!f.changed.text
   const shownAlerts = alerts.filter((a) => !(a.type === 'quiet' && (nothingChanged || (a.camera && a.camera === f.changed?.camera))))
+  const sightings = shownAlerts.filter((a) => a.type === 'sighting')
+  const others = shownAlerts.filter((a) => a.type !== 'sighting')
 
   // The wind at the sit. Wrong, or not judged at all, is a thing to know and goes
   // under the answer as a message; right (or too light to call) is a row under Wind.
@@ -595,9 +599,13 @@ export default function Tonight() {
     main: (
       <>
         <div className="card tn-hero hero-enter" data-in={verdictIn}>
-          <h2 id="tn-verdict-h" className={`badge badge--plain tn-verdict-label${badgeTone(v.tone)}`}>
-            <v.Ico size={18} aria-hidden="true" />{t(v.label)}
-          </h2>
+          <div className="tn-hero-top">
+            {/* An earlier night's plan is not about tonight. */}
+            {r && !old && <span className="tn-eyebrow">{t('tonight.bestSpot')}</span>}
+            <h2 id="tn-verdict-h" className={`badge badge--plain tn-verdict-label${badgeTone(v.tone)}`}>
+              <v.Ico size={18} aria-hidden="true" />{t(v.label)}
+            </h2>
+          </div>
           {r && <p className="tn-place">{r.camera}</p>}
           {(r?.reason ?? f.reason) && <p className="tn-reason">{r ? r.reason : f.reason}</p>}
           {figures.length > 0 && (
@@ -625,6 +633,9 @@ export default function Tonight() {
                   <span>{wind!.text}</span>
                   {windWhen && <span className="tn-when">{windWhen}</span>}
                   {oldForecast && <span className="tn-when">{oldForecast}</span>}
+                  {wind!.status === 'off_map' && r?.camera_id && peekMe()?.role === 'admin' && (
+                    <div className="notice-actions"><Link className="btn btn--secondary btn--small btn--inline" to={`/map?camera=${r.camera_id}`}>{t('tonight.moveIt')}</Link></div>
+                  )}
                 </div>
               </div>
             )}
@@ -661,9 +672,9 @@ export default function Tonight() {
           </>
         )}
 
-        {f.factors && f.factors.length > 0 && (
+        {r && f.factors && f.factors.length > 0 && (
           <>
-            <h3 className="sect tn-sect">{t('tonight.why')}</h3>
+            <h3 className="sect tn-sect">{t('tonight.why', { place: r.camera })}</h3>
             <ul className="group">
               {f.factors.map((fac, i) => {
                 const k = factorOf(fac.impact)
@@ -682,7 +693,7 @@ export default function Tonight() {
 
         {r?.classes && r.classes.length > 0 && (
           <>
-            <h3 className="sect tn-sect">{t('tonight.seenHere')}</h3>
+            <h3 className="sect tn-sect">{t('tonight.seenHere', { place: r.camera, nights: f.lately_nights ?? 14 })}</h3>
             <ul className="group">
               {r.classes.map((cl) => (
                 <li key={cl.label} className="row">
@@ -713,37 +724,33 @@ export default function Tonight() {
             </ul>
           </>
         )}
-
-        {/* What each place is usually like. Tonight above is the last nights only, so a
-            spot that was busy all summer and is empty now is here, not in the answer. */}
-        {f.overall && f.overall.length > 0 && (
-          <>
-            <h3 className="sect tn-sect">{t('tonight.overall')}</h3>
-            <ul className="group">
-              {f.overall.map((o) => (
-                <li key={o.camera_id ?? o.camera} className="row">
-                  <span className="row-main">
-                    <span className="row-label">{o.camera}</span>
-                    <span className="row-sub">{`${o.species} · ${t('tonight.seenOf', { n: o.nights_present, count: o.active_nights })}`}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="group-note">{t('tonight.overallNote', { nights: f.lately_nights ?? 14 })}</p>
-          </>
-        )}
-
-        {r?.caveat && <p className="group-note">{r.caveat}</p>}
-        <p className="group-note tn-foot">
-          {/* Translators can replace text nodes. Remove an owned element on refresh,
-              so React never tries to remove a text node the browser has moved. */}
-          <span>{f.nights_of_data > 0 ? t('tonight.fromNights', { count: f.nights_of_data }) : t('tonight.noNights')}</span>
-          {f.exposure?.note && <span> {f.exposure.note}</span>}
-        </p>
+        {f.exposure?.note && <p className="group-note tn-foot">{f.exposure.note}</p>}
       </>
     ),
     after: (
       <>
+        {/* What came these two days, then the rest of the feed: a flat battery, a camera
+            gone quiet. */}
+        {([['tn-seen-h', 'tonight.seenDays', sightings], ['tn-known-h', 'tonight.neutral', others]] as const).map(([id, title, list]) => list.length > 0 && (
+          <section key={id} className="tn-section" aria-labelledby={id}>
+            <h2 id={id} className="sect tn-sect">{t(title)}</h2>
+            <ul className="group">
+              {list.map((a, i) => {
+                const AlertIcon = ALERT_ICON[a.type] ?? BellIcon
+                return (
+                  <li key={i} className="row">
+                    <span className={iconTone(alertTone(a.severity))}><AlertIcon size={24} aria-hidden="true" /></span>
+                    <span className="row-main">
+                      <span className="row-label">{a.title}</span>
+                      <span className="row-sub">{a.text}</span>
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+
         {/* Where this week stands against the weeks before it, for the animals picked. */}
         {f.activity && f.activity.weeks.length > 0 && (
           <section className={`tn-section${settling ? ' settling' : ''}`} aria-labelledby="tn-weeks-h">
@@ -780,127 +787,119 @@ export default function Tonight() {
           </section>
         )}
 
-        {shownAlerts.length > 0 && (
-          <section className="tn-section" aria-labelledby="tn-alerts-h">
-            <h2 id="tn-alerts-h" className="sect tn-sect">{t('alertsSet.alerts')}</h2>
+        {/* What each place is usually like. The plan above is the last nights only, so a
+            spot that was busy all summer and is empty now is here, not in the answer. */}
+        {f.overall && f.overall.length > 0 && (
+          <section className={`tn-section${settling ? ' settling' : ''}`} aria-labelledby="tn-overall-h">
+            <h2 id="tn-overall-h" className="sect tn-sect">{t('tonight.overall')}</h2>
             <ul className="group">
-              {shownAlerts.map((a, i) => {
-                const AlertIcon = ALERT_ICON[a.type] ?? BellIcon
-                return (
-                  <li key={i} className="row">
-                    <span className={iconTone(alertTone(a.severity))}><AlertIcon size={24} aria-hidden="true" /></span>
-                    <span className="row-main">
-                      <span className="row-label">{a.title}</span>
-                      <span className="row-sub">{a.text}</span>
-                    </span>
-                  </li>
-                )
-              })}
+              {f.overall.map((o) => (
+                <li key={o.camera_id ?? o.camera} className="row">
+                  <span className="row-main">
+                    <span className="row-label">{o.camera}</span>
+                    <span className="row-sub">{`${o.species} · ${t('tonight.seenOf', { n: o.nights_present, count: o.active_nights })}`}</span>
+                  </span>
+                </li>
+              ))}
             </ul>
+            <p className="group-note">{t('tonight.overallNote', { nights: f.lately_nights ?? 14 })}</p>
           </section>
         )}
 
-        {/* ── The numbers, folded away ───────────────── */}
-        {hasNumbers && (
-          <details className="fold tn-details">
-            <summary>{t('weather.showNumbers')}</summary>
-
-            {f.where && f.where.length > 0 && (
-              <section className={settling ? 'settling' : undefined}>
-                <h2 className="sect tn-sect">{t('tonight.everyCamera')}</h2>
-                <div className="tn-wheres">
-                  {f.where.map((w) => {
-                    const wv = verdictOf(w.verdict)
-                    return (
-                      <div key={w.camera_id ?? w.camera} className="card tn-where">
-                        <div className="tn-where-head">
-                          <h3 className="tn-where-name">{w.camera}</h3>
+        {/* ── The detail, folded away, each fold named for what is in it ── */}
+        <div className="tn-folds">
+          {f.where && f.where.length > 0 && (
+            <details className={`fold tn-details${settling ? ' settling' : ''}`}>
+              <summary>{t('tonight.everyCamera')}</summary>
+              <ul className="group">
+                {f.where.map((w) => {
+                  const wv = verdictOf(w.verdict)
+                  const visits = w.classes.reduce((n, cl) => n + visitsOf(cl), 0)
+                  const kinds = w.classes.length === 1 ? w.classes[0].label : w.classes.map((cl) => `${cl.label} ${fmtNumber(visitsOf(cl))}`).join(', ')
+                  return (
+                    <li key={w.camera_id ?? w.camera} className="row tn-where">
+                      <span className="row-main">
+                        <span className="tn-where-top">
+                          <span className="row-label">{w.camera}</span>
                           <span className={`badge${badgeTone(wv.tone)}`}>{t(wv.label)}</span>
-                        </div>
-                        <p className="tn-where-seen">{seenWords(f, w.nights_present, w.active_nights)}</p>
-                        <dl className="facts">
-                          <div><dt>{t('tonight.bestHours')}</dt><dd>{hours(w.best_window)}</dd></div>
-                          {w.classes.map((cl) => (
-                            <div key={cl.label}>
-                              <dt>{cl.label}</dt>
-                              <dd>{t('common.visits', { count: fmtNumber(visitsOf(cl)) })}{cl.photos != null && ` (${t('common.photos', { count: fmtNumber(cl.photos) })})`}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                        {w.classes.length === 0 && <p className="tn-where-none">{t('tonight.noGroup')}</p>}
-                      </div>
-                    )
-                  })}
+                        </span>
+                        <span className="row-sub">{[w.species, seenWords(f, w.nights_present, w.active_nights)].filter(Boolean).join(' · ')}</span>
+                        <span className="row-sub">{w.best_window ? `${t('tonight.bestHours')} ${hours(w.best_window)}` : hours(w.best_window)}</span>
+                        {visits > 0 && <span className="row-sub">{t('common.visits', { count: fmtNumber(visits) })}: {kinds}</span>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className="group-note">{t('tonight.visitIs')}</p>
+            </details>
+          )}
+
+          {f.calibration?.statement && (
+            <details className="fold tn-details">
+              <summary>{t('tonight.howOften')}</summary>
+              {f.calibration.lines && f.calibration.lines.length > 0
+                ? <ul className="group tn-record">{f.calibration.lines.map((line) => <li key={line} className="row">{line}</li>)}</ul>
+                : <p className="card group-pad tn-record-one">{f.calibration.statement}</p>}
+            </details>
+          )}
+
+          {d && (
+            <details className="fold tn-details">
+              <summary>{t('tonight.charts')}</summary>
+            <section>
+              <h2 className="sect tn-sect">{t('tonight.byHour')}</h2>
+              <div className="card group-pad">
+                <div className="tn-bars-y" data-grown={grown}>
+                  {d.by_hour.map((x) => (
+                    <div key={x.hour} title={`${hh(x.hour)}: ${x.count}`}>
+                      <div className={`bar-y${inWindow(x.hour) ? ' tn-bar--best' : ''}`} style={{ height: `${(x.count / maxH) * 100}%`, minHeight: x.count ? 2 : 0 }} />
+                    </div>
+                  ))}
                 </div>
-                <p className="group-note">{t('tonight.visitIs')}</p>
-              </section>
-            )}
+                <div className="tn-bars-x" aria-hidden="true">
+                  {d.by_hour.map((x) => (
+                    <div key={x.hour}>{x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : ''}</div>
+                  ))}
+                </div>
+                {bw && <p className="tn-legend"><span className="tn-swatch" aria-hidden="true" />{t('tonight.bestBand')}</p>}
+              </div>
+            </section>
 
-            {f.calibration?.statement && (
+            <section>
+              <h2 className="sect tn-sect">{t('tonight.byCamera')}</h2>
+              <ul className="card group-pad tn-hbars" data-grown={grown}>
+                {d.by_camera.map((cam) => (
+                  <li key={cam.id ?? cam.name} className="tn-hrow">
+                    <span className="tn-hrow-name">{cam.name}</span>
+                    <span className="tn-hrow-track"><span className="bar-x" style={{ width: `${(cam.sightings / maxCam) * 100}%` }} /></span>
+                    <span className="tn-hrow-n">{fmtNumber(cam.sightings)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {d.by_species.length > 0 && (
               <section>
-                <h2 className="sect tn-sect">{t('tonight.howOften')}</h2>
-                {f.calibration.lines && f.calibration.lines.length > 0
-                  ? <ul className="group tn-record">{f.calibration.lines.map((line) => <li key={line} className="row">{line}</li>)}</ul>
-                  : <p className="card group-pad tn-record-one">{f.calibration.statement}</p>}
+                <h2 className="sect tn-sect">{t('insights.who')}</h2>
+                <ul className="card group-pad tn-hbars" data-grown={grown}>
+                  {d.by_species.slice(0, 8).map((s) => (
+                    <li key={s.species} className="tn-hrow">
+                      <span className="tn-hrow-name">{s.species}</span>
+                      <span className="tn-hrow-track"><span className="bar-x" style={{ width: `${(s.count / maxSp) * 100}%` }} /></span>
+                      <span className="tn-hrow-n">{fmtNumber(s.count)}</span>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
 
-            {d && (
-              <>
-                <section>
-                  <h2 className="sect tn-sect">{t('tonight.byHour')}</h2>
-                  <div className="card group-pad">
-                    <div className="tn-bars-y" data-grown={grown}>
-                      {d.by_hour.map((x) => (
-                        <div key={x.hour} title={`${hh(x.hour)}: ${x.count}`}>
-                          <div className={`bar-y${inWindow(x.hour) ? ' tn-bar--best' : ''}`} style={{ height: `${(x.count / maxH) * 100}%`, minHeight: x.count ? 2 : 0 }} />
-                        </div>
-                      ))}
-                    </div>
-                    <div className="tn-bars-x" aria-hidden="true">
-                      {d.by_hour.map((x) => (
-                        <div key={x.hour}>{x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : ''}</div>
-                      ))}
-                    </div>
-                    {bw && <p className="tn-legend"><span className="tn-swatch" aria-hidden="true" />{t('tonight.bestBand')}</p>}
-                  </div>
-                </section>
-
-                <section>
-                  <h2 className="sect tn-sect">{t('tonight.byCamera')}</h2>
-                  <ul className="card group-pad tn-hbars" data-grown={grown}>
-                    {d.by_camera.map((cam) => (
-                      <li key={cam.id ?? cam.name} className="tn-hrow">
-                        <span className="tn-hrow-name">{cam.name}</span>
-                        <span className="tn-hrow-track"><span className="bar-x" style={{ width: `${(cam.sightings / maxCam) * 100}%` }} /></span>
-                        <span className="tn-hrow-n">{fmtNumber(cam.sightings)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-
-                {d.by_species.length > 0 && (
-                  <section>
-                    <h2 className="sect tn-sect">{t('tonight.byAnimal')}</h2>
-                    <ul className="card group-pad tn-hbars" data-grown={grown}>
-                      {d.by_species.slice(0, 8).map((s) => (
-                        <li key={s.species} className="tn-hrow">
-                          <span className="tn-hrow-name">{s.species}</span>
-                          <span className="tn-hrow-track"><span className="bar-x" style={{ width: `${(s.count / maxSp) * 100}%` }} /></span>
-                          <span className="tn-hrow-n">{fmtNumber(s.count)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-
-                <p className="group-note tn-totals">
-                  {t('tonight.totals', { animals: fmtNumber(d.totals.sightings), empty: fmtNumber(d.totals.empty), nights: fmtNumber(d.totals.nights) })}
-                </p>
-              </>
-            )}
-          </details>
-        )}
+            <p className="group-note tn-totals">
+              {t('tonight.totals', { animals: fmtNumber(d.totals.sightings), empty: fmtNumber(d.totals.empty), nights: fmtNumber(d.totals.nights) })}
+            </p>
+            </details>
+          )}
+        </div>
       </>
     ),
   })

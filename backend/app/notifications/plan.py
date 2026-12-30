@@ -139,6 +139,7 @@ def _wind(db: Session, plan: dict, now: datetime) -> dict | None:
     """The wind verdict for the top camera's stand, for tonight's sit time."""
     if plan.get("wind") is not None or not plan.get("camera_id"):
         return plan.get("wind")
+    from app.estate_area import km_off_estate
     from app.forecasting.conditions import (
         no_stand_verdict,
         release,
@@ -155,18 +156,19 @@ def _wind(db: Session, plan: dict, now: datetime) -> dict | None:
         log.warning("plan_push.weather_failed", error=str(e)[:200])
         cond = {}
     if stand is None:
-        return no_stand_verdict(plan["camera"], cond, now=now)
+        return no_stand_verdict(plan["camera"], cond, now=now,
+                                off_km=km_off_estate(db, plan["camera_id"]))
     return wind_verdict(db, stand, cond, now=now)
 
 
 def compose_plan(plan: dict, sunset: datetime | None) -> tuple[str, str]:
     """(title, body): "▲ Charca · wind right · sunset 19:56" /
-    "Best odds. Wild boar, best 20:40 to 22:10." The answer first; the rest after.
+    "Good chance. Wild boar, best 20:40 to 22:10." The answer first; the rest after.
     In the language being written in: each recipient's (send_daily_plan)."""
     glyph, key = VERDICTS.get(plan.get("verdict") or "NO_DATA", VERDICTS["NO_DATA"])
     label = t(key)
     camera = plan.get("camera")
-    bits = [f"{glyph} {camera}" if camera else f"{glyph} {t('plan.tonight', verdict=label)}"]
+    bits = [f"{glyph} {camera}" if camera else f"{glyph} {t('plan.no_plan')}"]
     wind = WIND.get(((plan.get("wind") or {}).get("status")) or "")
     if camera and wind:
         bits.append(t(wind))

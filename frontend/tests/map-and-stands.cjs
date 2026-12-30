@@ -166,7 +166,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.goto(base+'/map?camera=c2');await page.locator('.bsheet[aria-label="Camera: Track camera"]').waitFor();
  assert.equal(await night('Still checking last night’s photos.'),'Still checking last night’s photos.');
  await page.goto(base+'/map?camera=c1');await page.locator('.bsheet[aria-label="Camera: Valley camera"]').waitFor();
- assert.equal(await night('Last night: Wild boar · 2 visits, Red deer · 1 visit\nOut of photo credits last night, so this may not be everything.'),'Last night: Wild boar · 2 visits, Red deer · 1 visit\nOut of photo credits last night, so this may not be everything.');
+ assert.equal(await night('Last night: Wild boar · 2 visits, Red deer · 1 visit\nIts photo plan ran out last night, so this may not be everything.'),'Last night: Wild boar · 2 visits, Red deer · 1 visit\nIts photo plan ran out last night, so this may not be everything.');
  // R2BE-1: photos the AI gave up on are not "nothing on camera": a broken AI read as a quiet night.
  cameras[1].last_night_status='unreadable';cameras[0].last_night_status='unreadable';
  await page.goto(base+'/map?camera=c2');await page.locator('.bsheet[aria-label="Camera: Track camera"]').waitFor();
@@ -176,8 +176,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  cameras[1].last_night_status='blind';cameras[1].health={...ok,status:'offline',producing:false};cameras[1].last_report_at=new Date(Date.now()-3*86400e3).toISOString();
  await page.goto(base+'/map?camera=c2');await page.locator('.bsheet[aria-label="Camera: Track camera"]').waitFor();
  // The Cameras card's words and Tonight's: the day it last checked in, never hours.
- await page.getByText(/^No check-in since /).waitFor({timeout:10000});
- assert.match(await page.locator('.cam-sheet-status--warn').first().innerText(),/^No check-in since (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)( night)?\.$/);
+ await page.getByText(/^Nothing received since /).waitFor({timeout:10000});
+ assert.match(await page.locator('.cam-sheet-status--warn').first().innerText(),/^Nothing received since (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\.$/);
  assert.match(await page.locator('.cam-sheet-night').innerText(),/^No photos from last night\. The camera may not have been working/);
 
  await page.goto(base+'/stands');

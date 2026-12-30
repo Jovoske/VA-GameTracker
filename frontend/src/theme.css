@@ -523,6 +523,19 @@ main.page { padding: var(--s-5) var(--gutter) var(--s-8); }
   .layout--map > main.page > .crashed, .layout--map > main.page > .update-ready { margin: 12px 16px; }
 }
 
+/* ── Install as an app ── a card over the foot of Tonight, clear of the tab bar:
+   it comes seconds after the page and moves nothing. */
+.install-ask {
+  position: fixed; z-index: 20; left: 12px; right: 12px; bottom: calc(var(--tabbar-h, 64px) + 12px); max-width: 440px; margin: 0 auto;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-3); align-items: start; padding: var(--s-4);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow-float);
+}
+.install-ask-mark { width: 32px; height: 32px; color: var(--accent); }
+.install-ask-words h2 { margin: 0; font-size: var(--fs-body); line-height: 1.35; font-weight: 600; }
+.install-ask-words p { margin: 2px 0 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--text-dim); }
+.install-ask-actions { grid-column: 1 / -1; display: flex; gap: var(--s-2); }
+.install-ask-actions .btn { flex: 1; margin: 0; }
+
 /* ── Language: the sign-in page's small switch ── a native list the phone opens
    large, each language named in itself. (Settings' rows: pages/settings.css.) */
 .lang-said { margin: var(--s-2) 0 0; font-size: var(--fs-caption); line-height: 1.45; color: var(--text-dim); }

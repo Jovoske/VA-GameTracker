@@ -1,5 +1,5 @@
 import type { Map, GeoJSONSource, ExpressionSpecification, PaddingOptions } from 'maplibre-gl'
-import { validLngLat, windGeometry, windToken, type Camera, type LikelyPath, type MapData } from './geometry'
+import { distanceM, validLngLat, windGeometry, windToken, type Camera, type LikelyPath, type LngLat, type MapData } from './geometry'
 import type { Box } from './offline'
 export type Layers = { bedding: boolean; wind: boolean; exposure: boolean; routes: boolean; photos: boolean }
 export const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -89,14 +89,37 @@ export function renderBox(map: Map, box: Box | null) {
   setSource(map, 'estate-box', box ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [
     [box.west, box.south], [box.east, box.south], [box.east, box.north], [box.west, box.north], [box.west, box.south]] } }] : [])
 }
-/** Round every placed camera, stand and bedding corner, or null with nothing placed. */
+export const ESTATE_CENTER: LngLat = [-1.3608, 39.0947]
+/** A camera further than this from every stand, bedding corner and the estate's centre
+ *  isn't on the estate, whatever its position says (backend estate_area.CAMERA_REACH_M). */
+const CAMERA_REACH_M = 8_000
+/** The stands and bedding corners: put on the map by hand. */
+const handPlaced = (data: MapData): LngLat[] => [
+  ...data.stands.flatMap(s => validLngLat(s.lon, s.lat) ? [[s.lon!, s.lat!] as LngLat] : []),
+  ...data.zones.flatMap(z => z.polygon.coordinates[0].filter(p => validLngLat(p[0], p[1])).map(p => [p[0], p[1]] as LngLat)),
+]
+/** Cameras whose position can't be right (a cell tower's fix, or one that reported from
+ *  somebody's home), with how far off they are. One of them used to open the map on half
+ *  of Europe. */
+export function farCameras(data: MapData, cameras: Camera[]): { camera: Camera; km: number }[] {
+  const refs = [...handPlaced(data), ESTATE_CENTER]
+  return cameras.flatMap(camera => {
+    if (!validLngLat(camera.lon, camera.lat)) return []
+    const near = Math.min(...refs.map(r => distanceM([camera.lon!, camera.lat!], r)))
+    return near > CAMERA_REACH_M ? [{ camera, km: Math.round(near / 1000) }] : []
+  })
+}
+/** The cameras that have a place on the estate; all the placed ones when none has. */
+export function camerasInView(data: MapData, cameras: Camera[]): Camera[] {
+  const placed = cameras.filter(c => validLngLat(c.lon, c.lat))
+  const far = new Set(farCameras(data, placed).map(f => f.camera.id))
+  const near = placed.filter(c => !far.has(c.id))
+  return near.length || handPlaced(data).length ? near : placed
+}
+/** Round every camera on the estate, stand and bedding corner, or null with nothing placed. */
 export function estateBounds(data: MapData, cameras: Camera[]): [[number, number], [number, number]] | null {
   // A bad coordinate from the API must not throw here: fitBounds on lat 1000 blanks the page (B-08).
-  const points: [number, number][] = [
-    ...cameras.flatMap(c => validLngLat(c.lon, c.lat) ? [[c.lon!, c.lat!] as [number, number]] : []),
-    ...data.stands.flatMap(s => validLngLat(s.lon, s.lat) ? [[s.lon!, s.lat!] as [number, number]] : []),
-    ...data.zones.flatMap(z => z.polygon.coordinates[0].filter(p => validLngLat(p[0], p[1])).map(p => [p[0], p[1]] as [number, number])),
-  ]
+  const points: LngLat[] = [...camerasInView(data, cameras).map(c => [c.lon!, c.lat!] as LngLat), ...handPlaced(data)]
   if (!points.length) return null
   return [[Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1]))], [Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1]))]]
 }

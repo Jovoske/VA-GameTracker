@@ -1,6 +1,7 @@
 import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { CompassIcon } from '@phosphor-icons/react/dist/csr/Compass'
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
 import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
@@ -27,8 +28,9 @@ import { resetChoices } from '../components/PhotoFix'
 import PhoneProblems from '../components/PhoneProblems'
 import { BackupRows, type BackupStatus, DiskRow, type Disk, JobRows, type RestoreCheck, type ScheduledJob, ServerHealth, UpdateStatus, type VersionInfo, serverProblems } from '../components/ServerStatus'
 import SettingsSection, { Said, say } from '../components/SettingsSection'
+import { device, installed } from '../install'
 import Toggle from '../components/Toggle'
-import { showWelcome } from '../components/Welcome'
+import { InstallSteps, showWelcome } from '../components/Welcome'
 import './settings.css'
 
 type Status = {
@@ -735,8 +737,15 @@ export default function Admin() {
           {pwMsg && <Answer text={pwMsg.text} err={pwMsg.err} />}
         </SettingsSection>
 
-        {/* The welcome a first sign-in gave, for anyone who wants it again: how to
-            install the app is in it. */}
+        {/* On a phone, in the browser: how to have it as an app, whatever was said to
+            the card on Tonight. */}
+        {device() !== 'other' && !installed() && (
+          <SettingsSection id="install" icon={<DownloadSimpleIcon size={20} />} title={t('install.title')}>
+            <div className="set-install"><InstallSteps /></div>
+          </SettingsSection>
+        )}
+
+        {/* The welcome a first sign-in gave, for anyone who wants it again. */}
         <button type="button" className="row" data-welcome="again" onClick={showWelcome}>
           <span className="row-icon" aria-hidden="true"><CompassIcon size={20} /></span>
           <span className="row-main"><span className="row-label">{t('welcome.again')}</span></span>

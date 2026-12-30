@@ -242,12 +242,18 @@ def stand_for_camera(db: Session, camera_id) -> Stand | None:
     return best or (linked[0] if linked else None)
 
 
-def no_stand_verdict(camera: str, cond: dict, *, now: datetime | None = None) -> dict:
-    """Tonight's wind line when no stand is near the recommended camera."""
+def no_stand_verdict(camera: str, cond: dict, *, now: datetime | None = None,
+                     off_km: int | None = None) -> dict:
+    """Tonight's wind line when no stand is near the recommended camera. `off_km`: the
+    map has the camera that far off the estate (estate_area.km_off_estate), so the
+    thing to put right is its place, not a missing stand."""
     at, is_now = _when(cond, now)
     wind_dir, wind_speed = cond.get("wind_dir_deg"), cond.get("wind_speed_kmh")
     if wind_dir is None or wind_speed is None:
         status, text = "no_wind_data", t("wind.no_forecast")
+    elif off_km is not None:
+        status = "off_map"
+        text = t("wind.off_map", reading=_reading(wind_dir, wind_speed), camera=camera, km=off_km)
     else:
         status = "no_stand"
         text = t("wind.no_stand", reading=_reading(wind_dir, wind_speed), camera=camera)

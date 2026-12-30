@@ -7,7 +7,7 @@ import { PolygonIcon } from '@phosphor-icons/react/dist/csr/Polygon'
 import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
 import type { ReactNode } from 'react'
 import SwitchRow from '../components/SwitchRow'
-import { t } from '../i18n'
+import { fmtNumber, t } from '../i18n'
 import { VIEWS, type View } from './activity'
 import { BASES, CALLOUT_ZOOM, CATASTRO_MINZOOM, type BaseId, type MapPrefs } from './basemaps'
 import type { Camera } from './geometry'
@@ -15,7 +15,9 @@ import type { Layers } from './layers'
 import type { Box } from './offline'
 import OfflinePanel from './OfflinePanel'
 
-export type Unplaced = { kind: 'stand' | 'camera'; id: string; name: string }
+/** Not on the map yet or, with `km`, a camera that is on it in the wrong place: that
+ *  far from the estate. */
+export type Unplaced = { kind: 'stand' | 'camera'; id: string; name: string; km?: number }
 
 function ToolRow({ icon, label, note, onClick, disabled }: { icon: ReactNode; label: string; note?: string; onClick: () => void; disabled?: boolean }) {
   return <button type="button" className="msheet-row" onClick={onClick} disabled={disabled}>
@@ -58,6 +60,7 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
   offline: { cameras: Camera[]; viewBox: () => Box | null; onBox: (box: Box | null) => void }
 }) {
   const layer = (key: keyof Layers) => (on: boolean) => onPrefs({ ...prefs, layers: { ...prefs.layers, [key]: on } })
+  const missing = unplaced.filter(u => u.km == null)
   return <div className="msheet">
     <section aria-labelledby="msheet-view">
       <h3 id="msheet-view">{t('msheet.view')}</h3>
@@ -101,7 +104,7 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
       {admin && <>
         <ToolRow icon={<MapPinPlusIcon size={22} />} label={t('msheet.addStand')} note={t('msheet.addStandNote')} onClick={onAddStand} />
         <ToolRow icon={<PolygonIcon size={22} />} label={t('msheet.drawBedding')} note={t('msheet.drawBeddingNote')} onClick={onDrawBedding} />
-        {unplaced.map(u => <ToolRow key={`${u.kind}-${u.id}`} icon={u.kind === 'camera' ? <CameraIcon size={22} /> : <MapPinPlusIcon size={22} />} label={t('msheet.place', { name: u.name })} note={u.kind === 'camera' ? t('msheet.cameraNotPlaced') : t('msheet.standNotPlaced')} onClick={() => onPlace(u)} />)}
+        {unplaced.map(u => <ToolRow key={`${u.kind}-${u.id}`} icon={u.kind === 'camera' ? <CameraIcon size={22} /> : <MapPinPlusIcon size={22} />} label={t(u.km != null ? 'mapPage.move' : 'msheet.place', { name: u.name })} note={u.km != null ? t('msheet.cameraFar', { km: fmtNumber(u.km) }) : u.kind === 'camera' ? t('msheet.cameraNotPlaced') : t('msheet.standNotPlaced')} onClick={() => onPlace(u)} />)}
         {(terrain.needed || terrain.outside.length > 0 || terrain.busy || terrain.err) && <>
           <ToolRow icon={<MountainsIcon size={22} />} label={terrain.busy ? t('msheet.terrainLoading') : terrain.needed ? t('msheet.terrainLoad') : t('msheet.terrainAgain')}
             note={terrain.busy ? t('msheet.terrainBusy')
@@ -111,7 +114,7 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
           {terrain.err && <p className="msheet-note msheet-note--warn" role="alert">{terrain.err}</p>}
         </>}
       </>}
-      {!admin && unplaced.length > 0 && <p className="msheet-note">{t('msheet.notPlaced', { count: unplaced.length, names: unplaced.map(u => u.name).join(', ') })}</p>}
+      {!admin && missing.length > 0 && <p className="msheet-note">{t('msheet.notPlaced', { count: missing.length, names: missing.map(u => u.name).join(', ') })}</p>}
     </section>
 
     <OfflinePanel admin={admin} cameras={offline.cameras} base={prefs.base} viewBox={offline.viewBox} onBox={offline.onBox} />

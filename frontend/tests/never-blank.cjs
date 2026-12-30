@@ -120,20 +120,20 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(async()=>{const k=(await caches.keys()).find(n=>n.startsWith('gamesense-shell-'));if(!k||!navigator.serviceWorker.controller)return false;return (await (await caches.open(k)).keys()).some(r=>/\/assets\/Map-.*\.js$/.test(r.url))},null,{timeout:30000,polling:500});
   await tab(page,'Stands');await page.locator('.stand-entry').first().waitFor();await tab(page,'Tonight');
   set({mode:'drop'});await page.reload();await page.locator('.tn-verdict').waitFor();
-  await waitFresh(page,/^No signal\. Plan from just now\./);
+  await waitFresh(page,/^No signal\. Updated just now\./);
   await tab(page,'Map');await page.locator('.maplibregl-canvas').waitFor({timeout:20000});
   assert.equal(await page.locator('nav.tabbar > a').count(),3,'the map opens with no signal: its code was stored on the first visit');
   await tab(page,'Stands');await page.locator('.stand-fresh').waitFor();
   assert.match(await page.locator('.stand-fresh').innerText(),/^No signal\. Stands from just now\./);
   assert.match(await page.locator('#stand-s1').innerText(),/Yours tonight/,'who you are is saved too');
   set({mode:'down'});await page.goto(base+'/');await page.locator('.tn-verdict').waitFor();
-  await waitFresh(page,/^Can’t reach the server\. Plan from/);
+  await waitFresh(page,/^Can’t reach the server\. Updated/);
   assert.doesNotMatch(await page.title(),/Cloudflare/,'a 530 from the tunnel opens the saved app, not an error page');
   set({mode:'drop'});
   const later=await open(ctx);await later.clock.install({time:new Date(Date.now()+14*3600e3)});
   await later.goto(base+'/');await later.locator('.tn-verdict').waitFor();
   // 14 h on from after 16:00 is past 06:00, when the plan is last night's and says so.
-  await waitFresh(later,/^No signal\. Plan from 14 h ago(\.|, made for last night\.)/);await later.close();
+  await waitFresh(later,/^No signal\. Updated 14 h ago(\.|, made for last night\.)/);await later.close();
   // One bar: the page gives up on /stands first, so the worker never answers. With
   // nothing saved of its own, the page reads the worker's copy itself (J-06).
   set({});await page.goto(base+'/stands');await page.locator('#stand-s1').waitFor();
@@ -153,7 +153,7 @@ const server=http.createServer((req,res)=>{
   assert.ok(!(await page.evaluate(()=>caches.keys())).includes('gamesense-shell-broken-build'),'half a build is not kept');
   assert.equal(await page.locator('.update-ready').count(),0,'and not offered');
   set({mode:'drop'});await page.goto(base+'/').catch(()=>{});await page.locator('.tn-verdict').waitFor();
-  await waitFresh(page,/^No signal\. Plan from/);
+  await waitFresh(page,/^No signal\. Updated/);
   set({swBuild:'next-build'});
   await page.goto(base+'/');await page.locator('.tn-verdict').waitFor();
   await page.evaluate(()=>navigator.serviceWorker.getRegistration().then(r=>r.update()));
@@ -221,7 +221,7 @@ const server=http.createServer((req,res)=>{
  {
   const ctx=await context(),page=await open(ctx);const asked=[];
   page.on('request',r=>{if(r.url().includes('/api/'))asked.push(new URL(r.url()).pathname+new URL(r.url()).search)});
-  await page.goto(base+'/');await waitFresh(page,/^Plan from just now\./);
+  await page.goto(base+'/');await waitFresh(page,/^Updated just now\./);
   // 40 minutes old, unless that is before this morning's 06:00 (a plan from before it is
   // last night's, and says so): then as old as it can be and still be tonight's.
   const sinceCutover=Math.floor((Date.now()-Date.parse(`${nightOf(Date.now())}T06:00:00Z`)+madridOffset())/60e3);
@@ -230,13 +230,13 @@ const server=http.createServer((req,res)=>{
   set({mode:'hang',only:/^\/api\/forecast\/tonight$/});
   const t0=Date.now();await page.reload();await page.locator('.tn-verdict').waitFor({timeout:5000});
   assert.ok(Date.now()-t0<3000,'the saved plan is painted first on a link that never answers');
-  assert.match(await fresh(page),new RegExp(`^Plan from ${age} min ago\\. Checking for a newer one…`));
-  await waitFresh(page,new RegExp(`^No answer from the server\\. Plan from ${age} min ago\\.`));
-  set({});await page.reload();await waitFresh(page,/^Plan from just now\./);
+  assert.match(await fresh(page),new RegExp(`^Updated ${age} min ago\\. Getting the latest…`));
+  await waitFresh(page,new RegExp(`^No answer from the server\\. Updated ${age} min ago\\.`));
+  set({});await page.reload();await waitFresh(page,/^Updated just now\./);
   set({mode:'drop',only:/^\/api\/forecast\/tonight$/});
   await page.locator('.tn-chip',{hasText:'Red Deer'}).click();
   await page.getByText('No signal. Still showing the plan you had.').waitFor();
-  assert.equal(await page.locator('.tn-chip',{hasText:'Anything'}).getAttribute('aria-pressed'),'true','no signal: the chips go back, the plan stays');
+  assert.equal(await page.locator('.tn-chip',{hasText:'All animals'}).getAttribute('aria-pressed'),'true','no signal: the chips go back, the plan stays');
   assert.equal(await page.evaluate(()=>localStorage.getItem('gs_species_filter')),'[]');
   set({});await page.waitForTimeout(300);asked.length=0;
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('species=fox')),page.locator('.tn-chip',{hasText:'Fox'}).click()]);
@@ -245,7 +245,7 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>localStorage.setItem('gs_species_filter',JSON.stringify(['roe_deer'])));
   asked.length=0;await page.reload();
   await page.waitForFunction(()=>localStorage.getItem('gs_species_filter')==='[]');await page.waitForTimeout(800);
-  assert.equal(await page.locator('.tn-chip',{hasText:'Anything'}).getAttribute('aria-pressed'),'true','a saved pick no longer offered falls back to Anything');
+  assert.equal(await page.locator('.tn-chip',{hasText:'All animals'}).getAttribute('aria-pressed'),'true','a saved pick no longer offered falls back to All animals');
   assert.equal(asked.filter(u=>u.startsWith('/api/forecast/tonight')).at(-1),'/api/forecast/tonight');
   // A tap that never gets an answer is not the pick: not when a second tap fails,
   // not when the hunter leaves. The next launch with no signal opens on the plan.
@@ -254,13 +254,13 @@ const server=http.createServer((req,res)=>{
   await page.locator('.tn-chip',{hasText:'Fox'}).click();await page.waitForTimeout(300);
   set({mode:'drop',only:/^\/api\/forecast\/tonight$/});
   await page.getByText('No signal. Still showing the plan you had.').waitFor();
-  assert.deepEqual(await page.locator('.tn-chip[aria-pressed="true"]').allInnerTexts(),['Anything'],'back to the pick the plan on screen answers');
+  assert.deepEqual(await page.locator('.tn-chip[aria-pressed="true"]').allInnerTexts(),['All animals'],'back to the pick the plan on screen answers');
   set({mode:'hang',only:/^\/api\/forecast\/tonight$/});
   await page.locator('.tn-chip',{hasText:'Red Deer'}).click();await page.waitForTimeout(300);
   await tab(page,'Stands');await page.locator('.stand-entry').first().waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('gs_species_filter')),'[]','an unanswered tap is never saved');
   set({mode:'drop',only:/^\/api\//});await page.goto(base+'/');await page.locator('.tn-verdict').waitFor();
-  await waitFresh(page,/^No signal\. Plan from/);
+  await waitFresh(page,/^No signal\. Updated/);
   assert.equal(await page.locator('.tn-chip').count(),4);
   set({});await ctx.close();
  }

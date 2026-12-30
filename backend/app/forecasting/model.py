@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.enrichment.astro import solar
+from app.estate_area import km_off_estate
 from app.forecasting.changes import whats_changed
 from app.forecasting.conditions import (
     no_stand_verdict,
@@ -734,6 +735,7 @@ def _expectations(
     for f in forecasts:
         out.append({
             "camera": f["camera"], "camera_id": f["camera_id"],
+            "species": f["species"],  # the animal the nights below are counted for
             "species_id": f["species_id"],  # needed to score the claim later
             "verdict": _verdict(f["probability"], f["active_nights"]),
             "probability": f["probability"],
@@ -965,7 +967,8 @@ def forecast_tonight(db: Session, species_ids: list[str] | None = None) -> dict:
     # other screen judges it (conditions.wind_verdict), for the sit time.
     stand = stand_for_camera(db, uuid.UUID(top["camera_id"]))
     wind = (wind_verdict(db, stand, cond, now=now) if stand is not None
-            else no_stand_verdict(top["camera"], cond, now=now))
+            else no_stand_verdict(top["camera"], cond, now=now,
+                                  off_km=km_off_estate(db, top["camera_id"])))
 
     # The honest replacement for the deleted confidence figure: not how much data went
     # in, but how often this model has actually been right when it was checked.

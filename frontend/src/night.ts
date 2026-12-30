@@ -123,6 +123,13 @@ export function whenSeen(iso: string, now: number = Date.now()): string {
   return nightDate(night, { day: 'numeric', month: 'short' })
 }
 
+/** The day a camera was last heard from: "Thursday" within the week, else "16 Dec".
+ *  The calendar day, as the server says it on Tonight (health._since): a check-in at
+ *  03:45 is no sighting, so it is not "last night" as whenSeen would have it. */
+export function whenHeard(iso: string, now: number = Date.now()): string {
+  return nightDate(dayFrom(iso, 0), now - Date.parse(iso) < 6 * 86_400_000 ? { weekday: 'long' } : { day: 'numeric', month: 'short' })
+}
+
 export function nightOf(when: string | number | Date): string {
   return dayFrom(when, 6)
 }

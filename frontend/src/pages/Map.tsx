@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { ageLabel, api, fromEarlierNight, getFresh, noAnswer, noAnswerWords, peek, peekMe, savedCopy, thumbUrl, whenLabel, whoAmI, type Got, type StaleWhy } from '../api'
 import { useRefetchOnReturn } from '../hooks'
-import { type Key, fmtTime, t, useLang } from '../i18n'
+import { type Key, fmtList, fmtTime, t, useLang } from '../i18n'
 import { isView, type View } from '../map/activity'
 import { ActivityBar, ActivityCard } from '../map/ActivityPanel'
 import { BASE_SOURCES, CALLOUT_ZOOM, CATASTRO, baseLabel, baseSource, mapStyle, readPrefs, retryBase, showBase, showCatastro, writePrefs, type BaseId, type MapPrefs } from '../map/basemaps'
@@ -22,7 +22,7 @@ import { CameraBody, CameraHeader } from '../map/CameraSheet'
 import CrosshairEditor, { Crosshair, useMapCenter, type Editing } from '../map/CrosshairEditor'
 import { confirmLeave, hasUnsavedDraft, setUnsavedDraft } from '../map/draftGuard'
 import { directionFrom, downwind, scentTowards, isNewCorner, validLngLat, type Camera, type LikelyPath, type LngLat, type MapData } from '../map/geometry'
-import { addLayers, estateBounds, fitEstate, renderBox, renderLayers, renderPaths, roomFor } from '../map/layers'
+import { ESTATE_CENTER, addLayers, camerasInView, estateBounds, farCameras, fitEstate, renderBox, renderLayers, renderPaths, roomFor } from '../map/layers'
 import MapFab from '../map/MapFab'
 import MapSheet, { type Unplaced } from '../map/MapSheet'
 import { coverage, readSaved, stopDownload, useDownload, type Box, type Saved } from '../map/offline'
@@ -60,7 +60,6 @@ const SAVE_TIMEOUT_MS = 20_000
 // How long a save waits for the map to reload before it lets the drawing bar go.
 const RELOAD_WAIT_MS = 8_000
 const LOAD_TIMEOUT_MS = 30_000
-const ESTATE_CENTER: LngLat = [-1.3608, 39.0947]
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const freshTiles = () => ({ fails: {} as Record<string, number>, loaded: {} as Record<string, number>, errSinceIdle: 0, okSinceErr: 0 })
 
@@ -99,6 +98,9 @@ const initialSelection = (params: URLSearchParams): Selection | null => {
   return kind ? { kind, id: params.get(kind)! } : null
 }
 type Failure = Error & { offline?: boolean; timeout?: boolean }
+
+// Told once about cameras far off the estate, not again until the app is opened anew.
+let farSeen = false
 
 export default function MapPage() {
   const [params, setParams] = useSearchParams()
@@ -140,6 +142,7 @@ export default function MapPage() {
   // What it fell back to: the base saved on this phone when there is one, else Esri's.
   const [fallbackTo, setFallbackTo] = useState<BaseId>('world')
   const [fallbackNoted, setFallbackNoted] = useState(false)
+  const [farNoted, setFarNoted] = useState(farSeen)
   const [tileErr, setTileErr] = useState(false)
   // Where the view is against the map saved on this phone when pictures failed:
   // said instead of "didn't load" when there is no signal.
@@ -415,7 +418,10 @@ export default function MapPage() {
       fitEstate(instance, data, cameras, 0, fitPadding())
       fitted.current = true
       const focus = selected?.kind === 'stand' ? data.stands.find(s => s.id === selected.id) : selected?.kind === 'camera' ? cameras.find(c => c.id === selected.id) : null
-      if (focus && validLngLat(focus.lon, focus.lat)) reveal(focus.lon as number, focus.lat as number, true)
+      // Opened on a camera whose position is far off: the estate stays in view, and its
+      // sheet has the way to put it right.
+      const off = selected?.kind === 'camera' && farCameras(data, cameras).some(f => f.camera.id === selected.id)
+      if (focus && !off && validLngLat(focus.lon, focus.lat)) reveal(focus.lon as number, focus.lat as number, true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, data, cameras, prefs.layers, selected, view])
@@ -564,7 +570,7 @@ export default function MapPage() {
 
   // Activity and Replay: every placed camera in view above the docked bar, with room
   // round each for its circle or its photo (a photo pops up above its camera).
-  const placedKey = cameras.filter(c => validLngLat(c.lon, c.lat)).map(c => `${c.id}:${c.lon},${c.lat}`).join('|')
+  const placedKey = (data ? camerasInView(data, cameras) : cameras.filter(c => validLngLat(c.lon, c.lat))).map(c => `${c.id}:${c.lon},${c.lat}`).join('|')
   useEffect(() => {
     const instance = map.current
     if (!instance || !ready || view === 'cameras' || !placedKey) return
@@ -776,6 +782,9 @@ export default function MapPage() {
     ...cameras.filter(c => !validLngLat(c.lon, c.lat)).map(c => ({ kind: 'camera' as const, id: c.id, name: c.name })),
   ]
   const placedCount = (data?.stands.length ?? 0) + cameras.length - unplaced.length
+  // Cameras on the map in a place they can't be: left out of the view, so named, with the
+  // way to move them.
+  const far = data ? farCameras(data, cameras) : []
   const emptyEstate = !!data && !editing && placedCount === 0 && !data.zones.length
   const sheet = editing ? null : (stand || camera || zone) ? 'place' : pick ? 'pick' : settingsOpen ? 'settings' : null
   sheetOpenRef.current = !!sheet
@@ -897,6 +906,13 @@ export default function MapPage() {
                 : <button type="button" onClick={() => { choose(null); setSettingsOpen(true); setSnap('full') }}>{t('mapPage.placeThem')}</button>}
             </span>}
           </div>}
+          {far.length > 0 && admin && !farNoted && !sheet && !editing && <div className="map-pill map-pill--empty" role="status">
+            <span>{t('mapPage.farOff', { count: far.length, names: fmtList(far.map(f => f.camera.name)) })}</span>
+            <span className="map-pill-actions">
+              <button type="button" onClick={() => { if (far.length === 1) choose({ kind: 'camera', id: far[0].camera.id }); else { choose(null); setSettingsOpen(true); setSnap('full') } }}>{far.length === 1 ? t('mapPage.move', { name: far[0].camera.name }) : t('mapPage.placeThem')}</button>
+              <button type="button" aria-label={t('mapPage.dismiss')} onClick={() => { farSeen = true; setFarNoted(true) }}>{t('common.ok')}</button>
+            </span>
+          </div>}
           {measure.on && <div className="map-pill map-pill--measure" role="status">
             <span>{measure.result ?? (measure.points.length ? t('mapPage.secondPoint') : t('mapPage.twoPoints'))}</span>
             {measure.result && <button type="button" onClick={measure.clear}>{t('animals.clear')}</button>}
@@ -950,7 +966,7 @@ export default function MapPage() {
             onAddStand={() => startEdit({ kind: 'stand', name: '' })}
             onDrawBedding={() => { setSelected(null); startEdit({ kind: 'zone', name: t('mapPage.beddingN', { n: (data?.zones.length ?? 0) + 1 }) }) }}
             onPlace={u => { setSelected({ kind: u.kind, id: u.id }); startEdit({ kind: u.kind, id: u.id, name: u.name }) }}
-            unplaced={unplaced}
+            unplaced={[...unplaced, ...far.map(f => ({ kind: 'camera' as const, id: f.camera.id, name: f.camera.name, km: f.km }))]}
             terrain={{ needed: !!data && !data.terrain_loaded, outside: data?.terrain_outside ?? [], busy: terrainBusy, err: terrainErr, onLoad: loadTerrain }}
             paths={pathsNote}
             offline={{ cameras, viewBox, onBox: setEstateBox }} />}
@@ -963,7 +979,8 @@ export default function MapPage() {
             onRemove={() => remove('stand', stand.id)} onRename={name => rename(stand.id, name)} />}
           {camera && <CameraBody key={`camera-${camera.id}`} camera={camera} admin={admin} onRename={name => renameCamera(camera.id, name)} onUseOwnGps={() => useOwnGps(camera.id)}
             onAlerts={(alerts, enabled) => setCameras(cs => cs.map(c => c.id === camera.id ? { ...c, alerts, alerts_enabled: enabled } : c))}
-            onMove={() => startEdit({ kind: 'camera', id: camera.id, name: camera.name, at: [camera.lon, camera.lat] })} />}
+            far={far.find(f => f.camera.id === camera.id)?.km}
+            onMove={() => startEdit({ kind: 'camera', id: camera.id, name: camera.name, at: far.some(f => f.camera.id === camera.id) ? undefined : [camera.lon, camera.lat] })} />}
           {zone && <ZoneBody key={`zone-${zone.id}`} zone={zone} admin={admin} onRemove={() => remove('zone', zone.id)} onRename={name => renameZone(zone.id, name)}
             onRedraw={() => { const ring = zone.polygon.coordinates[0]; startEdit({ kind: 'zone', id: zone.id, name: zone.name, at: ring.length ? [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length] : undefined }) }} />}
         </BottomSheet>}

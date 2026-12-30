@@ -569,9 +569,9 @@ def test_tonights_plan_is_sent_in_each_persons_language(db_session, estate, rec,
     local = sunset.astimezone(MADRID).strftime("%H:%M")
     said = {lang: (p["title"], p["body"]) for lang, u in team.items() for p in rec.to(u)}
     assert said["en"] == (f"▲ Charca · wind right · sunset {local}",
-                          "Best odds. Wild boar, best 20:40 to 22:10.")
+                          "Good chance. Wild boar, best 20:40 to 22:10.")
     assert said["sv"][0] == f"▲ Charca · rätt vind · solnedgång {local}"
-    assert said["sv"][1].startswith("Bäst chans. Vildsvin, bäst 20:40–22:10")
+    assert said["sv"][1].startswith("God chans. Vildsvin, bäst 20:40–22:10")
     assert said["es"][0] == f"▲ Charca · viento bueno · puesta de sol {local}"
     assert "Jabalí, mejor de 20:40 a 22:10." in said["es"][1]
     # Finnish writes the clock with a dot, as the app's own times do there.
@@ -897,8 +897,8 @@ def test_a_list_of_animals_starts_with_a_capital_and_goes_on_in_lower_case(lang,
     assert said == body.replace("{t}", when)
 
 
-@pytest.mark.parametrize("lang, verdict", [("en", "Not enough data"),
-                                           ("es", "Sin datos suficientes")])
+@pytest.mark.parametrize("lang, verdict", [("en", "Too few nights"),
+                                           ("es", "Muy pocas noches")])
 def test_the_no_data_verdict_reads_naturally(lang, verdict):
     assert tr(lang, "verdict.no_data") == verdict
 
@@ -930,10 +930,10 @@ def test_a_camera_quiet_for_days_says_the_day_not_hours():
         retired_at=None, active=True)
     with use("en"):
         got = camera_health(cam, now)
-    assert got["status"] == "offline" and got["detail"] == "No check-in since Friday"
+    assert got["status"] == "offline" and got["detail"] == "Nothing received since Friday"
     cam.last_report_at = now - timedelta(days=12)
     with use("es"):
         assert camera_health(cam, now)["detail"] == "Sin conectar desde el 16 sept"
     cam.last_report_at, cam.photo_count, cam.photo_limit = now, 1000, 1000
     with use("en"):
-        assert camera_health(cam, now)["detail"] == "Out of photo credits (1000/1000)"
+        assert camera_health(cam, now)["detail"] == "Photo plan used up (1000 of 1000)"

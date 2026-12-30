@@ -186,8 +186,12 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Draw the bedding area on the map."
     ),
     "wind.no_stand": (
-        "{reading}. No stand near {camera} yet, so it can't be judged for a seat. Judge it "
-        "yourself."
+        "{reading}. There is no stand near {camera}, so the app can't say if the wind is right "
+        "there."
+    ),
+    "wind.off_map": (
+        "{reading}. On the map {camera} is {km} km from the estate, so the app can't find its "
+        "stand. Move the camera to where it really is to get wind advice."
     ),
     "wind.arcs.too_light": (
         "Wind {dir} {speed} km/h, too light to call. Thermals will decide it. Check at the truck."
@@ -300,9 +304,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         ". Its clock is {h} h fast (missed the clock change?): photo times are put right, but "
         "set the camera's clock"
     ),
-    "health.no_checkin_for": "No check-in since {day}",
-    "health.no_checkin": "No check-in yet",
-    "health.photo_limit": "Out of photo credits ({count}/{limit})",
+    "health.no_checkin_for": "Nothing received since {day}",
+    "health.no_checkin": "Nothing received yet",
+    "health.photo_limit": "Photo plan used up ({count} of {limit})",
     "health.battery_low": "Battery low ({pct}%)",
     "health.ok": "Reporting normally",
 
@@ -540,15 +544,15 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "push.update": "{visits}{where} since {since}, last one {last}.",
     "push.summary_title": "{n} new sightings, {animals} animals",
     "push.summary_body": "{names}, last one {when}.",
-    "verdict.best_odds": "Best odds",
-    "verdict.worth_a_look": "Worth a look",
-    "verdict.quiet": "Quiet",
-    "verdict.no_data": "Not enough data",
+    "verdict.best_odds": "Good chance",
+    "verdict.worth_a_look": "Some chance",
+    "verdict.quiet": "Little chance",
+    "verdict.no_data": "Too few nights",
     "plan.wind.clean": "wind right",
     "plan.wind.wrong": "wind wrong",
     "plan.wind.too_light": "wind too light to call",
     "plan.wind.no_forecast": "no wind forecast",
-    "plan.tonight": "{verdict} tonight",
+    "plan.no_plan": "No plan tonight",
     "plan.sunset": "sunset {time}",
     "plan.no_camera": (
         "Too few recent nights to judge tonight. Open the app to see what the cameras saw."
@@ -791,8 +795,8 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "ago.h": "{n} h",
     "ago.d": "{n} d",
     "feed.seen": {
-        "one": "Seen {n} time in the last 2 days, last one {ago}.",
-        "other": "Seen {n} times in the last 2 days, last one {ago}.",
+        "one": "Seen {n} time, last one {ago}.",
+        "other": "Seen {n} times, last one {ago}.",
     },
     "feed.battery_title": "{camera} battery low",
     "feed.battery": "{pct}% left. Bring batteries on your next visit.",
@@ -825,18 +829,15 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         ),
     },
     "record.verdict": {
-        "one": (
-            "When the plan rated a camera {verdict}, animals showed up there {came} of {n} "
-            "times."
-        ),
-        "other": (
-            "When the plan rated a camera {verdict}, animals showed up there {came} of {n} "
-            "times."
-        ),
+        "one": "{verdict}: animals came {came} of {n} time.",
+        "other": "{verdict}: animals came {came} of {n} times.",
     },
-    "record.beats": "The plan's odds were closer to what happened than each camera's usual rate.",
+    "record.beats": (
+        "The plan does better than going only by how often each camera usually sees animals."
+    ),
     "record.no_better": (
-        "The plan's odds were no closer to what happened than each camera's usual rate."
+        "So far the plan does no better than going only by how often each camera usually sees "
+        "animals."
     ),
     "record.too_few_each": {
         "one": "{n} nights checked, too few of any one verdict to say yet.",

@@ -199,7 +199,7 @@ function SpeciesCard({ sp, today }: { sp: SpeciesYear; today: string }) {
           <p className="cal-detail-head"><strong>{cap(monthName(month.month))}</strong></p>
           {!(plain && month.nights > 0) && <p>{said(month)}</p>}
           {month.nights > 0 && (
-            <p>{`${t('common.visits', { count: fmtNumber(month.visits) })} · ${t('weeks.counted', { count: month.nights, cameras: t('animals.cameras', { count: month.cameras }) })}`}</p>
+            <p>{`${t('common.visits', { count: fmtNumber(month.visits) })} · ${t('animals.cameras', { count: month.cameras })}`}</p>
           )}
         </div>
       )}

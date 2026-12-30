@@ -91,7 +91,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(bar.shown,['Tonight','Photos','Map','More']);
  await page.getByRole('button',{name:'More'}).click();
  const menu=page.locator('#more-menu');await menu.waitFor();
- assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Animals','Calendar','Insights','Settings']);
+ assert.deepEqual(await menu.locator('a').allInnerTexts(),['Cameras','Animals','Calendar','Patterns','Settings']);
  for(const h of await menu.locator('a').evaluateAll(as=>as.map(a=>a.getBoundingClientRect().height)))assert.ok(h>=56,`a More row is ${h}px`);
  await page.keyboard.press('Escape');await menu.waitFor({state:'detached'});
  await page.getByRole('button',{name:'More'}).click();await menu.getByRole('link',{name:'Settings'}).click();
@@ -178,7 +178,7 @@ const assert=require('node:assert/strict');
  await page.locator('.tn-week-age').waitFor({timeout:15000});
  assert.equal(await page.locator('.tn-week-line').innerText(),'Right wind for Charca: tonight 21 h, Thu');
  assert.equal(await page.locator('.tn-week-age').innerText(),'No signal. Checked 5 h ago.');
- assert.match(await page.locator('.tn-fresh').innerText(),/^Plan from just now/);
+ assert.match(await page.locator('.tn-fresh').innerText(),/^Updated just now/);
  down.delete('/api/forecast/wind-week');
  await page.context().close();
 
@@ -230,13 +230,13 @@ const assert=require('node:assert/strict');
 
  // ── Settings: Hide asks first; one add and one password change per tap ──
  await page.goto(base+'/settings');
- await openSection(page,/^Animals in the advice/);
+ await openSection(page,/^Animals in tonight’s plan/);
  const hide=page.getByRole('button',{name:'Hide Wild boar everywhere'});await hide.waitFor();
  let asked='';page.once('dialog',d=>{asked=d.message();d.dismiss()});
  await hide.click();await page.waitForTimeout(300);
  assert.match(asked,/^Hide Wild boar everywhere\?/);
  assert.equal(writes.filter(w=>w.path.startsWith('/api/species')).length,0,'dismissed: nothing hidden');
- const sw=await page.getByRole('switch',{name:'Wild boar in the advice'}).boundingBox();
+ const sw=await page.getByRole('switch',{name:'Wild boar in tonight’s plan'}).boundingBox();
  assert.ok(sw.width>=44&&sw.height>=44,`the switch is ${sw.width}x${sw.height}`);
  await openSection(page,/^Who can sign in/);
  await page.getByLabel('Email for the new person').fill('maria@x.es');
@@ -252,7 +252,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(await small(page),[]);
  // No animals at all is said, not "Loading…" for ever (D-13).
  speciesList=[];await page.reload();
- await openSection(page,/^Animals in the advice/);
+ await openSection(page,/^Animals in tonight’s plan/);
  await page.getByText('No animals yet. They show here once the cameras have caught some.').waitFor();
  speciesList=species;
  await page.context().close();

@@ -12,6 +12,9 @@ import { useRefetchOnReturn, useReveal } from '../hooks'
 import { fmtDate, fmtNumber, fmtTime, fmtWeekday, t, tOr } from '../i18n'
 import './insights.css'
 
+/** `species_id` and `species`: the animal the class is of ("Stag" is a red deer). An
+ *  older server sends neither. */
+type ClassRow = { label: string; key?: string; species_id?: string | null; species?: string | null; count: number; visits?: number; photos?: number; top_camera: string | null; cameras?: { name: string; visits: number }[] }
 type Insights = {
   outlook: {
     date: string
@@ -24,7 +27,9 @@ type Insights = {
   }[]
   // count = visits; photos behind the fold.
   /** `key`: the class the same in every language (a newer server sends it). */
-  composition: { label: string; key?: string; count: number; visits?: number; photos?: number; top_camera: string | null }[]
+  composition: ClassRow[]
+  /** Visits by animals nobody has named: in the findings, in no line of the makeup. */
+  unidentified?: number
   correlations: { kind?: string; statement: string; strength: number; sample: number }[]
 }
 type ClassImg = { image_id: string; file_url: string; captured_at: string; camera: string; group_size: number | null }
@@ -41,7 +46,39 @@ const dayOf = (iso: string) => fmtDate(`${iso}T12:00:00`, iso.slice(0, 4) === St
 const moonWords = (phase: string, key?: string | null) =>
   tOr(`moon.${(key || phase).toLowerCase().replace(/[\s_]+/g, '_')}`, phase.replace(/_/g, ' '))
 
-// The numbers behind a finding, for the "Show the numbers" fold.
+const visitsOf = (x: ClassRow) => x.visits ?? x.count
+const isPlain = (x: ClassRow) => !!x.key?.split(',').some((k) => !k.includes('.'))
+
+/** One animal: its visits, and the classes they split into, most visits first. */
+type AnimalRow = { id: string; name: string; key: string | null; visits: number; photos: number | null; where: string | null; classes: ClassRow[] }
+/** The makeup by animal. As one list of classes, "Wild boar 240" stood beside "Sounder
+ *  144" as if they were two animals, and a sow, a stag and a hind each counted as a
+ *  kind of animal. */
+function byAnimal(rows: ClassRow[]): AnimalRow[] {
+  const groups = new Map<string, ClassRow[]>()
+  for (const x of rows) {
+    const id = x.species_id ?? x.label
+    groups.set(id, [...(groups.get(id) ?? []), x])
+  }
+  return [...groups].map(([id, classes]) => {
+    const sorted = [...classes].sort((a, b) => visitsOf(b) - visitsOf(a))
+    const keys = sorted.flatMap((x) => (x.key ? x.key.split(',') : []))
+    const at = new Map<string, number>()
+    for (const cam of sorted.flatMap((x) => x.cameras ?? [])) at.set(cam.name, (at.get(cam.name) ?? 0) + cam.visits)
+    const busiest = [...at].sort((a, b) => b[1] - a[1])[0]
+    return {
+      id,
+      name: sorted[0].species ?? sorted[0].label,
+      key: keys.length > 0 && sorted.every((x) => x.key) ? [...new Set(keys)].sort().join(',') : null,
+      visits: sorted.reduce((n, x) => n + visitsOf(x), 0),
+      photos: sorted.every((x) => x.photos != null) ? sorted.reduce((n, x) => n + (x.photos ?? 0), 0) : null,
+      where: busiest?.[0] ?? (sorted.length === 1 ? sorted[0].top_camera : null),
+      classes: sorted,
+    }
+  }).sort((a, b) => b.visits - a.visits)
+}
+
+// The numbers behind a finding, under it.
 function backing(c: Insights['correlations'][number]) {
   const pct = Math.round(c.strength * 100)
   const visits = t('insights.visitsN', { count: c.sample, n: fmtNumber(c.sample) })
@@ -163,11 +200,11 @@ export default function Insights() {
   // During a rolling update the old API may still send untyped moon summaries.
   // Typed location summaries can legitimately include camera names like Moon Meadow.
   const findings = d?.correlations.filter(c => c.kind ? c.kind !== 'moon' : !/moon|bright nights|dark nights/i.test(c.statement)) || []
-  const visitsOf = (x: Insights['composition'][number]) => x.visits ?? x.count
-  const classes = d?.composition.slice(0, 8) ?? []
-  const maxCount = Math.max(...classes.map(visitsOf), 1)
-  const totalVisits = d?.composition.reduce((n, x) => n + visitsOf(x), 0) ?? 0
-  const top = classes.length ? classes.reduce((a, b) => (visitsOf(b) > visitsOf(a) ? b : a)) : null
+  const animals = byAnimal(d?.composition ?? [])
+  const unnamed = d?.unidentified ?? 0
+  const totalVisits = animals.reduce((n, x) => n + x.visits, unnamed)
+  const top = animals[0] ?? null
+  const maxCount = Math.max(top?.visits ?? 0, 1)
   // Nothing on the cameras yet: one honest empty state, not four empty sections.
   const nothingYet = !!d && findings.length === 0 && d.composition.length === 0
   const failed = (text: string, retry: () => void) => <div className="notice notice--danger" role="alert">
@@ -206,12 +243,12 @@ export default function Insights() {
         </div>
         <div className="stat">
           <span className="stat-label">{t('insights.statTop')}</span>
-          <span className="stat-value insights-stat-word">{top ? top.label : d ? '–' : <span className="skeleton skeleton--text insights-stat-skel" />}</span>
-          <span className="stat-note">{top ? t('insights.visitsN', { count: visitsOf(top), n: fmtNumber(visitsOf(top)) }) : '\u00a0'}</span>
+          <span className="stat-value insights-stat-word">{top ? top.name : d ? '–' : <span className="skeleton skeleton--text insights-stat-skel" />}</span>
+          <span className="stat-note">{top ? t('insights.visitsN', { count: top.visits, n: fmtNumber(top.visits) }) : '\u00a0'}</span>
         </div>
         <div className="stat">
           <span className="stat-label">{t('insights.statKinds')}</span>
-          <span className="stat-value">{d ? fmtNumber(d.composition.length) : <span className="skeleton skeleton--text insights-stat-skel" />}</span>
+          <span className="stat-value">{d ? fmtNumber(animals.length) : <span className="skeleton skeleton--text insights-stat-skel" />}</span>
           <span className="stat-note">{t('insights.statKindsNote')}</span>
         </div>
       </div>}
@@ -241,34 +278,49 @@ export default function Insights() {
           </ul>}
       </section>}
 
-      {classes.length > 0 && <section className="insights-section" aria-labelledby="insights-who">
+      {animals.length > 0 && <section className="insights-section" aria-labelledby="insights-who">
         <h2 className="sect" id="insights-who">{t('insights.who')}</h2>
         {/* A bar chart as a list: each animal's visits printed and drawn, the most seen
-            in the accent and the rest in grey; a tap opens its photos. */}
-        <div className="group insights-classes">
-          {classes.map((x) => <button
-            key={x.label}
-            type="button"
-            className="row insights-class"
-            onClick={() => openClassImages(x.label, x.key)}
-            title={t('insights.seePhotos', { label: x.label })}
-          >
-            <span className="row-main">
-              <span className="insights-class-top">
-                <span className="row-label insights-class-label">{x.label}</span>
-                <span className="insights-class-n">{t('insights.visitsN', { count: visitsOf(x), n: fmtNumber(visitsOf(x)) })}</span>
+            in the accent and the rest in grey; a tap opens its photos. Under a boar or a
+            red deer, what they were, each with its own photos. */}
+        <ul className="group insights-classes">
+          {animals.map((x) => <li key={x.id} className="insights-animal">
+            <button
+              type="button"
+              className="row insights-class"
+              onClick={() => openClassImages(x.name, x.key)}
+              title={t('insights.seePhotos', { label: x.name })}
+            >
+              <span className="row-main">
+                <span className="insights-class-top">
+                  <span className="row-label insights-class-label">{x.name}</span>
+                  <span className="insights-class-n">{t('insights.visitsN', { count: x.visits, n: fmtNumber(x.visits) })}</span>
+                </span>
+                <span className="insights-class-bar" aria-hidden="true">
+                  <span className={`bar-x${x === top ? ' is-top' : ''}`} style={{ transform: `scaleX(${grown ? x.visits / maxCount : 0})` }} />
+                </span>
+                {(x.where || x.photos != null) && <span className="row-sub insights-class-where">
+                  {[x.where && t('insights.mostlyAt', { camera: x.where }), x.photos != null && t('insights.photosN', { count: x.photos, n: fmtNumber(x.photos) })].filter(Boolean).join(', ')}
+                </span>}
               </span>
-              <span className="insights-class-bar" aria-hidden="true">
-                <span className={`bar-x${x === top ? ' is-top' : ''}`} style={{ transform: `scaleX(${grown ? visitsOf(x) / maxCount : 0})` }} />
-              </span>
-              {(x.top_camera || x.photos != null) && <span className="row-sub insights-class-where">
-                {[x.top_camera && t('insights.mostlyAt', { camera: x.top_camera }), x.photos != null && t('insights.photosN', { count: x.photos, n: fmtNumber(x.photos) })].filter(Boolean).join(', ')}
-              </span>}
-            </span>
-            <CaretRightIcon size={18} aria-hidden="true" className="row-chevron" />
-          </button>)}
-        </div>
-        {top && <p className="group-note">{t('insights.whoSummary', { label: top.label, n: fmtNumber(visitsOf(top)), total: fmtNumber(totalVisits) })}</p>}
+              <CaretRightIcon size={18} aria-hidden="true" className="row-chevron" />
+            </button>
+            {x.classes.length > 1 && <div className="chips insights-split">
+              {/* The animal's own name beside "Stag" and "Hind" is those nobody could tell
+                  apart: said so, and last. */}
+              {[...x.classes].sort((a, b) => Number(isPlain(a)) - Number(isPlain(b))).map((cl) => {
+                const label = isPlain(cl) ? t('insights.unsorted') : cl.label
+                return <button key={cl.label} type="button" className="chip" onClick={() => openClassImages(cl.label, cl.key)}>{label} {fmtNumber(visitsOf(cl))}</button>
+              })}
+            </div>}
+          </li>)}
+          {unnamed > 0 && <li className="row insights-unnamed">
+            <span className="row-main"><span className="insights-class-top">
+              <span className="row-label insights-class-label">{t('insights.unnamed')}</span>
+              <span className="insights-class-n">{t('insights.visitsN', { count: unnamed, n: fmtNumber(unnamed) })}</span>
+            </span></span>
+          </li>}
+        </ul>
       </section>}
 
       {/* After the findings, not before them: the weather is often back first, and the

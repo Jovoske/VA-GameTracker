@@ -43,8 +43,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.waitForTimeout(100);
     assert.deepEqual(errors, [], 'a translated footnote must not crash React removeChild when refreshed');
     assert.equal(await page.getByText('Something broke.', { exact: true }).count(), 0);
-    assert.equal(await page.locator('.tn-foot').count(), 1);
-    assert.equal(await page.locator('.tn-foot').getByText('Two unchecked nights excluded.', { exact: false }).count(), 0);
+    assert.equal(await page.locator('.tn-foot').count(), 0, 'the new plan leaves no nights out, so there is no footnote');
+    assert.equal(await page.getByText('Two unchecked nights excluded.', { exact: false }).count(), 0);
     console.log('PASS: Tonight survives translated text being replaced during a plan refresh.');
   } finally {
     await browser.close();

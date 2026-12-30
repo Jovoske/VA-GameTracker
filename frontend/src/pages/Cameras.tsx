@@ -22,7 +22,7 @@ import SwitchRow from '../components/SwitchRow'
 import { NoteMark } from '../components/WorthALook'
 import { useRefetchOnReturn } from '../hooks'
 import { ago, cap, fmtDate, fmtNumber, t } from '../i18n'
-import { whenSeen } from '../night'
+import { whenHeard, whenSeen } from '../night'
 import './cameras.css'
 
 type Health = {
@@ -114,6 +114,12 @@ function classLabel(im: Img): string {
   return im.group_size && im.group_size > 1 ? `${im.label} ×${im.group_size}` : im.label
 }
 
+/** When the camera was last in touch: "3 h ago" within the day, then the calendar day
+ *  its badge and Tonight name. */
+function heardAgo(ts: string): string {
+  return Date.now() - new Date(ts).getTime() < 86_400_000 ? ago(ts) : whenHeard(ts)
+}
+
 /** "12 min ago", "11 h ago" within a day; before that the night it was, as Photos and
  *  Animals say it ("Friday night", "3 Sep"), by the estate's nights (audit C-14). */
 function seenAgo(ts: string): string {
@@ -142,12 +148,12 @@ function healthWords(c: Camera): { label: string; tone: Tone } {
     // A Suntek sends photos only: a week without one is worth a look, nothing more.
     case 'quiet':
       return {
-        label: c.last_report_at ? t('cameras.h.noPhotosSince', { when: whenSeen(c.last_report_at) }) : t('cameras.h.noPhotosYet'),
+        label: c.last_report_at ? t('cameras.h.noPhotosSince', { when: whenHeard(c.last_report_at) }) : t('cameras.h.noPhotosYet'),
         tone: 'warn',
       }
     case 'offline':
       return {
-        label: c.last_report_at ? t('cameras.h.quietSince', { when: whenSeen(c.last_report_at) }) : t('cameras.h.never'),
+        label: c.last_report_at ? t('cameras.h.quietSince', { when: whenHeard(c.last_report_at) }) : t('cameras.h.never'),
         tone: 'danger',
       }
     case 'out_of_credits':
@@ -994,7 +1000,30 @@ export default function Cameras() {
           const unchecked = c.unchecked_count ?? 0
           const sdFull = c.sd_total_mb ? Math.round(((c.sd_used_mb ?? 0) / c.sd_total_mb) * 100) : null
           const planFull = c.photo_limit && c.photo_count != null ? (c.photo_count / c.photo_limit) * 100 : null
-          const meters = c.battery_pct != null || c.signal_pct != null || sdFull != null || c.photo_limit != null
+          // What the camera reports about itself: a bar each, amber when it is why to go. Open
+          // on a card with something wrong; on one that works they are a line, and the bars
+          // are in Details.
+          const meters = (c.battery_pct != null || c.signal_pct != null || sdFull != null || c.photo_limit != null) && (
+            <dl className="cam-meters">
+              {c.battery_pct != null && <Meter label={t('cameras.battery')} value={pct(c.battery_pct)} fill={c.battery_pct} warn={c.battery_pct < 20} />}
+              {c.signal_pct != null && <Meter label={t('cameras.signal')} value={pct(c.signal_pct)} fill={c.signal_pct} />}
+              {sdFull != null && <Meter label={t('cameras.sd')} value={t('cameras.sdFull', { pct: sdFull })} fill={sdFull} />}
+              {c.photo_limit != null && (
+                <Meter
+                  label={t('cameras.plan')}
+                  value={c.photo_count != null ? t('cameras.planUsed', { n: fmtNumber(c.photo_count), of: fmtNumber(c.photo_limit) }) : t('cameras.planLimit', { of: fmtNumber(c.photo_limit) })}
+                  fill={planFull ?? undefined}
+                  warn={planFull != null && planFull >= 80}
+                />
+              )}
+            </dl>
+          )
+          const working = health.tone === 'ok'
+          const planLow = planFull != null && planFull >= 80
+          const figures = [
+            c.battery_pct != null && `${t('cameras.battery')} ${pct(c.battery_pct)}`,
+            c.signal_pct != null && `${t('cameras.signal')} ${pct(c.signal_pct)}`,
+          ].filter(Boolean).join(' · ')
           const menu = c.can_rename || (c.empty_count > 0 && !hidden) || admin
           return (
             <article key={c.id} className="card cam-card" aria-labelledby={`cam-name-${c.id}`}>
@@ -1066,36 +1095,16 @@ export default function Cameras() {
               )}
               <HealthNote c={c} />
               <ClockNote c={c} />
-              {/* What the camera reports about itself: a bar each, amber when it is why to go. */}
-              {meters && (
-                <dl className="cam-meters">
-                  {c.battery_pct != null && <Meter label={t('cameras.battery')} value={pct(c.battery_pct)} fill={c.battery_pct} warn={c.battery_pct < 20} />}
-                  {c.signal_pct != null && <Meter label={t('cameras.signal')} value={pct(c.signal_pct)} fill={c.signal_pct} />}
-                  {sdFull != null && <Meter label={t('cameras.sd')} value={t('cameras.sdFull', { pct: sdFull })} fill={sdFull} />}
-                  {c.photo_limit != null && (
-                    <Meter
-                      label={t('cameras.plan')}
-                      value={c.photo_count != null ? t('cameras.planUsed', { n: fmtNumber(c.photo_count), of: fmtNumber(c.photo_limit) }) : t('cameras.planLimit', { of: fmtNumber(c.photo_limit) })}
-                      fill={planFull ?? undefined}
-                      warn={planFull != null && planFull >= 80}
-                    />
-                  )}
-                </dl>
-              )}
-
-
-              <p className="cam-last-seen">{lastSeenLine(c, imgs)}</p>
-              {/* Never silently missing: photos it sent that are in no list, and why. */}
-              {admin && !!c.not_shown?.hidden.length && (
-                <p className="cam-held">
-                  <Link to={`/photos?hidden=1&camera=${c.id}`}>
-                    {t('cameras.heldHidden', { names: c.not_shown.hidden.map((h) => `${h.name} (${fmtNumber(h.count)})`).join(', ') })}
-                  </Link>
-                </p>
-              )}
-              {admin && !!c.not_shown?.no_file && (
-                <p className="cam-held">{t('cameras.heldNoFile', { count: c.not_shown.no_file })}</p>
-              )}
+              {!working && meters}
+              <div className="cam-lines">
+                <p className="cam-last-seen">{lastSeenLine(c, imgs)}</p>
+                {working && (figures || planLow) && (
+                  <p className="cam-figures">
+                    {figures}
+                    {planLow && <>{figures && ' · '}<strong className="cam-figure-low">{t('cameras.plan')} {t('cameras.planUsed', { n: fmtNumber(c.photo_count ?? 0), of: fmtNumber(c.photo_limit ?? 0) })}</strong></>}
+                  </p>
+                )}
+              </div>
               {/* Empty photos on show: the strip is a grid to go through, with the way back on top. */}
               {hidden && (
                 <div className="cam-review">
@@ -1160,10 +1169,22 @@ export default function Cameras() {
                 </button>
               )}
 
+              {/* Never silently missing: photos it sent that are in no list, and why. */}
+              {admin && !!c.not_shown?.hidden.length && (
+                <p className="cam-held">
+                  <Link to={`/photos?hidden=1&camera=${c.id}`}>
+                    {t('cameras.heldHidden', { names: c.not_shown.hidden.map((h) => `${h.name} (${fmtNumber(h.count)})`).join(', ') })}
+                  </Link>
+                </p>
+              )}
+              {admin && !!c.not_shown?.no_file && (
+                <p className="cam-held">{t('cameras.heldNoFile', { count: c.not_shown.no_file })}</p>
+              )}
               <details className="fold fold--quiet cam-details">
                 <summary>{t('problems.details')}</summary>
+                {working && meters}
                 <dl className="facts">
-                  <div><dt>{t('cameras.lastCheckIn')}</dt><dd>{cap(c.last_report_at ? seenAgo(c.last_report_at) : t('cameras.never'))}</dd></div>
+                  <div><dt>{t('cameras.lastCheckIn')}</dt><dd>{cap(c.last_report_at ? heardAgo(c.last_report_at) : t('cameras.never'))}</dd></div>
                   <div><dt>{t('nav.photos')}</dt><dd>{[t('cameras.withAnimals', { n: fmtNumber(animalPhotos) }), unchecked > 0 ? t('cameras.uncheckedN', { n: fmtNumber(unchecked) }) : '', c.empty_count > 0 ? t('cameras.emptyN', { n: fmtNumber(c.empty_count) }) : ''].filter(Boolean).join(', ')}</dd></div>
                   {c.upload_delay_min != null && <div><dt>{t('cameras.arrive')}</dt><dd>{delayWords(c.upload_delay_min)}</dd></div>}
                   {c.plan_name ? <div><dt>{t('cameras.planName')}</dt><dd>{c.plan_name}</dd></div> : null}

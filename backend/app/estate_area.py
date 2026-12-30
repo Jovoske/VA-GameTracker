@@ -120,6 +120,12 @@ def cameras_left_out(db: Session) -> list[dict]:
     return [{"id": str(c.id), "name": c.name, "km": round(d / 1000)} for c, d in far]
 
 
+def km_off_estate(db: Session, camera_id) -> int | None:
+    """How far off the estate the map has this camera, in km; None when it is on the
+    estate, or not on the map at all."""
+    return next((c["km"] for c in cameras_left_out(db) if c["id"] == str(camera_id)), None)
+
+
 def _window(lo: float, hi: float, focus_lo: float, focus_hi: float,
             size: float) -> tuple[float, float]:
     """[lo, hi] made `size` wide (degrees). A short one grows round its middle; a long

@@ -318,7 +318,7 @@ const assert=require('node:assert/strict');
  // ── G-23: Tonight doesn't say twice that PL19 went quiet ──
  page=await newPage();
  await page.goto(base+'/');
- const card=page.locator('section',{has:page.getByRole('heading',{name:'Alerts'})});
+ const card=page.locator('section',{has:page.getByRole('heading',{name:'Worth knowing'})});
  await card.getByText('Charca battery low').waitFor();
  assert.equal(await card.getByText('PL19 quiet').count(),0,'the Changed line already says it');
  await page.getByText('PL19 has had nothing for 4 nights.').waitFor();
