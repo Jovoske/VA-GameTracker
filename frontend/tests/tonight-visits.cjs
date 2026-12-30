@@ -98,7 +98,8 @@ const photo = (width, height) => `<svg xmlns="http://www.w3.org/2000/svg" width=
     assert.equal(await tiles(page).first().getAttribute('aria-label'), 'Wild boar, last night 21:14. Open photo.')
 
     // A tap: the viewer over the plan, on the whole list, where the visit plays.
-    await page.evaluate(() => window.scrollTo(0, 120))
+    // Where the page is at the tap itself: on a slow machine Playwright's click scrolls the tile about before it presses.
+    await page.evaluate(() => { window.scrollTo(0, 120); addEventListener('pointerdown', () => { window.tappedAt = Math.round(scrollY) }, { capture: true, once: true }) })
     await tiles(page).first().click()
     await page.locator('.ov.lb[data-open="true"]').waitFor()
     assert.equal(new URL(page.url()).pathname, '/')
@@ -111,7 +112,7 @@ const photo = (width, height) => `<svg xmlns="http://www.w3.org/2000/svg" width=
     assert.equal(await page.locator('.lb-count > :not([data-off])').innerText(), '2 of 9')
     await page.getByRole('button', { name: 'Back to tonight’s plan' }).click()
     await page.locator('.ov.lb').waitFor({ state: 'detached' })
-    assert.equal(await page.evaluate(() => Math.round(scrollY)), 120, 'the plan is where it was')
+    assert.deepEqual(await page.evaluate(() => [Math.round(scrollY), typeof window.tappedAt]), [await page.evaluate(() => window.tappedAt), 'number'], 'the plan is where it was')
     await page.waitForFunction(() => document.querySelectorAll('.tn-last li').length === 2)
     assert.deepEqual(await seenAt(page), ['Sunday 06:40', '11 Dec 22:10'], 'and shows the new spot’s visits')
   }

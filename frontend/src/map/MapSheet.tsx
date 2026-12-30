@@ -84,6 +84,7 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
       <h3 id="msheet-show">{t('msheet.show')}</h3>
       <div className="msheet-key" aria-label={t('msheet.key')}>
         <span><i className="key-stand" />{t('map.stand')}</span><span><i className="key-camera" />{t('map.camera')}</span>
+        <span><i className="key-wind key-wind--air" />{t('msheet.keyWind')}</span>
         <span><i className="key-wind key-wind--clean" />{t('msheet.keyAway')}</span><span><i className="key-wind key-wind--carries" />{t('msheet.keyReaches')}</span>
       </div>
       <SwitchRow label={t('msheet.photos')} note={prefs.layers.photos && zoom < CALLOUT_ZOOM ? t('msheet.zoomCloser') : t('msheet.photosNote')}

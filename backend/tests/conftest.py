@@ -75,6 +75,17 @@ def spawned(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def no_elevation_service(monkeypatch):
+    """No test downloads the hill shape: the IGN has nothing for it, unless it says so."""
+    from app import terrain
+
+    def nothing(box):
+        raise LookupError("no elevation service in a test")
+
+    monkeypatch.setattr(terrain, "_from_ign", nothing)
+
+
+@pytest.fixture(autouse=True)
 def fresh_log_memory():
     """A warning is written once an hour (app.core.logging): one test's warning must
     not hide the same warning from a later test that looks for it."""

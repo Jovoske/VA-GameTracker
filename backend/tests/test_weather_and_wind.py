@@ -374,6 +374,7 @@ def test_sunset_follows_the_clock_change():
 # ── thermals (G-07, A-22, B-05) ──────────────────────────────────────────────
 
 
+@requires_db
 @pytest.mark.parametrize(("when", "draining", "settled"), [
     (local(2026, 9, 26, 6, 45), True, True),    # dark before a 07:57 sunrise
     (local(2026, 11, 10, 7, 30), True, True),   # dark before a 07:43 sunrise
@@ -382,8 +383,13 @@ def test_sunset_follows_the_clock_change():
     (local(2026, 9, 26, 21, 30), True, True),
     (local(2026, 9, 27, 1, 0), True, True),      # 01:00 is not "around dusk"
 ])
-def test_drainage_follows_the_real_sunrise_and_sunset(when, draining, settled):
-    assert thermal.air_draining(when.astimezone(UTC)) == (draining, settled)
+def test_drainage_follows_the_real_sunrise_and_sunset(db_session, when, draining, settled):
+    _slope_north(db_session)
+    reg = thermal.regime(db_session, lat=LAT0, lon=LON0, when=when.astimezone(UTC),
+                         wind_dir_deg=90.0, wind_speed_kmh=2.0)
+    assert reg["source"] == ("katabatic" if draining else "anabatic")
+    if draining:
+        assert (reg["confidence"] == "moderate") == settled
 
 
 def test_no_forecast_is_not_a_calm_night():

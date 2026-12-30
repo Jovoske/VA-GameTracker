@@ -196,10 +196,8 @@ def map_tonight(_: User = Depends(get_current_user), db: Session = Depends(get_d
     from app.core.config import settings as _s
     from app.forecasting import thermal
 
-    reg = thermal.regime(
-        db, lat=_s.estate_lat, lon=_s.estate_lon, when=at,
-        wind_dir_deg=wdir, wind_speed_kmh=wspd, cloud_pct=cloud,
-    )
+    tonight_air = {"when": at, "wind_dir_deg": wdir, "wind_speed_kmh": wspd, "cloud_pct": cloud}
+    reg = thermal.estate_regime(db, lat=_s.estate_lat, lon=_s.estate_lon, **tonight_air)
     return {
         "conditions": {
             "wind_dir_deg": wdir,
@@ -224,6 +222,8 @@ def map_tonight(_: User = Depends(get_current_user), db: Session = Depends(get_d
             "slope": reg.get("slope"),
             "text": reg.get("text"),
         },
+        # The air over the whole estate, for the map to move: None with no hill shape.
+        "wind_field": thermal.wind_field(db, **tonight_air),
         "zones": zones,
         "stands": stands,
         "safe_ground": bedding.safe_ground(

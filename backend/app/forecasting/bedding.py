@@ -11,9 +11,13 @@ Two products, in decreasing order of how much they can be trusted:
    to each bedding area within range. This is plain geometry over ground the hunter
    drew, so it is as good as the drawing.
 2. **Safe ground for tonight** — a grid of where a person could sit without their
-   scent drifting into bedding. Also plain geometry, but it knows nothing about
-   terrain, cover, access or safe backstops, so it narrows the choice rather than
-   making it.
+   scent drifting into bedding, in the air each spot has (forecasting/thermal.py). It
+   knows nothing about cover, access or safe backstops, so it narrows the choice
+   rather than making it.
+
+Scent goes where the air goes: with the hill shape loaded the plume bends with it, down
+the slope and then along the valley. Without, it is a straight cone down the forecast's
+wind.
 
 The "routes" from each bedding area to every camera near it are gone: they encoded
 distance, not movement (audit G-25). The map's likely paths come from the cameras'
@@ -23,6 +27,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -40,6 +45,8 @@ SCENT_RANGE_M = 800.0
 # including it would make every stand look compromised from every wind.
 BEDDING_RELEVANT_M = 1500.0
 
+# Points along a plume's middle line, the first at the stand: every 20 to 35 m.
+PLUME_POINTS = 25
 
 
 def bedding_zones(db: Session) -> list[Zone]:
@@ -68,7 +75,7 @@ def scent_geometry(speed_kmh: float, source: str, confidence: str | None = None)
     """
     range_m = max(350.0, min(1100.0, 300.0 + speed_kmh * 40.0))
     if source != "synoptic":
-        half = 32.0          # drainage follows the ground, not a straight line
+        half = 32.0          # slope air is light and wanders about its way
     elif speed_kmh >= 20:
         half = 16.0
     elif speed_kmh >= 12:
@@ -98,6 +105,14 @@ def scent_hits_zone(
     if reach is not None:
         return (True, reach)
     return (False, geo.distance_to_polygon_m(zone.polygon, lat, lon))
+
+
+def _plumes(air, lat, lon, range_m, half_deg) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The middle lines of the scent from these places through the air of the estate
+    (thermal.estate_air), and how far along them each point is."""
+    length, _ = geo.plume_width(np.atleast_1d(range_m), np.atleast_1d(half_deg))
+    lats, lons = air.path(lat, lon, length, PLUME_POINTS)
+    return lats, lons, length[:, None] * np.linspace(0.0, 1.0, PLUME_POINTS)
 
 
 def approach_bearings(db: Session, lat: float | None, lon: float | None) -> list[dict]:
@@ -136,10 +151,13 @@ def stand_wind_report(
     on a clear calm evening cold air drains downhill and takes the hunter's scent
     with it, which is a far more useful answer than "read it at the truck". The
     refusal is kept for the cases that genuinely cannot be called — flat ground,
-    heavy cloud, or no terrain loaded.
+    heavy cloud, a light wind against the slope, or no terrain loaded.
+
+    `path` is the middle line of the scent through the air there ([lon, lat] points), for
+    the map to draw the very plume that was judged.
     """
     from app.forecasting import thermal
-    from app.forecasting.wind import LIGHT_WIND_KMH, compass
+    from app.forecasting.wind import compass
 
     zones = [z for z in bedding_zones(db) if _zone_point(z)]
     if lat is None or lon is None:
@@ -149,10 +167,9 @@ def stand_wind_report(
     if wind_dir_deg is None or wind_speed_kmh is None:
         return {"status": "no_wind_data", "text": t("wind.no_forecast")}
 
-    reg = thermal.regime(
-        db, lat=lat, lon=lon, when=when or datetime.now(timezone.utc),
-        wind_dir_deg=wind_dir_deg, wind_speed_kmh=wind_speed_kmh, cloud_pct=cloud_pct,
-    )
+    tonight = {"when": when or datetime.now(timezone.utc), "wind_dir_deg": wind_dir_deg,
+               "wind_speed_kmh": wind_speed_kmh, "cloud_pct": cloud_pct}
+    reg = thermal.regime(db, lat=lat, lon=lon, **tonight)
     source = reg["source"]
     if source == "unknown":
         return {
@@ -169,12 +186,22 @@ def stand_wind_report(
     scent_bearing = (eff_dir + 180.0) % 360.0
     geom = scent_geometry(eff_speed, source, reg.get("confidence"))
 
-    hits = []
+    air = thermal.estate_air(db, **tonight)
+    hits, path = [], None
+    if air is not None:
+        lats, lons, along = _plumes(air, lat, lon, geom["range_m"], geom["half_deg"])
+        path = [[round(float(x), 5), round(float(y), 5)]
+                for x, y in zip(lons[0], lats[0], strict=True)]
     for z in zones:
-        hit, dist = scent_hits_zone(
-            lat, lon, z, scent_bearing,
-            max_range=geom["range_m"], half_deg=geom["half_deg"],
-        )
+        if air is not None:
+            dist = float(geo.plumes_reach_polygon(
+                z.polygon, lats, lons, along, np.array([geom["half_deg"]]))[0])
+            hit = dist < float("inf")
+        else:
+            hit, dist = scent_hits_zone(
+                lat, lon, z, scent_bearing,
+                max_range=geom["range_m"], half_deg=geom["half_deg"],
+            )
         if hit:
             hits.append({"zone": z.name, "zone_id": str(z.id), "distance_m": round(dist)})
     hits.sort(key=lambda h: h["distance_m"])
@@ -184,10 +211,13 @@ def stand_wind_report(
     # sentence is for the map headline; repeating it here read as a stutter.
     slope_pct = (reg.get("slope") or {}).get("slope_pct")
     if source == "synoptic":
-        lead = t("wind.reading", dir=compass(eff_dir), speed=round(eff_speed))
+        lead = t("bedding.lead.bent" if reg.get("bent") else "wind.reading",
+                 dir=compass(eff_dir), speed=int(eff_speed + 0.5),
+                 forecast=f"{compass(wind_dir_deg)} {int(wind_speed_kmh + 0.5)}")
     elif source == "katabatic":
         # In the language's decimal mark ("1,5 km/h"); English reads as it did.
-        lead = t("bedding.lead.katabatic", dir=compass(scent_bearing),
+        lead = t("bedding.lead.sheltered" if reg.get("sheltered") else "bedding.lead.katabatic",
+                 dir=compass(scent_bearing),
                  speed=fixed(eff_speed, 1),
                  fall=t("bedding.fall", pct=fixed(slope_pct, 1)) if slope_pct else "")
     else:
@@ -214,6 +244,7 @@ def stand_wind_report(
             "range_m": geom["range_m"],
             "half_deg": geom["half_deg"],
             "slope": reg.get("slope"),
+            "path": path,
             "hit_zones": hits,
             "text": (
                 t("bedding.carries.thermal", lead=lead, caveat=caveat,
@@ -237,6 +268,7 @@ def stand_wind_report(
         "range_m": geom["range_m"],
         "half_deg": geom["half_deg"],
         "slope": reg.get("slope"),
+        "path": path,
         "hit_zones": [],
         "text": (
             t("bedding.clean.thermal", lead=lead, m=round(nearest), caveat=caveat)
@@ -262,28 +294,19 @@ def safe_ground(
     if wind_dir_deg is None or wind_speed_kmh is None:
         return {"status": "no_wind_data", "cells": [], "note": t("bedding.no_forecast")}
 
-    # Under a real wind every cell shares one scent bearing. Under drainage they do
-    # not: air follows the fall line, which differs across the estate, so each cell
-    # is evaluated against its own slope.
+    # Each square has its own air: the forecast's wind as the land leaves it there, or
+    # the slope's. With no hill shape loaded they all share the forecast's.
     from app.forecasting import thermal
-    from app.terrain import get_grid, slope_at
 
-    at = when or datetime.now(timezone.utc)
-    # Probe the regime once, at the first bedding area, to decide which wind is
-    # running tonight. Each cell then gets its own bearing below.
+    tonight = {"when": when or datetime.now(timezone.utc), "wind_dir_deg": wind_dir_deg,
+               "wind_speed_kmh": wind_speed_kmh, "cloud_pct": cloud_pct}
+    air = thermal.estate_air(db, **tonight)
     probe_lat, probe_lon = _zone_point(zones[0])
-    probe = thermal.regime(
-        db, lat=probe_lat, lon=probe_lon, when=at,
-        wind_dir_deg=wind_dir_deg, wind_speed_kmh=wind_speed_kmh, cloud_pct=cloud_pct,
-    )
-    mode = probe["source"]
-    if mode == "unknown":
-        return {
-            "status": "too_light",
-            "cells": [],
-            "note": probe.get("text") or t("bedding.too_light_map"),
-        }
-    tgrid = get_grid(db) if mode != "synoptic" else None
+    probe = thermal.regime(db, lat=probe_lat, lon=probe_lon, **tonight)
+    nothing = {"status": "too_light", "cells": [],
+               "note": probe.get("text") or t("bedding.too_light_map")}
+    if air is None and probe["source"] == "unknown":
+        return nothing
 
     b = geo.bounds([z.polygon for z in zones])
     if b is None:
@@ -296,55 +319,58 @@ def safe_ground(
     min_lat, max_lat = min_lat - pad_lat, max_lat + pad_lat
     min_lon, max_lon = min_lon - pad_lon, max_lon + pad_lon
 
-    uniform_bearing = (float(probe["wind_dir_deg"]) + 180.0) % 360.0
-    # Same plume shape the stand verdicts use, so the shading and the markers can
-    # never tell different stories about the same evening (audit B-14). Under a real
-    # wind that is one shape for every square; under drainage each square's own
-    # slope sets its speed, as it would for a stand placed there.
-    geom = scent_geometry(float(probe["wind_speed_kmh"]), mode, probe.get("confidence"))
-    cells = []
+    ground = []
     for i in range(steps):
         for j in range(steps):
             lat = min_lat + (max_lat - min_lat) * (i + 0.5) / steps
             lon = min_lon + (max_lon - min_lon) * (j + 0.5) / steps
-            inside = any(geo.contains(z.polygon, lat, lon) for z in zones)
-            if inside:
-                continue  # standing in the bedding is not a "spot", safe or otherwise
             near = min(geo.distance_to_polygon_m(z.polygon, lat, lon) for z in zones)
-            if near > geom["range_m"] * 1.5:
-                continue  # too far away to be a decision about this bedding
+            if near > 0:  # standing in the bedding is not a "spot", safe or otherwise
+                ground.append((lat, lon, near))
+    lats, lons, nears = (np.array(v) for v in zip(*ground, strict=True))
 
-            cell_geom = geom
-            if tgrid is not None:
-                # Drainage: scent follows this cell's own fall line, not one bearing
-                # for the whole estate. Cells too flat for a stand to get a verdict
-                # get none either, rather than a borrowed one.
-                sl = slope_at(tgrid, lat, lon)
-                if (sl is None or sl.get("downhill_deg") is None
-                        or sl["slope_pct"] < thermal.MIN_SLOPE_PCT):
-                    continue
-                downhill = float(sl["downhill_deg"])
-                # Scent drains downhill after dark, and drifts uphill by day.
-                cell_bearing = downhill if mode == "katabatic" else (downhill + 180.0) % 360.0
-                cell_geom = scent_geometry(thermal._speed_estimate(sl["slope_pct"]), mode,
-                                           probe.get("confidence"))
-            else:
-                cell_bearing = uniform_bearing
-
-            hit = any(
-                scent_hits_zone(lat, lon, z, cell_bearing, max_range=cell_geom["range_m"],
-                                half_deg=cell_geom["half_deg"])[0]
-                for z in zones
-            )
-            cells.append({"lat": round(lat, 6), "lon": round(lon, 6),
-                          "safe": not hit, "nearest_m": round(near),
-                          "bearing": round(cell_bearing)})
+    # The same air and the same plume a stand placed there would be judged by, so the
+    # shading and the markers can never tell different stories about the same evening
+    # (audit B-14). Squares too light for a stand to get a verdict get none either.
+    if air is not None:
+        here = thermal.calls(air, lats, lons)
+        sources = [thermal.SOURCES[k] for k in here["source"]]
+        bearings, sure = here["to_deg"], here["sure"]
+        speeds = np.round(here["speed_kmh"], 1)
+    else:
+        sources = [probe["source"]] * len(lats)
+        bearings = np.full(len(lats), (float(probe["wind_dir_deg"]) + 180.0) % 360.0)
+        speeds, sure = np.full(len(lats), float(probe["wind_speed_kmh"])), np.ones(len(lats), bool)
+    called = np.array([s != "unknown" for s in sources])
+    if not called.any():
+        return nothing
+    shapes = [scent_geometry(float(v), s, None if ok or s == "synoptic" else "low")
+              for v, s, ok in zip(speeds, sources, sure, strict=True)]
+    ranges = np.array([g["range_m"] for g in shapes], dtype=float)
+    halves = np.array([g["half_deg"] for g in shapes])
+    # Further off than this is no decision about this bedding.
+    keep = np.flatnonzero(called & (nears <= 1.5 * np.median(ranges[called])))
+    if air is not None:
+        paths = _plumes(air, lats[keep], lons[keep], ranges[keep], halves[keep])
+        hit = np.zeros(len(keep), bool)
+        for z in zones:
+            hit |= np.isfinite(geo.plumes_reach_polygon(z.polygon, *paths, halves[keep]))
+    else:
+        hit = [any(scent_hits_zone(lats[k], lons[k], z, bearings[k], max_range=ranges[k],
+                                   half_deg=halves[k])[0] for z in zones) for k in keep]
+    cells = [{"lat": round(float(lats[k]), 6), "lon": round(float(lons[k]), 6),
+              "safe": not reached, "nearest_m": round(float(nears[k])),
+              "bearing": round(float(bearings[k]))}
+             for k, reached in zip(keep, hit, strict=True)]
+    # What most of it was judged by.
+    kinds = [sources[k] for k in keep] or [probe["source"]]
+    mode = max(set(kinds), key=kinds.count)
 
     note = t("bedding.safe.note") if mode == "synoptic" else t("bedding.safe.note_calm")
     return {
         "status": "ok",
         "source": mode,
-        "scent_bearing": round(uniform_bearing),
+        "scent_bearing": round((float(probe["wind_dir_deg"]) + 180.0) % 360.0),
         "cells": cells,
         "note": note,
     }

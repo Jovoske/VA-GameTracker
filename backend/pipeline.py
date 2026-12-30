@@ -202,6 +202,20 @@ def _catch_up(db) -> None:
     plan_catch_up(db)
 
 
+def _ground(db) -> None:
+    """The hill shape every wind call leans on, if it is missing or coarse: tried once a
+    day (terrain.sharpen). Its service being away is no fault of this run."""
+    from app.terrain import sharpen
+
+    if jobs.lock_lost():
+        return
+    try:
+        sharpen(db, settings.estate_lat, settings.estate_lon)
+    except Exception as exc:
+        db.rollback()
+        log.warning("pipeline.ground_not_loaded", error=one_line(exc))
+
+
 def _run(mode: str, args: list[str], db) -> int:
     if mode == "sync":
         # Both providers (one failing never stops the other), the AI pass and the
@@ -218,6 +232,7 @@ def _run(mode: str, args: list[str], db) -> int:
                 return 0
         log.info("pipeline.sync", result=run_fetch(db))
         _catch_up(db)
+        _ground(db)
     elif mode == "backfill":
         from app.ingestion.fetch import room_to_fetch
         from app.ingestion.sync import backfill_all

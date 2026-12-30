@@ -15,6 +15,9 @@ export const PIN_ICONS: Record<PinKind, string> = {
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="4"/><path d="M8 6V3h8v3"/></svg>',
 }
 
+/** Bedding's own mark: standing grass, seen from the side. On its name on the map and on its sheet. */
+export const BEDDING_MARK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 14.5h15M5 14.5c0-3.4-.8-5.4-2.2-7M8.3 14.5c0-4.4.2-6.8-.8-10M11.7 14.5c0-4.4-.2-6.8.8-10M15 14.5c0-3.4.8-5.4 2.2-7"/></svg>'
+
 /**
  * A camera's latest photo over its point, as WeHunt draws trail cameras: a framed
  * thumbnail with a small pointer down to the camera, and a count of the photos that

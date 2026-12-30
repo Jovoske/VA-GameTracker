@@ -1,5 +1,6 @@
 import type { Map, GeoJSONSource, ExpressionSpecification, PaddingOptions } from 'maplibre-gl'
 import { distanceM, validLngLat, windGeometry, windToken, type Camera, type LikelyPath, type LngLat, type MapData } from './geometry'
+import { addTextures, clockwise, paintSafeGround } from './ground'
 import type { Box } from './offline'
 export type Layers = { bedding: boolean; wind: boolean; exposure: boolean; routes: boolean; photos: boolean }
 export const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -9,7 +10,7 @@ export const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', fea
  * when the layers are added. One palette for the whole app: change theme.css and the
  * map follows. The fallbacks are the same tokens, for a page that loaded no theme.
  */
-function token(name: string, fallback: string): string {
+export function token(name: string, fallback: string): string {
   try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback } catch { return fallback }
 }
 
@@ -21,13 +22,23 @@ export function addLayers(map: Map) {
     clean: token(windToken('clean'), '#6FCB7F'), carries: token(windToken('scent_carries'), '#E3A008'), quiet: token(windToken(''), '#8A9A92'),
   }
   const wind: ExpressionSpecification = ['match', ['get', 'status'], 'clean', c.clean, 'scent_carries', c.carries, c.quiet]
-  for (const id of ['bedding', 'wind', 'cones', 'exposure', 'routes', 'activity', 'replay-links', 'me', 'measure', 'draft', 'estate-box']) map.addSource(id, { type: 'geojson', data: empty })
+  for (const id of ['bedding', 'cones', 'exposure', 'routes', 'activity', 'replay-links', 'me', 'measure', 'draft', 'estate-box']) map.addSource(id, { type: 'geojson', data: empty })
   // The estate's box, while the Map sheet (where it is set and saved) is open.
   map.addLayer({ id: 'estate-box', type: 'line', source: 'estate-box', paint: { 'line-color': c.text, 'line-width': 1.5, 'line-opacity': .55, 'line-dasharray': [4, 3] } })
-  map.addLayer({ id: 'exposure', type: 'circle', source: 'exposure', paint: { 'circle-color': ['case', ['get', 'safe'], c.clean, c.carries], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 14], 'circle-opacity': .18 } })
-  map.addLayer({ id: 'bedding-fill', type: 'fill', source: 'bedding', paint: { 'fill-color': c.sand, 'fill-opacity': .12 } })
-  map.addLayer({ id: 'bedding-line', type: 'line', source: 'bedding', paint: { 'line-color': c.sand, 'line-width': 1.5, 'line-dasharray': [3, 2] } })
-  map.addLayer({ id: 'cones-fill', type: 'fill', source: 'cones', paint: { 'fill-color': wind, 'fill-opacity': .12 } })
+  addTextures(map, c.sand, c.carries)
+  // Scent-safe ground: a soft tint (paintSafeGround puts it under this), and a hatch where
+  // scent reaches bedding.
+  map.addLayer({ id: 'exposure', type: 'fill', source: 'exposure', paint: { 'fill-pattern': 'hatch', 'fill-opacity': .5, 'fill-antialias': false } })
+  // Bedding: a lit edge fading inwards over a fine stipple, brighter while it is open.
+  const open: ExpressionSpecification = ['boolean', ['get', 'open'], false]
+  const inwards = (width: number, blur: number, opacity: number, lit: number) => ({ 'line-color': c.sand, 'line-width': width, 'line-offset': width / 2, 'line-blur': blur, 'line-opacity': ['case', open, lit, opacity] as ExpressionSpecification })
+  map.addLayer({ id: 'bedding-fill', type: 'fill', source: 'bedding', paint: { 'fill-color': c.sand, 'fill-opacity': ['case', open, .2, .12] } })
+  map.addLayer({ id: 'bedding-stipple', type: 'fill', source: 'bedding', paint: { 'fill-pattern': 'stipple', 'fill-opacity': .5, 'fill-antialias': false } })
+  map.addLayer({ id: 'bedding-glow', type: 'line', source: 'bedding', layout: { 'line-join': 'round' }, paint: inwards(18, 16, .5, .75) })
+  map.addLayer({ id: 'bedding-rim', type: 'line', source: 'bedding', layout: { 'line-join': 'round' }, paint: inwards(6, 5, .5, .8) })
+  map.addLayer({ id: 'bedding-casing', type: 'line', source: 'bedding', layout: { 'line-join': 'round' }, paint: { 'line-color': c.bg, 'line-width': 4.5, 'line-blur': 1.5, 'line-opacity': .55 } })
+  map.addLayer({ id: 'bedding-line', type: 'line', source: 'bedding', layout: { 'line-join': 'round' }, paint: { 'line-color': ['case', open, c.text, c.sand], 'line-width': ['case', open, 2.25, 1.75] } })
+  // The chosen stand's cone, just its edge: the scent itself moves inside it (useWindFlow).
   map.addLayer({ id: 'cones-line', type: 'line', source: 'cones', paint: { 'line-color': wind, 'line-width': 1, 'line-opacity': .5 } })
   // Likely paths: dashed (a guess), a little wider for a path seen on more nights.
   map.addLayer({ id: 'routes-line', type: 'line', source: 'routes', layout: { 'line-cap': 'round' }, paint: {
@@ -52,8 +63,6 @@ export function addLayers(map: Map) {
   map.addLayer({ id: 'replay-links-halo', type: 'line', source: 'replay-links', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.bg, 'line-width': 5, 'line-opacity': ['*', .45, ['get', 'o']] } })
   map.addLayer({ id: 'replay-links', type: 'line', source: 'replay-links', filter: ['==', ['get', 'part'], 'shaft'], layout: { 'line-cap': 'butt' }, paint: { 'line-color': c.text, 'line-width': 2, 'line-dasharray': [2, 2], 'line-opacity': ['get', 'o'] } })
   map.addLayer({ id: 'replay-heads', type: 'line', source: 'replay-links', filter: ['==', ['get', 'part'], 'head'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.text, 'line-width': 2, 'line-opacity': ['get', 'o'] } })
-  map.addLayer({ id: 'wind-halo', type: 'line', source: 'wind', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.bg, 'line-width': 5, 'line-opacity': .6 } })
-  map.addLayer({ id: 'wind-line', type: 'line', source: 'wind', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': wind, 'line-width': 2 } })
   // Your own position: how sure the phone is, as a faint teal disc. The dot itself is a marker.
   map.addLayer({ id: 'me-accuracy', type: 'fill', source: 'me', paint: { 'fill-color': c.teal, 'fill-opacity': .08 } })
   map.addLayer({ id: 'me-accuracy-line', type: 'line', source: 'me', paint: { 'line-color': c.teal, 'line-width': 1, 'line-opacity': .45 } })
@@ -66,19 +75,20 @@ export function addLayers(map: Map) {
   map.addLayer({ id: 'draft-preview', type: 'line', source: 'draft', filter: ['all', ['==', '$type', 'LineString'], ['has', 'preview']], paint: { 'line-color': c.text, 'line-width': 1.5, 'line-dasharray': [2, 2] } })
   map.addLayer({ id: 'draft-points', type: 'circle', source: 'draft', filter: ['==', '$type', 'Point'], paint: { 'circle-color': c.sand, 'circle-radius': 5, 'circle-stroke-color': c.bg, 'circle-stroke-width': 2 } })
 }
-export function renderLayers(map: Map, data: MapData, layers: Layers, selectedStand?: string) {
+const NO_CELLS: MapData['safe_ground']['cells'] = []
+const painted = new WeakMap<Map, MapData['safe_ground']['cells']>()
+export function renderLayers(map: Map, data: MapData, layers: Layers, selectedStand?: string, openZone?: string) {
   // Only bedding is drawn as bedding. Other zone kinds can come in through the API (B-22).
-  setSource(map, 'bedding', layers.bedding ? data.zones.filter(z => z.kind === 'bedding').map(z => ({ type: 'Feature', properties: { id: z.id }, geometry: z.polygon })) : [])
-  const winds: GeoJSON.Feature[] = [], cones: GeoJSON.Feature[] = []
-  if (layers.wind) for (const stand of data.stands) {
-    if (!validLngLat(stand.lon, stand.lat)) continue
-    const g = windGeometry(stand, data.scent_range_m)
-    if (!g) continue
-    winds.push({ type: 'Feature', properties: { status: stand.wind.status }, geometry: g.arrow })
-    if (stand.id === selectedStand) cones.push({ type: 'Feature', properties: { status: stand.wind.status }, geometry: g.cone })
+  setSource(map, 'bedding', layers.bedding ? data.zones.filter(z => z.kind === 'bedding').map(z => ({ type: 'Feature', properties: { id: z.id, open: z.id === openZone }, geometry: clockwise(z.polygon) })) : [])
+  const stand = layers.wind && selectedStand ? data.stands.find(s => s.id === selectedStand && validLngLat(s.lon, s.lat)) : undefined
+  const cone = stand && windGeometry(stand, data.scent_range_m)
+  setSource(map, 'cones', stand && cone ? [{ type: 'Feature', properties: { status: stand.wind.status }, geometry: cone }] : [])
+  // Painted only when it changes: tapping a pin comes through here too.
+  const cells = layers.exposure ? data.safe_ground.cells : NO_CELLS
+  if (painted.get(map) !== cells) {
+    painted.set(map, cells)
+    setSource(map, 'exposure', paintSafeGround(map, cells, token(windToken('clean'), '#A5C882'), token(windToken('scent_carries'), '#E2B45C'), 'exposure'))
   }
-  setSource(map, 'wind', winds); setSource(map, 'cones', cones)
-  setSource(map, 'exposure', layers.exposure ? data.safe_ground.cells.map(c => ({ type: 'Feature', properties: { safe: c.safe }, geometry: { type: 'Point', coordinates: [c.lon, c.lat] } })) : [])
 }
 /** The likely paths (GET /map/paths), one line per pair of cameras. */
 export function renderPaths(map: Map, paths: LikelyPath[]) {

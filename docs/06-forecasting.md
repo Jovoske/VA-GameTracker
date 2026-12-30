@@ -103,6 +103,20 @@ On 12 December MP14-waterhole was "Best odds" for red deer on "seen 75 of 133 ni
 - **Seen here and the classes** count the visits of those same last nights, so they are what has been coming lately and add up to the card's count. Best hours still read the year, the recent weeks counting most.
 - A plan kept on the phone from before this has its counts over the year and says them as it did (`lately_nights` is what tells the two apart).
 
+## As built (December 2026): the wind over the land
+
+Before this a stand got the forecast's one wind as it was, and under 8 km/h the fall line at its own spot, by the clock. No valley, no sun on the slopes, no hill in the way of a real wind. `forecasting/airflow.py` now works out the air for the whole estate at a given moment, in a few milliseconds, and every wind call (map, Stands, Sit mode, a reservation, the week, scent-safe ground) reads it through `forecasting/thermal.py`.
+
+- **What goes in**: the hill shape, the forecast's wind and cloud, and where the sun stands (and stood, over the last 100 minutes).
+- **The forecast's wind over the land.** Solved as a layer of air that may not pile up anywhere: faster over a crest, slower in the wide of a valley, round a hill on a still night and over it on a warm day. Cold air lying in a valley keeps a light wind off its floor; a strong one gets in, and what gets in goes along the valley.
+- **The sun and the cooling.** Each slope is warmed by how squarely the sun falls on it, less what the next ridge shades. Warm slopes draw air up, weakly. A slope that has lost the sun cools, and its air runs down, gathers and follows the valley. An east slope starts while the one across the valley is still in the sun. Cloud over 75% fades it out.
+- **Who is in charge** (`thermal.calls`). Under 8 km/h the slope decides where it is the stronger, or where the light wind goes its way; where they are about as strong and disagree it stays "too light to call". From 8 km/h the forecast's wind leads, bent by the land, except where cold air lies under it. The stand's line says so when the land changes it by 20 degrees or 15% or more: "Wind NW 11 km/h here, as the land leaves it (forecast W 14)".
+- **Scent follows the air.** A stand's plume is traced along the air for its range and judged against bedding along that line, as wide as before. So a stand can be clean straight ahead and still reach bedding round the bend, and the map draws the shape that was tested.
+- **When it turns.** The air lags the ground by about half an hour. At the sit's time, 45 minutes after sunset, drainage has settled on every slope all year; before that a call is "still settling" (low confidence). So the map, which is judged for that time, shows the cooling; the sun's part shows in the week's earlier hours.
+- **The hill shape** (`app/terrain.py`) comes from Spain's IGN (MDT25, 25 m, CC BY 4.0 ign.es), kept in posts 50 m apart (75 m on a 12 km estate). The old one, from Open-Meteo in posts 250 m apart, had no valleys to speak of. A coarse one is replaced by itself at the next routine fetch (`terrain.sharpen`, one try a day); Open-Meteo is still the way out abroad or with the IGN away, and never overwrites a fine one.
+- **What it is not.** A tendency. The balance of slope wind and drag has CALMET's published numbers, not ones measured here: nobody has held it against an instrument or smoke on the estate. Trees, buildings and gullies narrower than about 50 m are not in it, and gusts and rotors behind a crest aren't either. Plumes keep their old width for that, and the words still say to check on the spot.
+- Checks: `backend/tests/test_airflow.py` (made-up hills with known answers), `frontend/tests/wind-flow.cjs`.
+
 ## As built (September 2026, plan items 9–11)
 
 The ranking and the recency nudge below are as they were in September; December's section above replaces them.

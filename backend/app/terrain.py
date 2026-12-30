@@ -1,21 +1,29 @@
-"""Terrain: a cached elevation grid, and the slope direction at any point.
+"""Terrain: the shape of the ground over the estate, fetched once and kept.
 
 Needed because on a calm evening the synoptic forecast is not the wind the hunter
 is standing in. Cold air drains downhill after sunset, and which way "downhill"
 points is a property of the ground, not the weather — so it is fetched once and
 kept.
 
-Source is Open-Meteo's elevation API (Copernicus DEM, ~90 m posts): free, no key,
-and already the provider behind the weather in this app. 90 m sees a barranco. It
-does not see the small gully you are actually sitting in, which is why everything
+In Spain it is the national 25 m model of the Instituto Geográfico Nacional (MDT25,
+CC BY 4.0), whose map and air photos the app already shows: one request for the whole
+estate, kept as posts 50 m apart, which is what forecasting/airflow.py needs to see a
+valley as a valley. Elsewhere, and when that service is away, it is Open-Meteo's
+elevation API (Copernicus DEM, ~90 m), asked for posts 250 m apart because it is free,
+shared, and counts every point.
+
+Neither sees the small gully you are actually sitting in, which is why everything
 downstream of this reports a tendency rather than a certainty.
 """
 from __future__ import annotations
 
 import math
+import re
 import time
+from datetime import UTC, datetime, timedelta
 
 import httpx
+import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -28,10 +36,20 @@ log = get_logger(__name__)
 
 ELEVATION_API = "https://api.open-meteo.com/v1/elevation"
 MAX_POINTS_PER_CALL = 100  # Open-Meteo's documented limit
+IGN_API = "https://servicios.idee.es/wcs-inspire/mdt"
+IGN_MODEL = "Elevacion4258_25"
+# What that model covers: Spain with its islands. Outside it there is nothing to ask for.
+IGN_BOX = {"south": 27.63, "north": 43.93, "west": -18.21, "east": 4.94}
 
-# ~250 m posts over a 5 km box, in 4 requests. Finer than this buys nothing: the
-# underlying DEM is ~90 m, a hand-placed stand is not located to better than that,
-# and drainage is a hillside-scale phenomenon rather than a per-boulder one.
+# The IGN's heights are kept 50 m apart: a valley 200 m across is four posts wide, and
+# finer than that is finer than a stand is placed by hand. A large estate's posts are
+# further apart, so that its air is still worked out in milliseconds.
+FINE_POST_M = 50.0
+FINE_MAX_STEPS = 161
+# Posts wider than this were loaded before that, or from the fallback: worth another try.
+COARSE_M = 100.0
+
+# The fallback: ~250 m posts over a 5 km box, in 4 requests.
 GRID_STEPS = 20
 BOX_KM = 5.0
 # The box grows to take in every stand, camera and bedding outline (plus a margin):
@@ -71,25 +89,63 @@ def _get_elevations(lats: list[float], lons: list[float]) -> list[float]:
     return []
 
 
-def fetch_grid(
-    db: Session, centre_lat: float, centre_lon: float, *, force: bool = False
-) -> TerrainGrid:
-    """Download and store the elevation grid over the estate: the square round its
-    centre, grown to take in every stand, camera and bedding outline. Idempotent."""
-    existing = db.scalar(select(TerrainGrid).order_by(TerrainGrid.created_at.desc()))
-    if existing is not None and not force:
-        return existing
+def _from_ign(box: dict) -> tuple[int, list[float]]:
+    """(posts a side, their heights, south to north and west to east) for a box in
+    Spain, from the IGN's 25 m model in one request."""
+    if not (box["south"] > IGN_BOX["south"] and box["north"] < IGN_BOX["north"]
+            and box["west"] > IGN_BOX["west"] and box["east"] < IGN_BOX["east"]):
+        raise LookupError("outside the IGN's model")
+    pad = 0.001  # ~100 m, so the outermost posts have heights on both sides
+    r = httpx.get(IGN_API, timeout=60, params=[
+        ("service", "WCS"), ("version", "2.0.1"), ("request", "GetCoverage"),
+        ("coverageId", IGN_MODEL),
+        ("subset", f"Lat({box['south'] - pad:.6f},{box['north'] + pad:.6f})"),
+        ("subset", f"Long({box['west'] - pad:.6f},{box['east'] + pad:.6f})"),
+        ("format", "ArcGrid"),
+    ])
+    r.raise_for_status()
+    z, south, west, dlat, dlon = _arc_grid(r.text)
+    steps = min(FINE_MAX_STEPS,
+                max(GRID_STEPS, math.ceil(max(side_m(box)) / FINE_POST_M) + 1))
+    rows = (np.linspace(box["south"], box["north"], steps) - south) / dlat - 0.5
+    cols = (np.linspace(box["west"], box["east"], steps) - west) / dlon - 0.5
+    if rows[0] < 0 or cols[0] < 0 or rows[-1] > z.shape[0] - 1 or cols[-1] > z.shape[1] - 1:
+        raise ValueError("the IGN's answer doesn't cover the box")
+    i, j = np.minimum(rows.astype(int), len(z) - 2), np.minimum(cols.astype(int), len(z[0]) - 2)
+    di, dj = (rows - i)[:, None], (cols - j)[None, :]
+    at = ((z[np.ix_(i, j)] * (1 - dj) + z[np.ix_(i, j + 1)] * dj) * (1 - di)
+          + (z[np.ix_(i + 1, j)] * (1 - dj) + z[np.ix_(i + 1, j + 1)] * dj) * di)
+    return steps, [round(float(v), 1) for v in at.ravel()]
 
-    box = terrain_box(db, centre_lat, centre_lon, BOX_KM * 1000, MAX_BOX_KM * 1000)
-    min_lat, max_lat, min_lon, max_lon = box["south"], box["north"], box["west"], box["east"]
+
+def _arc_grid(answer: str) -> tuple[np.ndarray, float, float, float, float]:
+    """The heights in an ArcGrid answer (which comes wrapped in a multipart one), the
+    south first, with its south-west corner and the size of a cell in degrees."""
+    start = answer.lower().index("ncols")
+    lines = list(re.finditer(
+        r"^\s*(ncols|nrows|xllcorner|yllcorner|cellsize|dx|dy|nodata_value)\s+(\S+)\s*$",
+        answer[start:start + 600], re.M | re.I))
+    head = {m[1].lower(): float(m[2]) for m in lines}
+    rows, cols = int(head["nrows"]), int(head["ncols"])
+    body = answer[start + lines[-1].end():]
+    z = np.array(body.split(maxsplit=rows * cols)[:rows * cols], dtype=float)
+    if z.size != rows * cols or not np.isfinite(z).all() or z.min() < -100 or z.max() > 4000:
+        # The sea and the ground abroad come as a filler no hill in Spain is as high as.
+        raise ValueError("the IGN's answer has holes in it")
+    size = head.get("cellsize")
+    return (z.reshape(rows, cols)[::-1], head["yllcorner"], head["xllcorner"],
+            size or head["dy"], size or head["dx"])
+
+
+def _from_open_meteo(box: dict) -> tuple[int, list[float]]:
+    """The same from Open-Meteo, anywhere on earth, with its posts further apart."""
     steps = min(MAX_STEPS, max(GRID_STEPS, math.ceil(max(side_m(box)) / POST_M) + 1))
-
     lats: list[float] = []
     lons: list[float] = []
     for i in range(steps):
         for j in range(steps):
-            lats.append(min_lat + (max_lat - min_lat) * i / (steps - 1))
-            lons.append(min_lon + (max_lon - min_lon) * j / (steps - 1))
+            lats.append(box["south"] + (box["north"] - box["south"]) * i / (steps - 1))
+            lons.append(box["west"] + (box["east"] - box["west"]) * j / (steps - 1))
 
     elevations: list[float] = []
     for start in range(0, len(lats), MAX_POINTS_PER_CALL):
@@ -104,23 +160,40 @@ def fetch_grid(
 
     if len(elevations) != len(lats):
         raise RuntimeError(f"elevation API returned {len(elevations)} of {len(lats)} points")
+    return steps, elevations
 
-    if existing is not None:
-        existing.min_lat, existing.min_lon = min_lat, min_lon
-        existing.max_lat, existing.max_lon = max_lat, max_lon
-        existing.steps = steps
-        existing.elevations = elevations
-        db.commit()
-        log.info("terrain.refreshed", points=len(elevations))
+
+def fetch_grid(
+    db: Session, centre_lat: float, centre_lon: float, *, force: bool = False
+) -> TerrainGrid:
+    """Download and store the elevation grid over the estate: the square round its
+    centre, grown to take in every stand, camera and bedding outline. Idempotent."""
+    existing = db.scalar(select(TerrainGrid).order_by(TerrainGrid.created_at.desc()))
+    if existing is not None and not force:
         return existing
 
-    grid = TerrainGrid(
-        min_lat=min_lat, min_lon=min_lon, max_lat=max_lat, max_lon=max_lon,
-        steps=steps, elevations=elevations,
-    )
-    db.add(grid)
+    box = terrain_box(db, centre_lat, centre_lon, BOX_KM * 1000, MAX_BOX_KM * 1000)
+    try:
+        steps, elevations = _from_ign(box)
+    except Exception as e:
+        log.info("terrain.ign_unavailable", error=f"{type(e).__name__}: {e}"[:200])
+        if existing is not None and post_m(existing) <= COARSE_M:
+            raise  # what there is is better than the fallback: keep it, and say so
+        steps, elevations = _from_open_meteo(box)
+    return _keep(db, existing, box, steps, elevations)
+
+
+def _keep(db: Session, grid: TerrainGrid | None, box: dict, steps: int,
+          elevations: list[float]) -> TerrainGrid:
+    """Store it, over the one there was."""
+    if grid is None:
+        grid = TerrainGrid(min_lat=0, min_lon=0, max_lat=0, max_lon=0, steps=0, elevations=[])
+        db.add(grid)
+    grid.min_lat, grid.min_lon = box["south"], box["west"]
+    grid.max_lat, grid.max_lon = box["north"], box["east"]
+    grid.steps, grid.elevations = steps, elevations
     db.commit()
-    log.info("terrain.fetched", points=len(elevations),
+    log.info("terrain.loaded", points=len(elevations), post_m=round(post_m(grid)),
              relief_m=round(max(elevations) - min(elevations)))
     return grid
 
@@ -129,9 +202,15 @@ def get_grid(db: Session) -> TerrainGrid | None:
     return db.scalar(select(TerrainGrid).order_by(TerrainGrid.created_at.desc()))
 
 
+def post_m(grid: TerrainGrid) -> float:
+    """How far apart the hill shape's posts are, in metres."""
+    return max(side_m({"south": grid.min_lat, "north": grid.max_lat,
+                       "west": grid.min_lon, "east": grid.max_lon})) / (grid.steps - 1)
+
+
 def covers(grid: TerrainGrid, lat: float, lon: float) -> bool:
     """Whether the hill shape reaches this spot."""
-    return _indices(grid, lat, lon) is not None
+    return grid.min_lat <= lat <= grid.max_lat and grid.min_lon <= lon <= grid.max_lon
 
 
 # ── loading it from the map ─────────────────────────────────────────────────
@@ -170,8 +249,6 @@ def load_status(db: Session) -> dict:
 
 
 def _age_s(iso: str | None) -> float:
-    from datetime import UTC, datetime
-
     try:
         return (datetime.now(UTC) - datetime.fromisoformat(iso)).total_seconds()
     except (TypeError, ValueError):
@@ -191,8 +268,6 @@ def _set_status(db: Session, value: dict) -> None:
 
 def start_load(db: Session) -> tuple[dict, bool]:
     """Mark a download as started, unless one already is. (status, started)."""
-    from datetime import UTC, datetime
-
     from sqlalchemy.dialects.postgresql import insert
 
     from app.models import AppSetting
@@ -214,8 +289,6 @@ def start_load(db: Session) -> tuple[dict, bool]:
 def load_in_background(centre_lat: float, centre_lon: float) -> None:
     """fetch_grid on its own session, after the button's answer has gone back. What
     went wrong is logged in full; the map gets a short line it can show."""
-    from datetime import UTC, datetime
-
     from app.core import db as core_db
 
     with core_db.SessionLocal() as db:
@@ -231,71 +304,33 @@ def load_in_background(centre_lat: float, centre_lon: float) -> None:
                              "error": FAILED_WORDS["busy" if busy else "down"]})
 
 
-def _at(grid: TerrainGrid, i: int, j: int) -> float:
-    n = grid.steps
-    i = min(max(i, 0), n - 1)
-    j = min(max(j, 0), n - 1)
-    return float(grid.elevations[i * n + j])
+# One go a day at a better hill shape: the ground is not going anywhere.
+SHARPEN_EVERY = timedelta(hours=20)
+SHARPEN_KEY = "terrain_sharpened"
 
 
-def _indices(grid: TerrainGrid, lat: float, lon: float) -> tuple[float, float] | None:
-    if not (grid.min_lat <= lat <= grid.max_lat and grid.min_lon <= lon <= grid.max_lon):
-        return None
-    fi = (lat - grid.min_lat) / (grid.max_lat - grid.min_lat) * (grid.steps - 1)
-    fj = (lon - grid.min_lon) / (grid.max_lon - grid.min_lon) * (grid.steps - 1)
-    return (fi, fj)
+def sharpen(db: Session, centre_lat: float, centre_lon: float) -> bool:
+    """Load the hill shape again when it is missing, or was loaded coarse (every one was,
+    before airflow.py needed to see the valleys). Run by the routine fetch, so nobody has
+    to know there is a button for it. Whether it loaded one."""
+    from app.models import AppSetting
 
-
-def elevation_at(grid: TerrainGrid, lat: float, lon: float) -> float | None:
-    idx = _indices(grid, lat, lon)
-    if idx is None:
-        return None
-    fi, fj = idx
-    i, j = int(fi), int(fj)
-    di, dj = fi - i, fj - j
-    return (
-        _at(grid, i, j) * (1 - di) * (1 - dj)
-        + _at(grid, i + 1, j) * di * (1 - dj)
-        + _at(grid, i, j + 1) * (1 - di) * dj
-        + _at(grid, i + 1, j + 1) * di * dj
-    )
-
-
-def slope_at(grid: TerrainGrid, lat: float, lon: float) -> dict | None:
-    """Downhill direction and steepness at a point.
-
-    Returns `downhill_deg` (compass bearing air drains toward), `slope_pct`, and the
-    elevation. Central differences over one grid cell, which at ~200 m posts gives
-    the *hillside's* fall line rather than a local hummock — the right scale for
-    where a body of cold air goes.
-    """
-    idx = _indices(grid, lat, lon)
-    if idx is None:
-        return None
-    fi, fj = idx
-    i, j = int(round(fi)), int(round(fj))
-
-    n = grid.steps
-    cell_lat_m = (grid.max_lat - grid.min_lat) / (n - 1) * 111_320.0
-    cell_lon_m = (grid.max_lon - grid.min_lon) / (n - 1) * 111_320.0 * math.cos(math.radians(lat))
-
-    # i increases north, j increases east. At the grid's edge there is no post beyond,
-    # so the difference is one-sided over one cell rather than a central one over two
-    # cells with one of them clamped, which halved the slope there (audit B-20).
-    i0, i1 = max(i - 1, 0), min(i + 1, n - 1)
-    j0, j1 = max(j - 1, 0), min(j + 1, n - 1)
-    dz_north = (_at(grid, i1, j) - _at(grid, i0, j)) / ((i1 - i0) * cell_lat_m)
-    dz_east = (_at(grid, i, j1) - _at(grid, i, j0)) / ((j1 - j0) * cell_lon_m)
-
-    slope = math.hypot(dz_north, dz_east)
-    if slope < 1e-6:
-        return {"downhill_deg": None, "slope_pct": 0.0,
-                "elevation_m": round(elevation_at(grid, lat, lon) or 0)}
-
-    # Steepest descent points opposite the gradient (which points uphill).
-    downhill = (math.degrees(math.atan2(-dz_east, -dz_north)) + 360.0) % 360.0
-    return {
-        "downhill_deg": round(downhill),
-        "slope_pct": round(slope * 100, 1),
-        "elevation_m": round(elevation_at(grid, lat, lon) or 0),
-    }
+    grid = get_grid(db)
+    if grid is not None and post_m(grid) <= COARSE_M:
+        return False
+    row = db.get(AppSetting, SHARPEN_KEY)
+    if row and _age_s(row.value.get("at")) < SHARPEN_EVERY.total_seconds():
+        return False
+    db.merge(AppSetting(key=SHARPEN_KEY, value={"at": datetime.now(UTC).isoformat()}))
+    db.commit()
+    if grid is None:
+        fetch_grid(db, centre_lat, centre_lon)
+        return True
+    box = terrain_box(db, centre_lat, centre_lon, BOX_KM * 1000, MAX_BOX_KM * 1000)
+    try:
+        steps, elevations = _from_ign(box)
+    except Exception as e:
+        log.info("terrain.ign_unavailable", error=f"{type(e).__name__}: {e}"[:200])
+        return False
+    _keep(db, grid, box, steps, elevations)
+    return True

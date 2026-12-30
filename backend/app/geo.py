@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from app.i18n import t
 
 EARTH_R_M = 6_371_000.0
@@ -228,6 +230,56 @@ def cone_reaches_polygon(
             if best is None or d < best:
                 best = d
     return best
+
+
+def plume_width(range_m, half_deg):
+    """(how far along its middle line a plume goes, the share of that it is wide either
+    side), for one that reaches range_m and opens half_deg either way.
+
+    A plume is a cone with a round end: a puff that has gone s metres has spread to
+    s·sin(half) all round. The last puff's far edge is at range_m.
+    """
+    share = np.sin(np.radians(half_deg))
+    return range_m / (1.0 + share), share
+
+
+def plumes_reach_polygon(polygon: dict, lats: np.ndarray, lons: np.ndarray,
+                         along_m: np.ndarray, half_deg: np.ndarray) -> np.ndarray:
+    """For each plume, about how many metres off, as the crow flies, the outline is where
+    it reaches it; 0 when it starts inside, infinity when it misses.
+
+    A plume follows the air, so its middle line bends: a row of `lats`, `lons` with how
+    far along it each point is (`along_m`), the start first (plume_width).
+    """
+    pts = ring(polygon)
+    reach = np.full(len(lats), np.inf)
+    if not pts:
+        return reach
+    lat0, lon0 = pts[0]
+    k = math.radians(1.0) * EARTH_R_M
+    x = (np.asarray(lons) - lon0) * k * math.cos(math.radians(lat0))
+    y = (np.asarray(lats) - lat0) * k
+    corners = np.array([_local(lat0, lon0, *p) for p in pts])
+    if len(corners) > 1 and np.allclose(corners[0], corners[-1]):
+        corners = corners[:-1]
+    ax, ay = corners.T
+    bx, by = np.roll(corners, -1, axis=0).T
+    dx, dy = bx - ax, by - ay
+    # The outline's nearest point to each point of each line, over all its edges.
+    px, py = x[..., None], y[..., None]
+    u = np.clip(((px - ax) * dx + (py - ay) * dy) / np.maximum(dx * dx + dy * dy, 1e-9), 0, 1)
+    qx, qy = ax + u * dx, ay + u * dy
+    d = np.hypot(px - qx, py - qy)
+    at = d.argmin(axis=-1)[..., None]
+    d = np.take_along_axis(d, at, -1)[..., 0]
+    crow = np.hypot(np.take_along_axis(qx, at, -1)[..., 0] - x[:, :1],
+                    np.take_along_axis(qy, at, -1)[..., 0] - y[:, :1])
+    up = (ay > py) != (by > py)
+    over = ax + (py - ay) * dx / np.where(dy == 0, 1e-12, dy)
+    inside = (np.sum(up & (px < over), axis=-1) % 2) == 1
+    hit = inside | (d <= along_m * plume_width(1.0, np.asarray(half_deg))[1][:, None])
+    np.minimum(reach, np.where(hit, crow, np.inf).min(axis=1), out=reach)
+    return np.where(inside[:, 0], 0.0, reach)
 
 
 def bounds(polygons: list[dict]) -> tuple[float, float, float, float] | None:

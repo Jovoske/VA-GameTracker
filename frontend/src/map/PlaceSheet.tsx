@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cap, t, tOr } from '../i18n'
 import { validLngLat, windFor, windGeometry, type MapStand, type Zone } from './geometry'
-import { PIN_ICONS } from './pins'
+import { BEDDING_MARK, PIN_ICONS } from './pins'
 
 // One short verdict per stand (the same lines as Stands). The forecast's own sentence follows it.
 const windHead = (status: string) => tOr(`standWind.${status}`, t('place.windUnknown'))
@@ -22,15 +22,15 @@ export function InlineError({ text, children }: { text: string; children?: React
 }
 
 /**
- * A sheet's title: the thing's own mark (the pin's square or circle, or the bedding
- * outline), what kind of thing it is, and its name. The lines under it are the
+ * A sheet's title: the thing's own mark (the pin's square or circle, or the grass
+ * on the bedding's name), what kind of thing it is, and its name. The lines under it are the
  * caller's.
  */
 export function Heading({ kind, word, name, children }: { kind: 'stand' | 'camera' | 'zone'; word: string; name: string; children?: ReactNode }) {
   return <>
     <div className="bsheet-titlerow">
       {kind === 'zone'
-        ? <span className="bsheet-mark bsheet-mark--zone" aria-hidden="true"><PolygonIcon size={18} /></span>
+        ? <span className="bsheet-mark bsheet-mark--zone" aria-hidden="true" dangerouslySetInnerHTML={{ __html: BEDDING_MARK }} />
         : <span className={`bsheet-mark map-pin--${kind}`} aria-hidden="true"><span className="map-pin-icon" dangerouslySetInnerHTML={{ __html: PIN_ICONS[kind] }} /></span>}
       <div className="bsheet-titletext">
         <p className="bsheet-kind">{word}</p>

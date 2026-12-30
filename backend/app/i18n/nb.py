@@ -263,6 +263,35 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Stille og sol, så luften stiger oppover hellingen mot {dir}. Den snur og renner nedover "
         "igjen rundt solnedgang."
     ),
+    "thermal.undecided": (
+        "En svak vind og hellingen er omtrent like sterke her, så begge kan vinne. Sjekk på "
+        "stedet."
+    ),
+    "thermal.sheltered": (
+        "Kald luft ligger under vinden her og renner nedover mot {dir} i omtrent {speed} km/t. "
+        "Teften din følger med."
+    ),
+    "thermal.estate.downhill": (
+        "Varselet er vindstille, så terrenget avgjør. Kald luft renner ned liene og langs "
+        "dalene, en ny vei ved hver post. Trykk på en post for å se hvor lukten går."
+    ),
+    "thermal.estate.settling": (
+        "Varselet er vindstille, så terrenget avgjør. Liene begynner å bli kalde, og lufta på "
+        "dem snur nedover. Den kan fortsatt skifte i skumringen. Trykk på en post for å se hvor"
+        " lukten går."
+    ),
+    "thermal.estate.uphill": (
+        "Stille og sol, så varm luft stiger opp liene i sola. Den er svak og snur nedover når "
+        "sola forlater lia. Trykk på en post for å se hvor lukten går."
+    ),
+    "thermal.estate.undecided": (
+        "Vinden er svak, og over det meste av området er den og liene omtrent like sterke, så "
+        "begge kan vinne. Sjekk på stedet."
+    ),
+    "thermal.estate.flat": (
+        "Vinden er svak og det meste av bakken er nesten flat, så ingenting avgjør hvilken vei "
+        "lufta går. Sjekk på stedet."
+    ),
     "bedding.no_position": "{stand} har ingen posisjon på kartet ennå.",
     "bedding.none": (
         "Ingen liggeplasser tegnet inn ennå — tegn inn hvor dyrene ligger, så blir dette et råd."
@@ -274,8 +303,14 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "bedding.fall": " ({pct} % fall)",
     "bedding.lead.anabatic": "Stille og sol — luften trekkes oppover mot {dir} i ~{speed} km/t",
+    "bedding.lead.sheltered": (
+        "Kald luft ligger her under vinden i varselet og renner mot {dir} i ~{speed} km/t{fall}"
+    ),
+    "bedding.lead.bent": (
+        "Vind {dir} {speed} km/t her, slik terrenget former den (varsel {forecast})"
+    ),
     "bedding.caveat.dusk": " Den snur rundt skumringen, så sjekk på stedet.",
-    "bedding.caveat.dem": " En terrengmodell på ~90 m ser lia, ikke kløfta di.",
+    "bedding.caveat.dem": " Terrengmodellen ser lia, ikke kløfta di.",
     "bedding.into_own": "inn i {zone}, liggeplassen posten din står i",
     "bedding.into_near": "inn i {zone} {m} m unna",
     "bedding.into_far": "inn i {zone}, {m} m unna",
@@ -293,9 +328,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         " inn hvor du bør lete; det velger ikke plassen."
     ),
     "bedding.safe.note_calm": (
-        "Varselet er vindstille, så dette følger terrenget: hver rute bruker sin egen falllinje, "
-        "fordi kald luft renner nedover etter mørkets frembrudd. En terrengmodell på ~90 m ser lia,"
-        " ikke kløfta du sitter i."
+        "Varselet er vindstille, så dette følger terrenget: hver rute bruker sin egen luft, som "
+        "etter mørkets frembrudd renner ned lia og langs dalen. Terrengmodellen ser lia, ikke "
+        "kløfta du sitter i."
     ),
 
     # ---- what changed --------------------------------------------------------
