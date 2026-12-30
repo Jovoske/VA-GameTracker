@@ -540,7 +540,8 @@ export default function MapPage() {
     // The left needs only half a callout: what the right gives up to the buttons comes
     // off here, so the estate is drawn no smaller than it was.
     const left = right > edge ? Math.max(40, edge - (right - edge)) : edge
-    const bottom = Math.max(edge, timeRoom && timeRoom + 28)
+    // Clear of the time slider. On a phone on its side height is scarce: a pin just clears it.
+    const bottom = Math.max(edge, timeRoom && timeRoom + (column ? 28 : 18))
     if (!sheet?.height) return { top, right, bottom, left }
     const room = (px: number, span: number) => Math.max(edge, Math.min(Math.round(px) + 24, span - edge - 80))
     return sheet.width < wrap.width - 2
