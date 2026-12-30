@@ -77,6 +77,13 @@
 
   /* ── elevation ── flat; only what floats over the page casts a shadow. */
   --shadow-float: 0 12px 32px rgb(0 0 0 / 0.5);
+  /* ── glass ── what floats over the map: dark enough to read over a pale field at noon,
+     with a lit top edge. Solid for a phone that asks for less transparency. */
+  --glass: color-mix(in srgb, var(--bg) 76%, transparent);
+  --glass-press: color-mix(in srgb, var(--surface-3) 88%, transparent);
+  --glass-blur: blur(18px) saturate(1.5);
+  --glass-line: rgb(255 255 255 / 0.09);
+  --glass-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 3px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.36);
 
   /* A chevron, as a picture (a select's arrow) and as a mask (a fold's, in any colour). */
   --icon-caret-dim: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%23A7AEA3' d='M213.7 101.7l-80 80a8 8 0 0 1-11.4 0l-80-80a8 8 0 0 1 11.4-11.4L128 164.7l74.3-74.4a8 8 0 0 1 11.4 11.4Z'/%3E%3C/svg%3E");
@@ -85,11 +92,14 @@
   /* ── motion ── one curve per job; nothing interactive runs past 300 ms. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);      /* arriving, leaving, filling */
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);  /* moving across the screen */
+  --ease-spring: cubic-bezier(0.3, 1.55, 0.5, 1);  /* a press let go, a pin picked: a touch past, and back */
   --d-press: 160ms;
   --d-fast: 150ms;
   --d-base: 200ms;
   --d-slow: 400ms;   /* data reveals only, never a control */
 }
+
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--bg); --glass-press: var(--surface-3); --glass-blur: none; } }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }

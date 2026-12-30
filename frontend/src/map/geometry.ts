@@ -30,7 +30,9 @@ export type Camera = {
 }
 export type Zone = { id: string; name: string; kind: string; polygon: GeoJSON.Polygon }
 // `at_local`: the moment it is judged for (45 min after sunset, or `now` once dark).
-export type WindReport = { status: string; text: string; scent_bearing?: number; speed_kmh?: number; range_m?: number; half_deg?: number; source?: string; at_local?: string; now?: boolean }
+export type WindReport = { status: string; text: string; scent_bearing?: number; speed_kmh?: number; range_m?: number; half_deg?: number; source?: string; at_local?: string; now?: boolean
+  // The bedding its scent reaches (status scent_carries).
+  hit_zones?: { zone_id?: string }[] }
 // The verdicts that are a call at a time. "Not on the map yet" and "No bedding drawn
 // yet" are why there is none, and never say "for 20:39" as if they were one.
 const CALLED_AT = new Set(['clean', 'scent_carries', 'too_light', 'no_wind_data'])

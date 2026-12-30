@@ -109,7 +109,7 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
  // Share of the map painted by the stubbed picture (green), not the dark page, with
  // the pins, buttons and lines over it hidden for the measure.
  const painted=async page=>{
-  const hide=await page.addStyleTag({content:'.map-notices,.map-pin,.map-fabs,.map-scale,.maplibregl-ctrl,.map-windbar{visibility:hidden!important}'});
+  const hide=await page.addStyleTag({content:'.map-top,.map-top *,.map-pin,.zone-tag,.map-fabs,.map-scale,.maplibregl-ctrl{visibility:hidden!important}'});
   const shot=(await page.locator('.map-canvas').screenshot()).toString('base64');
   await hide.evaluate(e=>e.remove());
   return page.evaluate(async b64=>{const img=new Image();img.src='data:image/png;base64,'+b64;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);

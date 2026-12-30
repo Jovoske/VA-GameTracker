@@ -15,25 +15,57 @@
 .map-page--fatal { padding: var(--s-4) 0; }
 .map-fatal-links { margin-top: var(--s-4); }
 
-/* Tonight's wind, one line over the map. Tap for the why. */
-.map-windbar { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 60px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4); background: var(--surface); color: var(--text); border: 0; border-bottom: 1px solid var(--border); font: inherit; text-align: left; cursor: pointer; }
-.map-windbar:not(:disabled):active { transform: none; background: var(--surface-2); }
-.wind-direction { width: 36px; height: 36px; flex-shrink: 0; color: var(--accent); }
-/* No forecast: a quiet wind mark in a plain circle, not an empty ring. */
-.wind-direction--none { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--surface-2); color: var(--text-dim); }
-.wind-direction svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--d-base) var(--ease-out); }
-.wind-direction circle { stroke: var(--border-strong); stroke-width: 1.5; }
+/* What the map has to say, down its top left: the wind, then any notice. The round
+   buttons keep the right. */
+.map-top { position: absolute; z-index: 4; top: var(--s-3); left: var(--s-3); right: 72px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); pointer-events: none; transition: opacity var(--d-fast) var(--ease-out), visibility var(--d-fast); }
+.map-stage[data-sheet='tall'] .map-top, .map-stage[data-sheet='tall'] .map-scale { opacity: 0; visibility: hidden; }
+
+/* Tonight's wind as an instrument: the dial, the words, how hard. Tap for the why. */
+.wind-hud { width: 100%; max-width: 372px; border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow); pointer-events: auto; overflow: hidden; animation: hud-in .5s var(--ease-out) backwards; }
+@keyframes hud-in { from { opacity: 0; transform: translateY(-10px); } }
+.map-windbar { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 72px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); background: none; color: var(--text); border: 0; border-radius: 20px; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--d-fast) var(--ease-out); }
+.map-windbar:not(:disabled):active { transform: none; background: rgb(255 255 255 / .05); }
+.map-windbar:focus-visible { outline-offset: -3px; }
+.wind-dial { width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%; box-shadow: 0 0 0 1px rgb(255 255 255 / .1), inset 0 2px 6px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .4); }
+/* No forecast: a quiet wind mark on the same face, not an empty ring. */
+.wind-dial--none { display: flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--text-dim); }
+.wind-ring, .wind-air { transform-origin: 32px 32px; transition: transform var(--d-slow) var(--ease-out); }
+.wind-ring path { fill: none; stroke: var(--text-faint); stroke-width: 1; stroke-linecap: round; opacity: .55; }
+.wind-ring path.is-main { stroke: var(--text); stroke-width: 1.5; opacity: .9; }
+.wind-ring path.wind-north { fill: var(--text); stroke: none; opacity: 1; }
+.wind-stream { fill: none; stroke: var(--wind); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 9 14; opacity: .75; animation: wind-stream var(--stream, 2s) linear infinite; }
+.wind-stream--mid { stroke-width: 3; opacity: 1; stroke-dasharray: 13 10; animation-delay: -.45s; }
+.wind-stream--late { animation-delay: -1.1s; }
+@keyframes wind-stream { to { stroke-dashoffset: -46; } }
+.wind-tip { fill: var(--wind); }
 .map-wind-reading { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.map-wind-reading span { font-size: var(--fs-micro); color: var(--text-dim); }
-.map-wind-reading strong { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
-.map-wind-reading em { font-style: normal; font-size: var(--fs-micro); color: var(--text-dim); }
-.map-wind-speed { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.map-wind-speed strong { font-size: var(--fs-title); font-weight: 600; }
-.map-wind-speed span { font-size: var(--fs-micro); color: var(--text-dim); }
-.map-wind-chevron { flex-shrink: 0; color: var(--text-faint); transition: transform var(--d-fast) var(--ease-out); }
+.map-wind-reading span { font-size: var(--fs-micro); line-height: 1.3; color: var(--text-dim); }
+.map-wind-reading strong { font-size: var(--fs-body); font-weight: 650; letter-spacing: -.01em; line-height: 1.25; }
+.map-wind-reading em { font-style: normal; font-size: var(--fs-micro); line-height: 1.3; color: var(--text-dim); }
+.map-wind-speed { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.map-wind-number { display: flex; align-items: baseline; gap: 3px; line-height: 1; }
+.map-wind-number strong { font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
+.map-wind-number small { font-size: var(--fs-micro); color: var(--text-dim); }
+.map-wind-strength { display: flex; gap: 3px; }
+.map-wind-strength i { width: 8px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .16); transition: background-color var(--d-slow) var(--ease-out); }
+.map-wind-strength i.is-on { background: var(--wind); }
+.map-wind-chevron { flex-shrink: 0; margin-left: -4px; color: var(--text-faint); transition: transform var(--d-base) var(--ease-out); }
 .map-windbar[aria-expanded='true'] .map-wind-chevron { transform: rotate(180deg); }
-.map-wind-more { position: absolute; z-index: 7; top: 0; left: 0; right: 0; padding: var(--s-3) var(--s-4) var(--s-2); background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-float); font-size: var(--fs-sub); line-height: 1.55; color: var(--text-dim); }
-.map-wind-more p { margin: 0 0 var(--s-2); max-width: 62ch; }
+/* The narrowest phones: a smaller dial and the unit under the number, so the words keep a line each. */
+@media (max-width: 374px) {
+  .map-windbar { gap: var(--s-2); min-height: 64px; padding-right: var(--s-2); }
+  .wind-dial { width: 46px; height: 46px; }
+  .map-wind-number { flex-direction: column; align-items: flex-end; gap: 2px; }
+  .map-wind-number strong { font-size: 22px; }
+  .map-wind-strength { display: none; }
+}
+/* The why, folding out of the same card. */
+.map-wind-more { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .28s var(--ease-out), visibility .28s; }
+.wind-hud[data-open] .map-wind-more { grid-template-rows: 1fr; visibility: visible; }
+.map-wind-more > div { min-height: 0; overflow: hidden; }
+.map-wind-why { margin: 0 var(--s-4); padding: var(--s-3) 0 var(--s-1); max-height: min(46vh, 340px); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--glass-line); font-size: var(--fs-sub); line-height: 1.5; color: var(--text-dim); }
+.map-wind-why p { margin: 0 0 var(--s-2); }
+.map-wind-why p.map-caveat { margin-bottom: var(--s-3); }
 
 .map-stage { position: relative; flex: 1; min-height: 320px; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
 .map-canvas-wrap { position: relative; flex: 1; min-height: 0; overflow: hidden; }
@@ -52,23 +84,40 @@
 .map-fabs--left { left: var(--s-3); bottom: calc(var(--sheet-h, 0px) + var(--s-3)); }
 .map-canvas-wrap:has(.bsheet[data-dragging]) .map-fabs { transition: none; }
 .map-stage[data-sheet='tall'] .map-fabs { opacity: 0; visibility: hidden; }
-.map-fab { position: relative; width: 48px; height: 48px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; border: 0; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border), 0 4px 12px rgb(0 0 0 / .4); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out); }
-.map-fab:not(:disabled):active { transform: scale(.94); background: var(--surface-2); }
+.map-fab, .map-fab-stack { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow); }
+.map-fab { position: relative; width: 48px; height: 48px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; border: 0; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--d-base) var(--ease-out), color var(--d-base) var(--ease-out), transform .32s var(--ease-spring); }
+.map-fab > svg { transition: transform .32s var(--ease-spring); }
+.map-fab:not(:disabled):active { transform: scale(.92); background: var(--glass-press); transition-duration: 80ms; }
 .map-fab:disabled { opacity: .5; cursor: default; }
-.map-fab[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 12px rgb(0 0 0 / .4); }
-.map-north { width: 22px; height: 22px; }
+.map-fab[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 0 0 4px var(--accent-soft), 0 8px 22px rgb(0 0 0 / .4); }
+/* Fit, closer, further: one piece, hairlines between. */
+.map-fab-stack { display: flex; flex-direction: column; border-radius: 24px; overflow: hidden; }
+.map-fab-stack .map-fab { border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.map-fab-stack .map-fab + .map-fab::before { content: ''; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--glass-line); }
+.map-fab-stack .map-fab:not(:disabled):active { transform: none; background: rgb(255 255 255 / .1); }
+.map-fab-stack .map-fab:not(:disabled):active > svg { transform: scale(.82); transition-duration: 80ms; }
+.map-fab-stack .map-fab:focus-visible { outline-offset: -4px; border-radius: 22px; }
+/* The compass: its ring and needle turn with the map; lit while the map is turned. */
+.map-fab .map-north { width: 38px; height: 38px; transition: none; }
 .map-north-n { fill: var(--text); }
-.map-north-s { fill: var(--text-faint); }
-.map-north-tick { display: none; }
+.map-north-s { fill: var(--text-faint); opacity: .7; }
+.map-north-hub { fill: var(--bg); }
+.map-north-tick { fill: none; stroke: var(--text-faint); stroke-width: 1.1; stroke-linecap: round; }
+.map-north-tick:nth-child(3n+1) { stroke: var(--text); }
+.map-fab.is-turned .map-north-n { fill: var(--accent); }
 
-/* Scale, top centre. */
-.map-scale { position: absolute; z-index: 2; top: var(--s-3); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2); min-height: 28px; padding: 2px var(--s-3); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 0 0 1px var(--border); font-size: var(--fs-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); pointer-events: none; white-space: nowrap; }
-.map-scale i { display: block; height: 6px; border: 1.5px solid var(--text); border-top: 0; }
+/* Scale: a ruler lying on the map, beside the tools on the left. */
+.map-scale { position: absolute; z-index: 2; left: calc(var(--s-3) + 48px + var(--s-3)); bottom: calc(var(--sheet-h, 0px) + var(--s-4)); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: var(--fs-micro); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 1px 2px var(--bg); pointer-events: none; white-space: nowrap; transition: bottom var(--d-base) var(--ease-out), opacity var(--d-fast) var(--ease-out); }
+.map-scale i { display: block; height: 6px; border: 1.5px solid var(--text); border-top: 0; filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 1px 2px var(--bg)); }
+.map-canvas-wrap:has(.bsheet[data-dragging]) .map-scale { transition: none; }
+/* Activity and Replay dock their bar and photos down there: the ruler goes to the top. */
+.map-stage[data-view] .map-scale { top: var(--s-3); bottom: auto; left: var(--s-4); }
 
 /* One column for everything the map has to say: load errors, the tile banner, the
    measurement, "Saved.". Each is a floating card: the words, then its action. */
-.map-notices { position: absolute; z-index: 4; top: 52px; left: var(--s-3); right: 72px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); pointer-events: none; }
-.map-pill { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-1); max-width: 100%; min-height: 48px; padding: 2px 2px 2px var(--s-4); background: var(--surface); border-radius: var(--r-ctl); box-shadow: 0 0 0 1px var(--border), var(--shadow-float); font-size: var(--fs-sub); line-height: 1.4; color: var(--text); }
+.map-notices { max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); pointer-events: none; }
+.map-stage[data-view] .map-notices { margin-top: 32px; }
+.map-pill { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-1); max-width: 100%; min-height: 48px; padding: 2px 2px 2px var(--s-4); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-radius: 16px; box-shadow: var(--glass-shadow); animation: hud-in .32s var(--ease-out) backwards; font-size: var(--fs-sub); line-height: 1.4; color: var(--text); }
 .map-pill > span { flex: 1 1 11em; padding: var(--s-2) var(--s-1) var(--s-2) 0; }
 /* A long word for Try again (Yritä uudelleen) goes under the words, not squeezing them to one word a line. */
 .map-pill > button:first-of-type { margin-left: auto; }
@@ -93,10 +142,18 @@
 .map-pin.is-selected { z-index: 2; }
 /* MapLibre moves markers with an inline transform every frame: no press motion here or the pin lags the map. */
 .map-pin:not(:disabled):active { transform: none; }
-.map-pin-icon { display: flex; align-items: center; justify-content: center; width: calc(30px * var(--pin-scale)); height: calc(30px * var(--pin-scale)); border: 2px solid var(--sand); border-radius: var(--r-chip); background: var(--bg); color: var(--sand); box-shadow: 0 1px 6px rgb(0 0 0 / .6); }
+.map-pin-icon { display: flex; align-items: center; justify-content: center; width: calc(30px * var(--pin-scale)); height: calc(30px * var(--pin-scale)); border: 2px solid var(--sand); border-radius: 9px; background: linear-gradient(160deg, var(--surface-3), var(--bg) 62%); color: var(--sand); box-shadow: 0 0 0 1px rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 255 255 / .14), 0 3px 10px rgb(0 0 0 / .55); transition: transform .38s var(--ease-spring), background-color var(--d-base) var(--ease-out); }
 .map-pin--camera .map-pin-icon { color: var(--camera); border-color: var(--camera); border-radius: 50%; }
 .map-pin-icon svg { width: calc(18px * var(--pin-scale)); height: calc(18px * var(--pin-scale)); }
-.map-pin.is-selected .map-pin-icon { background: var(--sand); color: var(--bg); border-color: var(--text); }
+.map-pin.is-selected .map-pin-icon { background: var(--sand); color: var(--bg); border-color: var(--text); transform: scale(1.14); }
+.map-pin:not(:disabled):active .map-pin-icon { transform: scale(.92); transition-duration: 80ms; }
+/* Picked: one ring spreads off the pin, once. */
+.map-pin.is-selected::before { content: ''; position: absolute; inset: 4px; border-radius: 12px; border: 2px solid var(--sand); opacity: 0; pointer-events: none; animation: pin-ring .7s var(--ease-out); }
+.map-pin--camera.is-selected::before { border-radius: 50%; border-color: var(--camera); }
+@keyframes pin-ring { from { opacity: .9; transform: scale(.8); } to { opacity: 0; transform: scale(1.9); } }
+/* The map opening: the pins land one after another. */
+.map-pin.is-landing .map-pin-icon, .map-pin.is-landing .map-callout { animation: pin-land .5s var(--ease-spring) backwards; animation-delay: var(--land, 0ms); }
+@keyframes pin-land { from { opacity: 0; scale: .4; } }
 .map-pin--camera.is-selected .map-pin-icon { background: var(--camera); }
 .map-pin-label { display: none; position: absolute; top: calc(40px * var(--pin-scale)); left: 50%; transform: translateX(-50%); max-width: 170px; font-size: calc(12px * var(--pin-scale)); font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 3px var(--bg), 0 1px 2px var(--bg); }
 /* Cameras usually sit beside a stand: their names go above, stand names below, so a pair doesn't collide. */
@@ -140,10 +197,25 @@
    pin and photo (the chosen one too): standing by a camera, you still see yourself.
    It takes no taps, so the pins under it still open. */
 .me-dot { z-index: 3; width: 22px; height: 22px; pointer-events: none; }
+.me-dot::before { content: ''; position: absolute; inset: 1px; border-radius: 50%; background: var(--accent); animation: me-pulse 2.6s var(--ease-out) infinite; }
+@keyframes me-pulse { from { opacity: .5; transform: scale(1); } 70%, to { opacity: 0; transform: scale(3); } }
 .me-core { position: absolute; inset: 1px; border-radius: 50%; background: var(--text); border: 3px solid var(--accent); box-shadow: 0 0 0 2px rgb(0 0 0 / .35); }
 .me-heading { display: none; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid var(--accent); }
 .me-dot.has-heading .me-heading { display: block; }
 .measure-tag { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--surface); box-shadow: 0 0 0 1px var(--border), 0 2px 10px rgb(0 0 0 / .45); color: var(--text); font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+
+/* A bedding area's name, lying in it (useBedding). */
+.zone-tag { pointer-events: none; }
+/* Faded on the inside: MapLibre writes its own opacity on the marker. */
+.zone-tag > span { opacity: 0; display: inline-flex; align-items: center; gap: 5px; max-width: 170px; padding: 3px 9px 3px 7px; border-radius: var(--r-pill); background: var(--glass); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sand) 45%, transparent), 0 2px 8px rgb(0 0 0 / .4); color: var(--sand); font-size: var(--fs-micro); line-height: 1.4; transition: opacity var(--d-base) var(--ease-out), background-color var(--d-base) var(--ease-out), color var(--d-base) var(--ease-out); }
+.zone-tag.has-room > span, .zone-tag.is-chosen > span, .zone-tag.is-reached > span { opacity: 1; }
+.map-stage[data-editing] .zone-tag > span, .map-stage[data-view] .zone-tag > span { opacity: 0; }
+.zone-tag svg { width: 14px; height: 14px; flex-shrink: 0; }
+.zone-tag b { min-width: 0; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zone-tag.is-chosen > span { background: var(--sand); color: var(--bg); }
+.zone-tag.is-chosen b { color: var(--bg); }
+.zone-tag.is-reached > span { background: var(--warn); color: var(--bg); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 28%, transparent), 0 2px 8px rgb(0 0 0 / .4); }
+.zone-tag.is-reached b { color: var(--bg); }
 
 /* ── placing and drawing: the cross and its bar ── */
 .map-cross { position: absolute; z-index: 3; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; pointer-events: none; }
@@ -174,7 +246,7 @@
 /* ── bottom sheet ── one pattern for everything the map opens: a grab handle, a
    title row (the thing's mark, its kind and name, close), facts, then actions with
    the destructive one last. */
-.bsheet { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 0; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card) var(--r-card) 0 0; box-shadow: 0 0 0 1px var(--border), 0 -8px 28px rgb(0 0 0 / .45); overflow: hidden; transition: height var(--d-base) var(--ease-out); outline: none; }
+.bsheet { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 0; display: flex; flex-direction: column; background: linear-gradient(var(--surface-2), var(--surface) 96px); border-radius: 24px 24px 0 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .05), inset 0 1px 0 rgb(255 255 255 / .12), 0 -12px 36px rgb(0 0 0 / .5); overflow: hidden; transition: height .3s var(--ease-out); outline: none; }
 .bsheet[data-dragging] { transition: none; }
 /* Focus lands on the sheet so it is announced; the ring would only outline the whole panel. */
 .bsheet:focus, .bsheet:focus-visible { outline: none; }
@@ -191,7 +263,8 @@
 .bsheet-mark { flex-shrink: 0; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
 .bsheet-mark .map-pin-icon { width: 34px; height: 34px; box-shadow: none; }
 .bsheet-mark .map-pin-icon svg { width: 20px; height: 20px; }
-.bsheet-mark--zone { border: 2px dashed var(--sand); border-radius: var(--r-ctl); color: var(--sand); }
+.bsheet-mark--zone { width: 38px; height: 38px; margin: 1px; border: 2px solid var(--sand); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--sand) 10%, transparent), color-mix(in srgb, var(--sand) 34%, transparent)); color: var(--sand); }
+.bsheet-mark--zone svg { width: 22px; height: 22px; }
 .bsheet-kind { margin: 0; font-size: var(--fs-caption); line-height: 1.3; color: var(--text-dim); }
 /* A long camera name takes a second line on a narrow phone before it is cut. */
 .bsheet-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: -.01em; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; }
@@ -296,10 +369,12 @@
 
 /* MapLibre's own controls: only the attribution is left, sized for a glove (B-16). */
 .map-page .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 var(--s-3) var(--s-3) 0; }
-.map-page .maplibregl-ctrl-attrib.maplibregl-compact { min-height: var(--tap); min-width: var(--tap); padding: 0 var(--tap) 0 0; box-sizing: border-box; border-radius: 22px; background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--text-dim); font: var(--fs-micro)/1.4 var(--font); }
-.map-page .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 13px 48px 13px 14px; }
+.map-page .maplibregl-ctrl-attrib.maplibregl-compact { min-height: var(--tap); min-width: var(--tap); padding: 0 var(--tap) 0 0; box-sizing: border-box; border-radius: 22px; background: none; isolation: isolate; color: var(--text-dim); font: var(--fs-micro)/1.4 var(--font); }
+/* Looks small and stays easy to hit: the glass is drawn inside the button's 44 px. */
+.map-page .maplibregl-ctrl-attrib.maplibregl-compact::before { content: ''; position: absolute; z-index: -1; inset: 7px 5px; border-radius: 16px; background: var(--glass); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
+.map-page .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 13px 40px 13px 16px; }
 .map-page .maplibregl-ctrl-attrib a { color: var(--text); }
-.map-page .maplibregl-ctrl-attrib-button { width: var(--tap); height: var(--tap); border-radius: 22px; background-color: transparent; background-position: center; background-repeat: no-repeat; background-size: 22px; filter: invert(.88); }
+.map-page .maplibregl-ctrl-attrib-button { width: var(--tap); height: var(--tap); border-radius: 22px; background-color: transparent; background-position: center; background-repeat: no-repeat; background-size: 18px; filter: invert(.88); }
 .map-page .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button { background-color: transparent; }
 .map-page .maplibregl-ctrl-attrib-button:focus { box-shadow: 0 0 0 2px var(--bg); }
 
@@ -311,21 +386,32 @@
 @media (max-height: 500px) {
   .map-stage { min-height: 0; }
   .layout--map > main.page { padding-top: 4px; padding-bottom: 4px; }
-  .map-windbar { min-height: var(--tap); padding-top: 4px; padding-bottom: 4px; }
-  .map-wind-reading em { display: none; }
+  .map-top { right: 292px; }
+  .map-windbar { min-height: 48px; padding: 4px var(--s-3) 4px 4px; }
+  .wind-dial { width: 40px; height: 40px; }
+  .map-wind-reading em, .map-wind-strength { display: none; }
+  .map-wind-why { max-height: 40vh; }
   /* The tab links share the header row instead of wrapping onto a second one. */
   .layout--map .appbar { flex-wrap: nowrap; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }
   .layout--map .topnav { order: 0; flex-basis: auto; }
   /* Five round buttons don't fit down the side of a map this short: a row along the top. */
   .map-fabs--right { flex-direction: row-reverse; }
+  .map-fab-stack { flex-direction: row-reverse; }
+  /* The tools on the left too: a column would run up under the wind. */
+  .map-fabs--left { flex-direction: row; }
+  .map-scale { left: 128px; }
+  .map-fab-stack .map-fab + .map-fab::before { top: 12px; bottom: 12px; left: auto; right: 0; width: 1px; height: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bsheet, .map-fabs, .wind-direction svg, .map-wind-chevron, .msheet-bar i { transition: none; }
+  .bsheet, .map-fabs, .map-fab, .map-fab > svg, .map-scale, .wind-ring, .wind-air, .map-wind-more, .map-wind-chevron, .map-pin-icon, .zone-tag > span, .msheet-bar i { transition: none; }
+  .wind-hud, .wind-stream, .map-pill, .map-pin.is-selected::before, .map-pin.is-landing .map-pin-icon, .map-pin.is-landing .map-callout, .me-dot::before { animation: none; }
+  .me-dot::before { display: none; }
 }
 
 /* ── Activity and Replay: the cameras' visits, docked under the map ── */
 /* Stands are landmarks here, not things to open. */
 .map-stage[data-view] .map-pin--stand { opacity: .5; }
+.map-stage[data-view] .map-pin.is-selected::before { display: none; }
 .map-stage[data-view] .map-pin--stand .map-pin-icon { width: calc(20px * var(--pin-scale)); height: calc(20px * var(--pin-scale)); }
 .map-stage[data-view] .map-pin--stand .map-pin-icon svg { width: calc(13px * var(--pin-scale)); height: calc(13px * var(--pin-scale)); }
 /* In Activity each camera shrinks to the dot its circle is drawn around. */

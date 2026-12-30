@@ -114,6 +114,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  const valley=page.locator('.map-pin[data-id="c1"]');
  assert.equal(await valley.locator('.map-badge--callout').innerText(),'3');
  assert.equal(await valley.getAttribute('aria-label'),'Camera: Valley camera, 3 new photos');
+ // The sheet before moved the map up; Fit brings every pin out from under the wind bar.
+ await page.getByRole('button',{name:'Fit the estate'}).click();await page.waitForTimeout(500);
  await valley.locator('.map-callout').click();await page.locator('.bsheet[aria-label="Camera: Valley camera"]').waitFor();
  assert.match(await page.locator('.bsheet .bsheet-meta').innerText(),/^Last photo (tonight|today|last night|yesterday) \d\d:\d\d$/,'one way to write a moment: the day in words, then the clock, no bracketed age');
  assert.equal(await page.locator('.cam-sheet-night').innerText(),'Last night: Wild boar · 2 visits, Red deer · 1 visit');

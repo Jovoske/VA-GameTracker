@@ -1,11 +1,9 @@
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { FrameCornersIcon } from '@phosphor-icons/react/dist/csr/FrameCorners'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { NavigationArrowIcon } from '@phosphor-icons/react/dist/csr/NavigationArrow'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
 import { StackIcon } from '@phosphor-icons/react/dist/csr/Stack'
-import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -29,15 +27,18 @@ import { coverage, readSaved, stopDownload, useDownload, type Box, type Saved } 
 import { progressWords } from '../map/OfflinePanel'
 import { PickBody, PickHeader } from '../map/PickSheet'
 import { PIN_ICONS, addCallout, declutterLabels, paintBadge, pinsAt, type Pin, type PinRef } from '../map/pins'
+import { heartOf } from '../map/ground'
 import { StandBody, StandHeader, ZoneBody, ZoneHeader } from '../map/PlaceSheet'
 import ReplayBar, { ReplayApart } from '../map/ReplayBar'
 import ScalePill from '../map/ScalePill'
 import { useActivity } from '../map/useActivity'
+import { useBedding } from '../map/useBedding'
 import { useMeasure } from '../map/useMeasure'
 import { useMyPosition } from '../map/useMyPosition'
 import { useReplay } from '../map/useReplay'
 import { useWindFlow } from '../map/useWindFlow'
 import { windField, windPlumes } from '../map/windField'
+import WindHud from '../map/WindHud'
 import '../map/map.css'
 
 /** MapLibre's own words (what a screen reader calls the map, a mark on it, the
@@ -53,6 +54,7 @@ type Selection = { kind: 'stand' | 'camera' | 'zone'; id: string }
 const SELECTION_KINDS = ['stand', 'camera', 'zone'] as const
 // Names under the pins from this zoom in; further out they would pile on top of each other.
 const LABEL_ZOOM = 16
+const COMPASS_TICKS = Array.from({ length: 12 }, (_, i) => i * 30)
 // A base map that fails this many tiles with not one getting through is down (or
 // blocked on this network), not just slow. One timeout on weak signal is not this.
 const FALLBACK_AFTER = 4
@@ -163,6 +165,7 @@ export default function MapPage() {
   const stageRef = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const fitted = useRef(false)
+  const landed = useRef(false)
   const markers = useRef<Pin[]>([])
   const editRef = useRef(editing); editRef.current = editing
   const busyRef = useRef(editBusy); busyRef.current = editBusy
@@ -418,7 +421,7 @@ export default function MapPage() {
     if (!instance || !ready || !data) return
     // Tonight's wind and scent say nothing about where the game was: off in Activity and Replay.
     const layers = view === 'cameras' ? prefs.layers : { ...prefs.layers, wind: false, exposure: false, routes: false }
-    renderLayers(instance, data, layers, selected?.kind === 'stand' ? selected.id : undefined)
+    renderLayers(instance, data, layers, selected?.kind === 'stand' ? selected.id : undefined, selected?.kind === 'zone' ? selected.id : undefined)
     if (!fitted.current) {
       fitEstate(instance, data, cameras, 0, fitPadding())
       fitted.current = true
@@ -436,7 +439,16 @@ export default function MapPage() {
   const field = useMemo(() => data ? windField(data, ESTATE_CENTER) : [], [data])
   const chosenStand = selected?.kind === 'stand' ? selected.id : undefined
   const plumes = useMemo(() => data ? windPlumes(data, field, chosenStand, me.fix ? [me.fix.lng, me.fix.lat] : null) : [], [data, field, chosenStand, me.fix])
-  useWindFlow(mapObj, ready, { on: prefs.layers.wind && view === 'cameras', streaming: !editing && !measure.on, field, plumes })
+  const windOn = prefs.layers.wind && view === 'cameras'
+  // The bedding the chosen stand's scent reaches, lit up while its sheet is open.
+  const bedding = useMemo(() => prefs.layers.bedding ? data?.zones.filter(z => z.kind === 'bedding') ?? [] : [], [data, prefs.layers.bedding])
+  const reachedIds = useMemo(() => {
+    const wind = windOn && chosenStand ? data?.stands.find(s => s.id === chosenStand)?.wind : undefined
+    return new Set(wind?.status === 'scent_carries' ? (wind.hit_zones ?? []).flatMap(z => z.zone_id ?? []) : [])
+  }, [data, chosenStand, windOn])
+  const reached = useMemo(() => bedding.filter(z => reachedIds.has(z.id)).map(z => z.polygon), [bedding, reachedIds])
+  useWindFlow(mapObj, ready, { on: windOn, streaming: !editing && !measure.on, field, plumes, reached })
+  useBedding(mapObj, ready, bedding, selected?.kind === 'zone' ? selected.id : undefined, reachedIds)
 
   // Likely paths: asked for when the layer is on, drawn only on the normal map. What
   // the phone saved draws at once; the answer replaces it. Asked again after a failure
@@ -481,9 +493,16 @@ export default function MapPage() {
     // Room for the pin and its name above the sheet's middle height, clear of the
     // round buttons at the sides, and room above for a camera's photo.
     const covered = wide ? p.x < 480 && p.y > h * .5 - 90 : p.y > h * .5 - 90
-    if (!always && !covered && p.x > 72 && p.x < w - 72 && p.y > 110) return
+    if (!always && !covered && p.x > 72 && p.x < w - 72 && p.y > 176) return
     instance.easeTo({ center: [lon, lat], zoom: always ? Math.max(16, instance.getZoom()) : instance.getZoom(), offset: wide ? [Math.min(230, w / 4), -h * .1] : [0, -h * .25], duration: always ? 0 : 300 })
   }
+  // A bedding area opened: its middle moves clear of its own sheet, as a pin does.
+  const openZone = selected?.kind === 'zone' && data ? selected.id : null
+  useEffect(() => {
+    const zone = ready && openZone ? data?.zones.find(z => z.id === openZone) : undefined, at = zone && heartOf(zone.polygon)
+    if (at && validLngLat(at[0], at[1])) reveal(at[0], at[1])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, openZone])
   /** Room around the estate for Fit: clear of an open sheet, below it on a phone, beside it on a wider screen. */
   function fitPadding(): number | maplibregl.PaddingOptions {
     const edge = 72
@@ -498,7 +517,8 @@ export default function MapPage() {
     const fabs = stage?.querySelector('.map-fabs--right')?.getBoundingClientRect()
     const column = fabs && fabs.height > fabs.width
     const right = fabs?.width && column ? Math.max(edge, Math.round(wrap.right - fabs.left) + 42) : edge
-    const top = Math.max(edge, Math.round(callout) + 8, fabs?.height && !column ? Math.round(fabs.bottom - wrap.top) + Math.round(callout) : 0)
+    const hud = stage?.querySelector('.map-windbar')?.getBoundingClientRect()
+    const top = Math.max(edge, Math.round(callout) + 8, hud?.height ? Math.round(hud.bottom - wrap.top) + Math.round(callout) : 0, fabs?.height && !column ? Math.round(fabs.bottom - wrap.top) + Math.round(callout) : 0)
     // The left needs only half a callout: what the right gives up to the buttons comes
     // off here, so the estate is drawn no smaller than it was.
     const left = right > edge ? Math.max(40, edge - (right - edge)) : edge
@@ -566,11 +586,14 @@ export default function MapPage() {
         if (here.length > 1) { setSelected(null); setSettingsOpen(false); setPick(here); setSnap('half'); setSelKey(k => k + 1) }
         else selectRef.current(pin)
       })
+      // The first time only: the map asks again every few minutes, and its pins stay put.
+      if (!landed.current) { el.classList.add('is-landing'); el.style.setProperty('--land', `${Math.min(markers.current.length, 14) * 35}ms`) }
       markers.current.push({ marker: new maplibregl.Marker({ element: el }).setLngLat([pin.lon, pin.lat]).addTo(instance), pin })
     }
     // Cameras go on last, so where a pin overlaps they are on top: they're what the team opens the map for.
     data.stands.forEach(s => { if (validLngLat(s.lon, s.lat)) add({ kind: 'stand', id: s.id, name: s.name, lon: s.lon!, lat: s.lat! }) })
     cameras.forEach(c => { if (validLngLat(c.lon, c.lat)) add({ kind: 'camera', id: c.id, name: c.name, lon: c.lon!, lat: c.lat!, photo: c.latest ? thumbUrl(c.latest.image_id) : null }) })
+    if (markers.current.length) landed.current = true
   }, [ready, data, cameras])
 
   // Each camera's "new" count: nothing for a camera opened since the counts came in.
@@ -881,72 +904,63 @@ export default function MapPage() {
 
   return <div className={`map-page${prefs.bigPins ? ' map-page--big-pins' : ''}`}>
     <h1 className="sr-only">{t('nav.map')}</h1>
-    {/* Tonight's wind says nothing about where the game was, and the views that show
-        that turn the wind off: the map gets the room instead. */}
-    {view === 'cameras' && <button type="button" className="map-windbar" aria-expanded={windOpen} aria-controls="map-wind-more" onClick={() => setWindOpen(v => !v)}>
-      <span className={`wind-direction${from == null ? ' wind-direction--none' : ''}`} aria-hidden="true">{from != null
-        ? <svg viewBox="0 0 40 40" style={{ transform: `rotate(${downwind(from) - bearing}deg)` }}><circle cx="20" cy="20" r="18" /><path d="M20 29V11m-6 6 6-6 6 6" /></svg>
-        : <WindIcon size={22} />}</span>
-      <span className="map-wind-reading">
-        <span>{windLabel}</span>
-        <strong>{windWord}</strong>
-        {from != null && <em>{scentTowards(downwind(from))}</em>}
-      </span>
-      {speed != null && data && <span className="map-wind-speed"><strong>{Math.round(speed)}</strong><span>km/h</span></span>}
-      <CaretDownIcon className="map-wind-chevron" size={18} aria-hidden="true" />
-    </button>}
     <div className="map-stage" ref={stageRef} data-editing={editing ? 'true' : undefined} data-labels={zoom >= LABEL_ZOOM ? 'on' : undefined}
       data-view={view === 'cameras' ? undefined : view}
       data-callouts={!prefs.layers.photos || view !== 'cameras' ? undefined : zoom >= CALLOUT_ZOOM ? 'on' : 'dots'}>
       <div className="map-canvas-wrap">
         <div ref={mapEl} className="map-canvas" aria-label={t('mapPage.canvas')} />
-        {windOpen && view === 'cameras' && <div id="map-wind-more" className="map-wind-more">
-          {!data && <p>{loading ? t('mapPage.gettingWind') : t('mapPage.windWithMap')}</p>}
-          {air?.text && <p>{air.text}</p>}
-          {cond && (cond.wind_now
-            ? <p>{cond.sunset_local && cond.sunset && Date.parse(cond.sunset) <= Date.now() ? t('mapPage.judgedNowSunset', { time: cond.sunset_local }) : t('mapPage.judgedNow')}</p>
-            : cond.wind_at_local && <p>{cond.sunset_local ? t('mapPage.judgedForSunset', { time: cond.wind_at_local, sunset: cond.sunset_local }) : t('mapPage.judgedFor', { time: cond.wind_at_local })}</p>)}
-          {cond?.forecast_stale && cond.forecast_fetched_at && <p>{t('mapPage.oldForecast', { time: fmtTime(cond.forecast_fetched_at, { timeZone: 'Europe/Madrid' }) })}</p>}
-          <p>{t('mapPage.flow')}</p>
-          <p className="map-caveat">{t('mapPage.indication')}</p>
-        </div>}
         <ScalePill map={mapObj} />
-        <div className="map-notices">
-          {err && <div className="map-pill map-pill--error" role="alert"><span>{err}</span><button type="button" onClick={load} disabled={loading}>{t('common.tryAgain')}</button></div>}
-          {ageNotice && <div className="map-pill map-pill--age" role="status"><span>{ageNotice}</span>{!waiting && <button type="button" onClick={load} disabled={loading}>{loading ? t('mapPage.trying') : t('common.tryAgain')}</button>}</div>}
-          {tileNotice && <div className="map-pill" role="status"><span>{tileNotice}</span><button type="button" onClick={retryTiles}>{t('common.tryAgain')}</button>
-            {!tileErr && <button type="button" aria-label={t('mapPage.keepThisMap')} onClick={() => setFallbackNoted(true)}>{t('common.ok')}</button>}</div>}
-          {emptyEstate && <div className="map-pill map-pill--empty" role="status">
-            <span>{data.stands.length + cameras.length === 0
-              ? admin ? t('mapPage.emptyAdmin') : t('mapPage.empty')
-              : admin ? t('mapPage.unplacedAdmin') : t('mapPage.unplaced')}</span>
-            {admin && <span className="map-pill-actions">
-              {data.stands.length + cameras.length === 0
-                ? <><button type="button" onClick={() => startEdit({ kind: 'stand', name: '' })}>{t('msheet.addStand')}</button><Link to="/settings">{t('nav.settings')}</Link></>
-                : <button type="button" onClick={() => { choose(null); setSettingsOpen(true); setSnap('full') }}>{t('mapPage.placeThem')}</button>}
-            </span>}
-          </div>}
-          {/* Not over a night being played: its visits there are named at the map's edge. */}
-          {far.length > 0 && admin && !farNoted && !sheet && !editing && view !== 'replay' && <div className="map-pill map-pill--empty" role="status">
-            <span>{t('mapPage.farOff', { count: far.length, names: fmtList(far.map(f => f.camera.name)) })}</span>
-            <span className="map-pill-actions">
-              <button type="button" onClick={() => { if (far.length === 1) choose({ kind: 'camera', id: far[0].camera.id }); else { choose(null); setSettingsOpen(true); setSnap('full') } }}>{far.length === 1 ? t('mapPage.move', { name: far[0].camera.name }) : t('mapPage.placeThem')}</button>
-              <button type="button" aria-label={t('mapPage.dismiss')} onClick={() => { farSeen = true; setFarNoted(true) }}>{t('common.ok')}</button>
-            </span>
-          </div>}
-          {measure.on && <div className="map-pill map-pill--measure" role="status">
-            <span>{measure.result ?? (measure.points.length ? t('mapPage.secondPoint') : t('mapPage.twoPoints'))}</span>
-            {measure.result && <button type="button" onClick={measure.clear}>{t('animals.clear')}</button>}
-            <button type="button" onClick={measure.stop}>{t('common.done')}</button>
-          </div>}
-          {job.progress && sheet !== 'settings' && <div className="map-pill map-pill--saving" role="status">
-            <span>{progressWords(job.progress)}</span><button type="button" aria-label={t('mapPage.stopSaving')} onClick={stopDownload}>{t('offline.stop')}</button>
-          </div>}
-          {notice && <div className="map-pill" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice('')}>{t('common.ok')}</button></div>}
-          {view === 'activity' && act.err && <div className="map-pill map-pill--error" role="alert"><span>{act.err}</span><button type="button" onClick={act.reload} disabled={act.loading}>{t('common.tryAgain')}</button></div>}
-          {view === 'activity' && act.loading && <div className="map-pill" role="status"><span>{act.data ? t('mapPage.updating') : t('mapPage.loadingActivity')}</span></div>}
-          {activityEmpty && <div className="map-pill map-pill--empty" role="status"><span>{activityEmpty}</span></div>}
-          {view === 'replay' && replay.data && !replay.visits.length && <div className="map-pill map-pill--empty" role="status"><span>{t('mapPage.nothingCame')}</span></div>}
+        <div className="map-top">
+          {/* Tonight's wind says nothing about where the game was: the views that show that
+              turn the wind off, and the map gets the room instead. */}
+          {view === 'cameras' && <WindHud from={from ?? null} speed={data ? speed ?? null : null} bearing={bearing} label={windLabel} word={windWord}
+            scent={from != null ? scentTowards(downwind(from)) : null} open={windOpen} onToggle={() => setWindOpen(v => !v)}>
+            {!data && <p>{loading ? t('mapPage.gettingWind') : t('mapPage.windWithMap')}</p>}
+            {air?.text && <p>{air.text}</p>}
+            {cond && (cond.wind_now
+              ? <p>{cond.sunset_local && cond.sunset && Date.parse(cond.sunset) <= Date.now() ? t('mapPage.judgedNowSunset', { time: cond.sunset_local }) : t('mapPage.judgedNow')}</p>
+              : cond.wind_at_local && <p>{cond.sunset_local ? t('mapPage.judgedForSunset', { time: cond.wind_at_local, sunset: cond.sunset_local }) : t('mapPage.judgedFor', { time: cond.wind_at_local })}</p>)}
+            {cond?.forecast_stale && cond.forecast_fetched_at && <p>{t('mapPage.oldForecast', { time: fmtTime(cond.forecast_fetched_at, { timeZone: 'Europe/Madrid' }) })}</p>}
+            <p>{t('mapPage.flow')}</p>
+            <p className="map-caveat">{t('mapPage.indication')}</p>
+          </WindHud>}
+          <div className="map-notices">
+            {err && <div className="map-pill map-pill--error" role="alert"><span>{err}</span><button type="button" onClick={load} disabled={loading}>{t('common.tryAgain')}</button></div>}
+            {ageNotice && <div className="map-pill map-pill--age" role="status"><span>{ageNotice}</span>{!waiting && <button type="button" onClick={load} disabled={loading}>{loading ? t('mapPage.trying') : t('common.tryAgain')}</button>}</div>}
+            {tileNotice && <div className="map-pill" role="status"><span>{tileNotice}</span><button type="button" onClick={retryTiles}>{t('common.tryAgain')}</button>
+              {!tileErr && <button type="button" aria-label={t('mapPage.keepThisMap')} onClick={() => setFallbackNoted(true)}>{t('common.ok')}</button>}</div>}
+            {emptyEstate && <div className="map-pill map-pill--empty" role="status">
+              <span>{data.stands.length + cameras.length === 0
+                ? admin ? t('mapPage.emptyAdmin') : t('mapPage.empty')
+                : admin ? t('mapPage.unplacedAdmin') : t('mapPage.unplaced')}</span>
+              {admin && <span className="map-pill-actions">
+                {data.stands.length + cameras.length === 0
+                  ? <><button type="button" onClick={() => startEdit({ kind: 'stand', name: '' })}>{t('msheet.addStand')}</button><Link to="/settings">{t('nav.settings')}</Link></>
+                  : <button type="button" onClick={() => { choose(null); setSettingsOpen(true); setSnap('full') }}>{t('mapPage.placeThem')}</button>}
+              </span>}
+            </div>}
+            {/* Not over a night being played: its visits there are named at the map's edge. */}
+            {far.length > 0 && admin && !farNoted && !sheet && !editing && view !== 'replay' && <div className="map-pill map-pill--empty" role="status">
+              <span>{t('mapPage.farOff', { count: far.length, names: fmtList(far.map(f => f.camera.name)) })}</span>
+              <span className="map-pill-actions">
+                <button type="button" onClick={() => { if (far.length === 1) choose({ kind: 'camera', id: far[0].camera.id }); else { choose(null); setSettingsOpen(true); setSnap('full') } }}>{far.length === 1 ? t('mapPage.move', { name: far[0].camera.name }) : t('mapPage.placeThem')}</button>
+                <button type="button" aria-label={t('mapPage.dismiss')} onClick={() => { farSeen = true; setFarNoted(true) }}>{t('common.ok')}</button>
+              </span>
+            </div>}
+            {measure.on && <div className="map-pill map-pill--measure" role="status">
+              <span>{measure.result ?? (measure.points.length ? t('mapPage.secondPoint') : t('mapPage.twoPoints'))}</span>
+              {measure.result && <button type="button" onClick={measure.clear}>{t('animals.clear')}</button>}
+              <button type="button" onClick={measure.stop}>{t('common.done')}</button>
+            </div>}
+            {job.progress && sheet !== 'settings' && <div className="map-pill map-pill--saving" role="status">
+              <span>{progressWords(job.progress)}</span><button type="button" aria-label={t('mapPage.stopSaving')} onClick={stopDownload}>{t('offline.stop')}</button>
+            </div>}
+            {notice && <div className="map-pill" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice('')}>{t('common.ok')}</button></div>}
+            {view === 'activity' && act.err && <div className="map-pill map-pill--error" role="alert"><span>{act.err}</span><button type="button" onClick={act.reload} disabled={act.loading}>{t('common.tryAgain')}</button></div>}
+            {view === 'activity' && act.loading && <div className="map-pill" role="status"><span>{act.data ? t('mapPage.updating') : t('mapPage.loadingActivity')}</span></div>}
+            {activityEmpty && <div className="map-pill map-pill--empty" role="status"><span>{activityEmpty}</span></div>}
+            {view === 'replay' && replay.data && !replay.visits.length && <div className="map-pill map-pill--empty" role="status"><span>{t('mapPage.nothingCame')}</span></div>}
+          </div>
         </div>
         {!ready && <div className="map-loading" role="status">{t('mapPage.loadingMap')}</div>}
         {modeBar && view === 'replay' && <ReplayApart replay={replay} cameras={cameras} />}
@@ -955,16 +969,19 @@ export default function MapPage() {
 
         {!editing && <div className="map-fabs map-fabs--right">
           <MapFab label={t('mapPage.fabSettings')} pressed={settingsOpen} onClick={() => { setSelected(null); setPick(null); setSettingsOpen(v => !v); setSnap('half') }}><StackIcon size={22} /></MapFab>
-          <MapFab label={t('mapPage.fabNorth')} onClick={() => map.current?.easeTo({ bearing: 0, pitch: 0, duration: 300 })}>
-            <svg className="map-north" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: `rotate(${-bearing}deg)` }}>
-              <path className="map-north-n" d="M12 3.5 15 12H9z" /><path className="map-north-s" d="M12 20.5 9 12h6z" /><path className="map-north-tick" d="M12 1v3" />
+          <MapFab label={t('mapPage.fabNorth')} className={bearing ? 'is-turned' : undefined} onClick={() => map.current?.easeTo({ bearing: 0, pitch: 0, duration: 300 })}>
+            <svg className="map-north" viewBox="0 0 40 40" aria-hidden="true" style={{ transform: `rotate(${-bearing}deg)` }}>
+              {COMPASS_TICKS.map(a => <path key={a} className="map-north-tick" d="M20 2v3" transform={`rotate(${a} 20 20)`} />)}
+              <path className="map-north-n" d="M20 7.5 24.6 20h-9.2z" /><path className="map-north-s" d="M20 32.5 15.4 20h9.2z" /><circle className="map-north-hub" cx="20" cy="20" r="1.7" />
             </svg>
           </MapFab>
-          <MapFab label={t('mapPage.fabFit')} disabled={!data || !ready} onClick={() => { if (map.current && data) fitEstate(map.current, data, cameras, 300, fitPadding()) }}><FrameCornersIcon size={22} /></MapFab>
-          {/* Zoom with a glove on: pinching through a glove, or with one hand on a
-              rifle, doesn't work. */}
-          <MapFab label={t('lb.zoomIn')} disabled={!ready} onClick={() => map.current?.zoomIn({ duration: 250 })}><PlusIcon size={22} weight="bold" /></MapFab>
-          <MapFab label={t('mapPage.zoomOut')} disabled={!ready} onClick={() => map.current?.zoomOut({ duration: 250 })}><MinusIcon size={22} weight="bold" /></MapFab>
+          {/* What moves the view, in one piece. Zoom with a glove on: pinching through a
+              glove, or with one hand on a rifle, doesn't work. */}
+          <div className="map-fab-stack">
+            <MapFab label={t('mapPage.fabFit')} disabled={!data || !ready} onClick={() => { if (map.current && data) fitEstate(map.current, data, cameras, 300, fitPadding()) }}><FrameCornersIcon size={22} /></MapFab>
+            <MapFab label={t('lb.zoomIn')} disabled={!ready} onClick={() => map.current?.zoomIn({ duration: 250 })}><PlusIcon size={22} weight="bold" /></MapFab>
+            <MapFab label={t('mapPage.zoomOut')} disabled={!ready} onClick={() => map.current?.zoomOut({ duration: 250 })}><MinusIcon size={22} weight="bold" /></MapFab>
+          </div>
         </div>}
         {!editing && <div className="map-fabs map-fabs--left">
           {me.message && <div className="map-pill map-pill--side" role="status"><span>{me.message}</span><button type="button" aria-label={t('mapPage.dismiss')} onClick={me.clearMessage}>{t('common.ok')}</button></div>}

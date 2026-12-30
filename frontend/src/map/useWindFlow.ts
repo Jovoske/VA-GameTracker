@@ -59,6 +59,7 @@ function toWorld(v: View, px: number, py: number): [number, number] {
 class WindFlow {
   field: Field = []
   plumes: Plume[] = []
+  reached: GeoJSON.Polygon[] = []
   streaming = true
   private canvas = document.createElement('canvas')
   private ctx = this.canvas.getContext('2d')
@@ -92,10 +93,10 @@ class WindFlow {
     this.canvas.remove()
   }
   /** New wind, another stand chosen, or you moved. */
-  set(field: Field, plumes: Plume[], streaming: boolean) {
+  set(field: Field, plumes: Plume[], reached: GeoJSON.Polygon[], streaming: boolean) {
     // Another wind: the streaks of the old one go, rather than blow across the new.
     if (field !== this.field || !streaming) this.streaks = []
-    this.field = field; this.plumes = plumes; this.streaming = streaming
+    this.field = field; this.plumes = plumes; this.reached = reached; this.streaming = streaming
     // What is drawn, for the browser checks.
     this.canvas.dataset.plumes = String(plumes.length)
     if (this.still) this.settled()
@@ -158,10 +159,30 @@ class WindFlow {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     const v = viewOf(this.map)
+    this.drawReached(ctx, v, dpr)
     // The chosen one last, over its neighbours.
     for (const chosen of [false, true]) for (const [i, p] of this.plumes.entries()) if (p.chosen === chosen) this.drawPlume(ctx, v, p, i, dpr)
     this.drawStreaks(ctx, v, dpr)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1
+  }
+
+  /** Bedding the chosen stand's scent reaches: rings of it spreading off the outline. */
+  private drawReached(ctx: CanvasRenderingContext2D, v: View, dpr: number) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.lineJoin = 'round'; ctx.strokeStyle = ink(this.colors.scent_carries, 1)
+    for (const p of this.reached) {
+      ctx.beginPath()
+      for (const ring of p.coordinates) {
+        ring.forEach(([lng, lat], i) => { const m = MercatorCoordinate.fromLngLat([lng, lat]), at = toScreen(v, m.x, m.y); if (i) ctx.lineTo(...at); else ctx.moveTo(...at) })
+        ctx.closePath()
+      }
+      for (const lag of [0, .5]) {
+        const u = this.still ? .25 + lag * .5 : (this.clock / 2.4 + lag) % 1
+        ctx.globalAlpha = .5 * (1 - u) ** 1.6 * clamp(u / .08, 0, 1); ctx.lineWidth = 2 + 26 * u
+        ctx.stroke()
+      }
+    }
+    ctx.globalAlpha = 1
   }
 
   /** A streak's tail: thin and clear at the far end, full at the head. Stretched to length. */
@@ -244,7 +265,7 @@ class WindFlow {
 
 /** `on`: whether the wind shows at all. `streaming`: whether the air over the whole map
  *  does too (not while something is being placed or drawn: it would pull the eye off the cross). */
-export function useWindFlow(map: Map | null, ready: boolean, { on, streaming, field, plumes }: { on: boolean; streaming: boolean; field: Field; plumes: Plume[] }) {
+export function useWindFlow(map: Map | null, ready: boolean, { on, streaming, field, plumes, reached }: { on: boolean; streaming: boolean; field: Field; plumes: Plume[]; reached: GeoJSON.Polygon[] }) {
   const still = useReducedMotion()
   const flow = useRef<WindFlow | null>(null)
   const live = on && (plumes.length > 0 || field.length > 0)
@@ -253,5 +274,5 @@ export function useWindFlow(map: Map | null, ready: boolean, { on, streaming, fi
     const f = flow.current = new WindFlow(map, still)
     return () => { f.destroy(); flow.current = null }
   }, [map, ready, live, still])
-  useEffect(() => { flow.current?.set(field, plumes, streaming) }, [map, ready, live, still, field, plumes, streaming])
+  useEffect(() => { flow.current?.set(field, plumes, reached, streaming) }, [map, ready, live, still, field, plumes, reached, streaming])
 }

@@ -144,6 +144,15 @@ The static arrow at each stand is gone. The wind now drifts over the map, and sc
 - **A canvas of its own**, between the map and the pins, at 30 frames a second. As a map layer it would redraw the whole map each time (battery) and keep MapLibre from ever going `idle`, which the page needs to tell a failed picture from a slow one.
 - **When it rests.** A phone set to reduce motion gets the same picture standing still. The streaks stop while measuring, placing or drawing. The switch is **Moving wind** in the Map sheet, and Activity and Replay have none.
 
+## December 2026: the ground and the controls over it
+
+- **Wind bar** (`map/WindHud.tsx`). It floats on the map as dark glass, so the map gets its strip of the screen back. The dial's ring turns with the map and the air streams across it the way it blows, as fast as it blows. A tap folds the reasons out of the same card. No forecast, or air too light to call: a plain wind mark, no arrow.
+- **Bedding** (`map/useBedding.ts`, `map/ground.ts`). A lit edge that fades inwards over a fine stipple, with the area's name lying in it once there is room. A tap moves the area clear of its own sheet. When the chosen stand's scent reaches bedding, that area's name turns amber and rings spread off its outline.
+- **Scent-safe ground** (`map/safeGround.ts`). The server's squares are spread into two soft areas instead of a grid of dots. The border between them stays soft on purpose: one weather point and a hand-drawn outline don't know it to the metre. Ground where scent reaches bedding is hatched as well as amber, for eyes that see green and amber alike. A square the server gave no answer for stays bare.
+- **Buttons.** Fit, zoom in and zoom out are one piece. The compass has a needle and lights up while the map is turned. On a phone on its side both groups run along in a row, so nothing lies on the wind bar. All still 44 px or more.
+- **Motion.** Pins land once when the map opens, and a picked pin sends out one ring. A phone set to reduce motion gets none of it, and one set to reduce transparency gets solid panels.
+- Checks: `tests/map-ground.cjs`.
+
 ## Earlier: arrows, stands and activity comparisons
 
 (Replaced in December 2026 by the moving wind, above.) The map used static geographic arrows, so the arrowhead and shaft use the same bearing. The old sprite pointed east at bearing zero, producing a 90-degree mismatch. The header distinguishes where the wind comes from and where it travels, and its indicator follows map rotation. Uncertain flow does not draw an authoritative arrow.
