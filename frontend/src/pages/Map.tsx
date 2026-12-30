@@ -36,6 +36,8 @@ import { useActivity } from '../map/useActivity'
 import { useMeasure } from '../map/useMeasure'
 import { useMyPosition } from '../map/useMyPosition'
 import { useReplay } from '../map/useReplay'
+import { useWindFlow } from '../map/useWindFlow'
+import { windField, windPlumes } from '../map/windField'
 import '../map/map.css'
 
 /** MapLibre's own words (what a screen reader calls the map, a mark on it, the
@@ -428,6 +430,13 @@ export default function MapPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, data, cameras, prefs.layers, selected, view])
+
+  // The wind itself, moving over the ground, and each stand's scent (yours too, with your
+  // position on). Off in Activity and Replay, like the rest of tonight's wind.
+  const field = useMemo(() => data ? windField(data, ESTATE_CENTER) : [], [data])
+  const chosenStand = selected?.kind === 'stand' ? selected.id : undefined
+  const plumes = useMemo(() => data ? windPlumes(data, field, chosenStand, me.fix ? [me.fix.lng, me.fix.lat] : null) : [], [data, field, chosenStand, me.fix])
+  useWindFlow(mapObj, ready, { on: prefs.layers.wind && view === 'cameras', streaming: !editing && !measure.on, field, plumes })
 
   // Likely paths: asked for when the layer is on, drawn only on the normal map. What
   // the phone saved draws at once; the answer replaces it. Asked again after a failure
@@ -898,7 +907,7 @@ export default function MapPage() {
             ? <p>{cond.sunset_local && cond.sunset && Date.parse(cond.sunset) <= Date.now() ? t('mapPage.judgedNowSunset', { time: cond.sunset_local }) : t('mapPage.judgedNow')}</p>
             : cond.wind_at_local && <p>{cond.sunset_local ? t('mapPage.judgedForSunset', { time: cond.wind_at_local, sunset: cond.sunset_local }) : t('mapPage.judgedFor', { time: cond.wind_at_local })}</p>)}
           {cond?.forecast_stale && cond.forecast_fetched_at && <p>{t('mapPage.oldForecast', { time: fmtTime(cond.forecast_fetched_at, { timeZone: 'Europe/Madrid' }) })}</p>}
-          <p>{t('mapPage.arrows')}</p>
+          <p>{t('mapPage.flow')}</p>
           <p className="map-caveat">{t('mapPage.indication')}</p>
         </div>}
         <ScalePill map={mapObj} />

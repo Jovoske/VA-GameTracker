@@ -133,9 +133,20 @@ The map now fills the screen down to the tab bar. Everything that sat below it m
   - An empty estate says what to do, and admins get Add a stand.
   - Me points the heading triangle with the phone's compass while you stand still.
 
+## December 2026: the wind moves (WeHunt-style)
+
+The static arrow at each stand is gone. The wind now drifts over the map, and scent billows out from where it starts.
+
+- **Streaks** (`map/useWindFlow.ts`) drift the way the air goes, faster in more wind. They are pink (`--wind`, used for nothing else), because it shows on aerial photos and on the topo map alike.
+- **Plumes.** Each stand's scent is a slim plume in its verdict's colour. The chosen stand's fills the cone the server judged it by, with the cone's edge still drawn. With **Me** on, your own scent is a pale plume. It has no verdict: the server judges stands, not where you happen to be.
+- **Which air** (`map/windField.ts`). The forecast covers the estate and 10 km round it. On a calm evening each stand has its own slope air, which counts within 1.5 km and blends into the next stand's. No streaks are drawn where the air is too light to call, or away from the estate: the estate's wind says nothing about somebody's home.
+- **Same moment as the wind bar.** The streaks show the wind the stands are judged for (45 minutes after sunset, or now once dark), not always the wind outside at this minute.
+- **A canvas of its own**, between the map and the pins, at 30 frames a second. As a map layer it would redraw the whole map each time (battery) and keep MapLibre from ever going `idle`, which the page needs to tell a failed picture from a slow one.
+- **When it rests.** A phone set to reduce motion gets the same picture standing still. The streaks stop while measuring, placing or drawing. The switch is **Moving wind** in the Map sheet, and Activity and Replay have none.
+
 ## Earlier: arrows, stands and activity comparisons
 
-The map now uses static geographic arrows, so the arrowhead and shaft use the same bearing. The old sprite pointed east at bearing zero, producing a 90-degree mismatch. The header distinguishes where the wind comes from and where it travels, and its indicator follows map rotation. Uncertain flow does not draw an authoritative arrow.
+(Replaced in December 2026 by the moving wind, above.) The map used static geographic arrows, so the arrowhead and shaft use the same bearing. The old sprite pointed east at bearing zero, producing a 90-degree mismatch. The header distinguishes where the wind comes from and where it travels, and its indicator follows map rotation. Uncertain flow does not draw an authoritative arrow.
 
 Satellite imagery is quieter, locations use clear camera/stand markers, and a selected stand reveals its scent footprint. Layers are grouped in a compact menu; editing uses a named draft with explicit Save/Cancel. Markers cannot be moved accidentally while browsing. Selected locations have a details control, and the map fits all saved stands as well as cameras and bedding.
 

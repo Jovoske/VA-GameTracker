@@ -34,6 +34,9 @@
   /* ── the map's own colours ── stands are sand squares, cameras blue-grey circles. */
   --sand: #D8B878;
   --camera: #A9C2C8;
+  /* The moving wind on the map, and nothing else: a pink found nowhere in a field, a
+     wood or a topo map, so it shows on all three. */
+  --wind: #FF4FA3;
 
   /* Earlier names, kept so every rule that uses them follows the palette above. */
   --go: var(--accent);

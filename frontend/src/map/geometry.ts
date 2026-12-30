@@ -86,7 +86,8 @@ export const windLabel = (status: string) => t(status === 'clean' ? 'wind.away' 
 // Theme tokens, so the map and the Stands page share one palette. Amber, not red:
 // red is kept for safety, and a wrong wind is a reason to sit elsewhere, not a stop.
 export const windToken = (status: string) => status === 'clean' ? '--accent' : status === 'scent_carries' ? '--warn' : '--text-dim'
-export function windGeometry(stand: MapStand, fallbackRange: number) {
+/** The cone a stand's scent was judged by, or null when its wind is no call. */
+export function windGeometry(stand: MapStand, fallbackRange: number): GeoJSON.Polygon | null {
   const { lat, lon, wind } = stand
   // The API retains a fallback bearing for uncertain flow. Do not draw it as advice.
   if (lat == null || lon == null || wind.scent_bearing == null || wind.source === 'unknown' || !['clean', 'scent_carries'].includes(wind.status)) return null
@@ -94,17 +95,10 @@ export function windGeometry(stand: MapStand, fallbackRange: number) {
   if (!Number.isFinite(range) || range <= 0) return null
   const bearing = wind.scent_bearing
   const half = wind.half_deg ?? 22.5
-  const tip = offset(lat, lon, bearing, range * .82)
-  const wing = Math.min(35, range * .1)
-  // Arrowhead and shaft use geographic bearings, so they stay aligned when the map rotates.
-  const arrow: GeoJSON.MultiLineString = { type: 'MultiLineString', coordinates: [
-    [[lon, lat], tip],
-    [offset(tip[1], tip[0], bearing + 150, wing), tip, offset(tip[1], tip[0], bearing + 210, wing)],
-  ] }
   const ring: [number, number][] = [[lon, lat]]
   for (let i = 0; i <= 20; i++) ring.push(offset(lat, lon, bearing - half + 2 * half * i / 20, range))
   ring.push([lon, lat])
-  return { arrow, cone: { type: 'Polygon', coordinates: [ring] } as GeoJSON.Polygon }
+  return { type: 'Polygon', coordinates: [ring] }
 }
 
 // ── measuring ──

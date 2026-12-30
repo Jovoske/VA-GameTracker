@@ -49,6 +49,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  return r.fulfill({contentType:'image/png',body:tile})});
  const ready=async()=>{await page.waitForFunction(()=>window.__gsMap&&window.__gsMap.loaded()&&document.querySelectorAll('.map-pin').length>0,null,{timeout:20000});await page.waitForTimeout(300)};
  const count=src=>page.evaluate(async s=>(await window.__gsMap.getSource(s).getData()).features.length,src);
+ // The moving wind has a canvas of its own; it says how many stands' scent it draws.
+ const plumes=()=>page.evaluate(()=>Number(document.querySelector('.map-wind')?.dataset.plumes??0));
  const vis=id=>page.evaluate(i=>window.__gsMap.getLayoutProperty(i,'visibility')??'visible',id);
  const pill=()=>page.locator('.map-notices .map-pill');
  await page.goto(base+'/map');
@@ -61,7 +63,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  if(process.env.UX_SCREENSHOTS){fs.mkdirSync(process.env.UX_SCREENSHOTS,{recursive:true});await page.screenshot({path:process.env.UX_SCREENSHOTS+'/map-desktop.png',fullPage:true})}
 
  // B-01/I-11: a base tile error raises the banner; Try again asks for tiles and nothing else.
- await ready();const layers={bedding:await count('bedding'),wind:await count('wind'),pins:await page.locator('.map-pin').count()};
+ await ready();const layers={bedding:await count('bedding'),wind:await plumes(),pins:await page.locator('.map-pin').count()};
  assert.deepEqual(layers,{bedding:1,wind:2,pins:5});
  failing.add('aerial');await page.evaluate(()=>window.__gsMap.panBy([1500,0],{duration:0}));
  await page.getByText('Part of the map picture didn’t load. The stands and cameras are still on it.').waitFor({timeout:10000});
@@ -71,7 +73,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  for(let i=0;i<50&&tiles<=before;i++)await page.waitForTimeout(100);
  assert.ok(tiles>before,'Try again asked for the tiles again');await ready();await page.waitForTimeout(500);
  assert.equal(await pill().count(),0,'and the banner stays gone once they load');assert.equal(await page.locator('.map-loading').count(),0,'no stuck Loading map');
- assert.deepEqual({bedding:await count('bedding'),wind:await count('wind'),pins:await page.locator('.map-pin').count()},layers,'every layer is still there');
+ assert.deepEqual({bedding:await count('bedding'),wind:await plumes(),pins:await page.locator('.map-pin').count()},layers,'every layer is still there');
  // S1-m1: a base that half works stays; one where nothing gets through falls back to Esri, says so, and can be tried again.
  failOdd=true;await page.reload();await ready();await page.waitForTimeout(1200);
  assert.equal(await vis('base-aerial'),'visible','a partial failure does not switch the base');failOdd=false;
@@ -127,7 +129,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await page.getByRole('button',{name:'Map type, layers and tools',exact:true}).click();await page.getByRole('button',{name:/Add a stand/}).click();
  assert.equal(await page.getByRole('button',{name:'Save here',exact:true}).isDisabled(),true,'A new stand needs a name');
  await page.getByRole('textbox',{name:'Name',exact:true}).fill('Test position');
- await page.locator('.map-canvas canvas').click({position:{x:150,y:150}});
+ await page.locator('.maplibregl-canvas').click({position:{x:150,y:150}});
  assert.equal(writes.length,0,'Draft positions are not saved automatically');
  await page.getByRole('button',{name:'Save here',exact:true}).click();await page.getByText('Saved.',{exact:true}).waitFor();assert.equal(writes[0].body.name,'Test position');assert.equal(typeof writes[0].body.lat,'number');
 
