@@ -17,6 +17,7 @@ as a hidden one, and what nobody can see nobody can put right.
 """
 import uuid
 from datetime import datetime
+from itertools import groupby
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -24,6 +25,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.ai.checking import COULD_NOT_CHECK, NOT_CHECKED_YET, photo_states
+from app.ai.grouping import animals_box
 from app.api.deps import get_current_user
 from app.api.visibility import (
     CAMERA_IN_USE,
@@ -185,9 +187,10 @@ def feed(
     rows = db.execute(q.order_by(Image.captured_at.desc(), Image.id.desc()).limit(limit + 1)).all()
     more = len(rows) > limit
     rows = rows[:limit]
+    page = last_taken_first(db, rows, more)
     return {
-        "items": (people_items(db, rows) if people
-                  else _items(db, rows, hidden_too=apart is not None)),
+        "items": (people_items(db, page) if people
+                  else _items(db, page, hidden_too=apart is not None)),
         **next_cursor(rows, more),
     }
 
@@ -235,25 +238,62 @@ def next_cursor(rows, more: bool) -> dict:
     }
 
 
+def last_taken_first(db: Session, rows, cut: bool) -> list:
+    """A page of photos (newest first, by time and id) with those stamped one moment
+    in the order they were taken, the last one first like the rest of the list.
+
+    Suntek stamps minutes, so a whole burst can share one. By id, which is random, its
+    photos came in any order, and an animal stepped through or played photo by photo
+    walked backwards. The source knows better: when each photo arrived (FTP, email), or
+    the source's own id, which counts up (SPYPOINT, Nordic). What it knows nothing
+    about stays as it was.
+
+    So does the moment a page break may fall in (`cut`: there are, or may be, more
+    photos): the next page carries on from this page's last photo.
+    """
+    moments = [list(run) for _, run in groupby(rows, key=lambda r: r.captured_at)]
+    tied = [r.id for run in (moments[:-1] if cut else moments) if len(run) > 1 for r in run]
+    if not tied:
+        return list(rows)
+    came = {}
+    for i in db.execute(select(
+        Image.id, Image.camera_id, Image.received_at, Image.spypoint_photo_id,
+        Image.nordic_photo_id,
+    ).where(Image.id.in_(tied))):
+        theirs = i.spypoint_photo_id or i.nordic_photo_id or ""
+        came[i.id] = (str(i.camera_id), i.received_at.timestamp() if i.received_at else 0.0,
+                      len(theirs), theirs)
+    return [
+        r for run in moments
+        for r in (sorted(run, key=lambda r: came[r.id], reverse=True)
+                  if all(r.id in came for r in run) else run)
+    ]
+
+
 def _items(db: Session, rows, hidden_too: bool = False) -> list[dict]:
     """Feed items for rows of (id, captured_at, camera_id, name), labelled the way
     every tile is: the photo's surest sighting of a species that is not hidden, or
     "Animal" when nobody has named it. `checking` is "waiting" or "failed" while the
     AI has not finished with it, and the label says so. `notes_count` marks the
     team's notes on it. `fixed_by` names the hunter who said what it is (the photo
-    viewer's "Wrong?"), when one did. With `hidden_too` a hidden species names the
-    photo like any other: the admin's "Hidden animals" says what each was taken for."""
+    viewer's "Wrong?"), when one did. `animal_box` is where the animals stand in it,
+    for a small copy that shows them (grouping.animals_box). With `hidden_too` a hidden
+    species names the photo like any other: the admin's "Hidden animals" says what each
+    was taken for."""
     ids = [r.id for r in rows]
     labels: dict[uuid.UUID, tuple[str, str | None, int | None]] = {}
     fixed: dict[uuid.UUID, uuid.UUID | None] = {}
+    boxes: dict[uuid.UUID, list[float] | None] = {}
     if ids:
         drows = db.execute(
             select(
                 Detection.image_id, Detection.species_id, Species.common_name, Species.hidden,
                 Detection.sex, Detection.group_type, Detection.group_size, Detection.species_conf,
                 Detection.corrected_at, Detection.corrected_by,
+                Detection.bbox, Image.width, Image.height,
             )
             .join(Species, Species.id == Detection.species_id)
+            .join(Image, Image.id == Detection.image_id)
             .where(Detection.image_id.in_(ids))
             .order_by(Detection.species_conf.desc().nullslast())
         ).all()
@@ -265,6 +305,7 @@ def _items(db: Session, rows, hidden_too: bool = False) -> list[dict]:
                 d.species_id,
                 d.group_size,
             )
+            boxes[d.image_id] = animals_box(d.bbox, d.width, d.height)
             if d.corrected_at is not None:
                 fixed[d.image_id] = d.corrected_by
     fixers = fixed_names(db, fixed.values())
@@ -286,6 +327,7 @@ def _items(db: Session, rows, hidden_too: bool = False) -> list[dict]:
             "label": label,
             "species_id": sid,
             "group_size": size,
+            "animal_box": boxes.get(r.id),
             "notes_count": counts.get(r.id, 0),
             "checking": states.get(r.id),
             "fixed_by": fixers.get(fixed[r.id]) if r.id in fixed else None,

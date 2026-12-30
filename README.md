@@ -56,6 +56,8 @@ parked for later (18, Tonight names a stand; 21, shooting arcs and safety). In s
   usually like over the year in a list of its own, best hours that follow
   sunset, one wind verdict for the sit time, the hour-by-hour wind for the week, and the plan on the
   phone about two hours before sunset. It shows the saved plan at once with no signal, and says how old.
+  The best spot comes with a photo of each of its last three visits, close enough to see the animal, and
+  by day **Play last night** runs that night on the map, hour by hour.
 - **Sits** are never lost or overwritten: a report only goes up, a tap with no signal is queued and
   sent later, a stand can't be reserved twice, and the morning after asks about an unreported sit and
   a shot (the harvest book, with its season CSV).
@@ -98,7 +100,10 @@ seen on more than one night ([details](docs/map-ux-update.md)).
 Photos is filed by night ("Last night", "Thu night": 18:00 to 06:00 on the estate's clock, as the server
 counts nights) with the daytime ones under the day ("Today", "Yesterday"), and pages on by the last photo's
 time and id, so no frame of a burst is lost at a page break; the photo viewer carries on into older photos
-as you swipe (on Cameras too), and says so at once when there is no signal for them. In the viewer,
+as you swipe (on Cameras too), and says so at once when there is no signal for them. A photo goes with
+the finger, with the next one beside it, and pulled down it closes; where a camera took several photos of
+one visit, **Play** shows them one after the other. Photos stamped the same minute (Suntek) are listed in
+the order they came in, so the animal doesn't walk backwards. In the viewer,
 members and admins have **Wrong?**: say what the animal really is, from the animals that can be on the
 estate, or "Nothing here" for a false alarm, with Undo. The fix is the hunter's: the AI never changes it
 back, a burst is one animal so the rest of the visit follows it, and every list, count, the map and the

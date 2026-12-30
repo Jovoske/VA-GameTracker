@@ -1,7 +1,9 @@
 // Activity and Replay on the map, against fixtures: the View choice, circles and their
 // filters, the card a tap opens, photos still being checked, a night played back with
-// a likely path, no signal for the nights, and the normal map coming back. Run like
-// map-and-stands.cjs (BASE_URL, PW_CHANNEL).
+// a likely path, no signal for the nights, the normal map coming back, a night that
+// starts by itself when Tonight's "Play last night" opened it, visits at cameras that have
+// no place on the map, and photos that stay on the map and off its buttons after a zoom or
+// with the phone on its side. Run like map-and-stands.cjs (BASE_URL, PW_CHANNEL).
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert=require('node:assert/strict');
 (async()=>{
@@ -29,16 +31,18 @@ const assert=require('node:assert/strict');
  const replay={night:'2026-09-25',start,end:'2026-09-26T08:00:00+02:00',
   visits:[{at:at(20,50),last_at:at(20,51),camera_id:'c2',species_id:'wild_boar',label:'Wild boar',group_size:4,frames:3,image_id:'v1'},{at:at(21,40),last_at:at(21,40),camera_id:'c1',species_id:'wild_boar',label:'Wild boar',group_size:4,frames:3,image_id:'v2'},{at:at(2,15),last_at:at(2,15),camera_id:'c1',species_id:'red_deer',label:'Red deer',group_size:2,frames:3,image_id:'v3'}],
   links:[{from_camera_id:'c2',to_camera_id:'c1',species_id:'wild_boar',label:'Wild boar',from_at:at(20,51),to_at:at(21,40)}]};
- const asked=[];let nightsDown=false;
- await page.route('**/api/**',route=>{
+ const asked=[];let nightsDown=false,firstPhoto=null,role='member';
+ const nights=[{night:'2026-09-25',visits:3,so_far:true},{night:'2026-09-24',visits:0,so_far:false}],other={...replay,visits:[],links:[]};
+ await page.route('**/api/**',async route=>{
   const u=new URL(route.request().url());
+  if(firstPhoto&&u.pathname==='/api/images/v1/thumb')await firstPhoto;
   if(/\/api\/images\/[^/]+\/(thumb|file)$/.test(u.pathname))return route.fulfill({contentType:'image/png',body:tile});
   if(route.request().method()!=='GET')return route.fulfill({json:{}});
   if(u.pathname.startsWith('/api/map/'))asked.push(u.pathname.slice(4)+u.search);
   if(u.pathname==='/api/map/replay/nights'&&nightsDown)return route.abort('internetdisconnected');
-  const result=u.pathname==='/api/map/tonight'?data:u.pathname==='/api/map/cameras'?cameras:u.pathname==='/api/auth/me'?{id:'me',role:'member'}
-   :u.pathname==='/api/map/activity'?activity(u.searchParams):u.pathname==='/api/map/replay/nights'?[{night:'2026-09-25',visits:3,so_far:true},{night:'2026-09-24',visits:0,so_far:false}]
-   :u.pathname==='/api/map/replay'?(u.searchParams.get('night')==='2026-09-25'?replay:{...replay,night:u.searchParams.get('night'),visits:[],links:[]}):undefined;
+  const result=u.pathname==='/api/map/tonight'?data:u.pathname==='/api/map/cameras'?cameras:u.pathname==='/api/auth/me'?{id:'me',role}
+   :u.pathname==='/api/map/activity'?activity(u.searchParams):u.pathname==='/api/map/replay/nights'?nights
+   :u.pathname==='/api/map/replay'?(u.searchParams.get('night')==='2026-09-25'?replay:{...other,night:u.searchParams.get('night')}):undefined;
   return result===undefined?route.fulfill({status:404,json:{detail:'Not Found'}}):route.fulfill({json:result});
  });
  const features=src=>page.evaluate(async s=>(await window.__gsMap.getSource(s).getData()).features.length,src);
@@ -119,6 +123,91 @@ const assert=require('node:assert/strict');
  assert.ok(!page.url().includes('view='));
  assert.equal(await page.locator('.map-pop').count(),0);assert.equal(await features('replay-links'),0);
  assert.ok(await page.locator('.map-callout').first().isVisible(),'camera photos are back');
- assert.deepEqual(errors,[]);console.log('PASS: View choice, activity circles only where the camera was watching, filters in the request, empty period, photos still being checked, tap a circle, rate words, open camera and back, no wind header, replay nights offline, last night so far, hours off the clock, 44 px handle, replay ticks, pops, likely path after the second visit, −5 min, play at 60×, empty night, leaving restores the map.');
+
+ // From Tonight the night plays by itself: from ten minutes before the first animal, not
+ // from 18:00. That once: reloaded, or come back to, the map stands still.
+ const clock=page.locator('.replay-now strong'),still=page.getByRole('button',{name:'Play',exact:true}),runs=page.getByRole('button',{name:'Pause',exact:true});
+ await page.goto(base+'/map?view=replay&play=1');
+ await runs.waitFor({timeout:20000});assert.ok(await clock.innerText()>='20:40',await clock.innerText());
+ await page.locator('.map-pop',{hasText:'Wild boar'}).waitFor({timeout:5000});
+ assert.equal(new URL(page.url()).search,'?view=replay');
+ await runs.click();await page.reload();
+ await page.waitForFunction(()=>document.querySelectorAll('.replay-ticks i').length===3&&window.__gsMap?.loaded(),null,{timeout:20000});await page.waitForTimeout(700);
+ assert.equal(await clock.innerText(),'18:00');assert.equal(await still.count(),1);
+ // The first photo is slow to come, and the hunter moves the clock themself: it stays there.
+ let come;firstPhoto=new Promise(r=>{come=r});
+ await page.goto(base+'/map?view=replay&play=1');
+ await page.waitForFunction(()=>document.querySelectorAll('.replay-ticks i').length===3&&window.__gsMap?.loaded(),null,{timeout:20000});
+ await page.locator('.replay-track input[type=range]').focus();for(let i=0;i<5;i++)await page.keyboard.press('ArrowRight');
+ assert.equal(await clock.innerText(),'18:05');
+ come();await page.waitForTimeout(700);
+ assert.equal(await clock.innerText(),'18:05');assert.equal(await still.count(),1,'and nothing starts under their hand');
+
+ // Two cameras without a place on the map: one far off the estate by mistake, one never
+ // placed. Their visits play like the others, named at the map's edge; the message about
+ // the wrong place stays with the ordinary map.
+ role='admin';cameras.push(cam('c4','Norte',52.1,5.1),cam('c5','Sur',null,null));
+ const far=page.getByText('Norte is not in view: its position is far outside the estate.');
+ const visit=(id,camera_id,from,to,label,group_size=1)=>({at:from,last_at:to,camera_id,species_id:'x',label,group_size,frames:1,image_id:id});
+ replay.visits.splice(1,0,visit('v4','c4',at(21,0),at(22,20),'Roe deer',2),visit('v5','c5',at(21,5),at(21,5),'Fox'));
+ replay.links.push({from_camera_id:'c1',to_camera_id:'c4',species_id:'wild_boar',label:'Wild boar',from_at:at(21,41),to_at:at(21,50)});
+ other.visits=[visit('v6','c5',at(23,0),at(23,0),'Fox')];nights[0].visits=5;nights[1].visits=1;
+ await page.goto(base+'/map');await far.waitFor({timeout:20000});
+ await page.waitForFunction(()=>window.__gsMap?.loaded()&&document.querySelectorAll('.map-pin').length===4,null,{timeout:20000});await page.waitForTimeout(400);
+ const zoom=()=>page.evaluate(()=>window.__gsMap.getZoom()),whole=await zoom();
+ await page.goto(base+'/map?view=replay');
+ await page.waitForFunction(()=>document.querySelectorAll('.replay-ticks i').length===5&&window.__gsMap?.loaded(),null,{timeout:20000});await page.waitForTimeout(700);
+ assert.equal(await far.count(),0);
+ assert.equal(await page.locator('.replay-now span').innerText(),'0 of 5 visits');
+ assert.match(await page.locator('.replay-note').innerText(),/2 visits at cameras not on the map\./);
+ assert.ok(await zoom()>whole+.2,'closer than the whole estate: '+await zoom()+' after '+whole);
+ const edge=async()=>(await page.locator('.map-pop--apart').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim());
+ const setClock=async(h,m)=>{await page.locator('.replay-track input[type=range]').fill(String((h-18+24)%24*60+m));await page.waitForTimeout(150)};
+ await setClock(20,59);assert.deepEqual(await edge(),[]);assert.equal(await page.locator('.replay-apart').count(),0,'no heading over nothing');
+ // With the clock standing still a zoom, or the phone turned on its side, leaves no photo
+ // off the map or on a button; where no side of its camera is free it moves over, and its
+ // point stays at the camera.
+ const view=await page.evaluate(()=>({center:window.__gsMap.getCenter(),zoom:window.__gsMap.getZoom()}));
+ const encinarAt=(x,y)=>page.evaluate(([x,y])=>{const m=window.__gsMap,c=m.getCanvas(),at=m.project([-1.3651,39.0921]);m.jumpTo({center:m.unproject([c.clientWidth/2+at.x-x,c.clientHeight/2+at.y-y])})},[x,y]);
+ const photo=async()=>{
+  await page.waitForFunction(()=>!window.__gsMap.isMoving());await page.waitForTimeout(150);
+  return page.evaluate(()=>{const m=window.__gsMap,box=e=>e.getBoundingClientRect(),pop=document.querySelector('.map-pop[aria-label*="Encinar"]'),card=pop.firstElementChild;card.getAnimations().forEach(a=>a.finish());
+   const a=box(card),map=box(m.getCanvas()),covers=[...document.querySelectorAll('.map-fab, .map-pop-card, .replay-apart > p')].filter(b=>{const r=box(b);return b!==card&&a.left<r.right&&r.left<a.right&&a.top<r.bottom&&r.top<a.bottom}).map(b=>b.getAttribute('aria-label')??b.textContent);
+   if(a.left<map.left||a.right>map.right||a.top<map.top||a.bottom>map.bottom)covers.push('the edge of the map');
+   return {side:pop.dataset.side,covers,point:Math.abs(a.left+card.clientLeft+parseFloat(getComputedStyle(card,'::after').left)-map.left-m.project([-1.3651,39.0921]).x)<2}})};
+ const high=await page.evaluate(()=>window.__gsMap.getCanvas().clientHeight);
+ await encinarAt(195,high/2-108);assert.deepEqual(await photo(),{side:'above',covers:[],point:true});
+ await page.getByRole('button',{name:'Zoom in'}).click();assert.deepEqual(await photo(),{side:'below',covers:[],point:true},'closer, there is no room above the camera');
+ await page.getByRole('button',{name:'Zoom out'}).click();assert.deepEqual(await photo(),{side:'above',covers:[],point:true});
+ await encinarAt(195,high/2-60);await page.setViewportSize({width:844,height:390});assert.deepEqual((await photo()).covers,[],'on its side');
+ await page.setViewportSize({width:390,height:844});assert.deepEqual((await photo()).covers,[],'and upright again');
+ for(const [x,y] of [[300,335],[300,360],[312,380]]){await setClock(20,59);await encinarAt(x,y);await setClock(21,6);assert.deepEqual((await photo()).covers,[],`beside the photos at the edge, ${x} ${y}`)}
+ // Two cameras close together, beside the buttons: the newer photo takes the one free side.
+ await page.getByRole('radio',{name:/^60×/}).click();await setClock(20,59);
+ await page.evaluate(()=>window.__gsMap.jumpTo({zoom:11}));await encinarAt(300,150);await setClock(21,45);
+ const second=await photo();assert.deepEqual([second.covers,second.point],[[],true],'beside the buttons and a newer photo: '+second.side);
+ await page.getByRole('radio',{name:/^10×/}).click();await page.evaluate(v=>window.__gsMap.jumpTo(v),view);await setClock(20,59);
+ await setClock(21,6);assert.deepEqual(await edge(),['Roe deer ×2 21:00 · Norte','Fox 21:05 · Sur']);
+ assert.equal(await page.locator('.replay-apart > p').innerText(),'Not on the map');
+ // Nothing covers anything: the visit at its camera, the two at the edge, the round buttons, the map's makers.
+ const boxes=await page.locator('.map-pop-card, .replay-apart > p, .map-fabs--left .map-fab, .map-fabs--right .map-fab, .maplibregl-ctrl-attrib').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return {what:e.className.split(' ')[0]+' '+e.textContent.trim().slice(0,20),l:r.left,t:r.top,r:r.right,b:r.bottom}}));
+ for(const [i,a] of boxes.entries())for(const b of boxes.slice(i+1))assert.ok(a.r<=b.l||b.r<=a.l||a.b<=b.t||b.b<=a.t,`${a.what} covers ${b.what}`);
+ // A visit stays as long as the animals did, and half an hour more.
+ await setClock(22,15);assert.deepEqual(await edge(),['Roe deer ×2 21:00 · Norte'],'they were there until 22:20');
+ assert.equal(await features('replay-links'),2,'no path to a camera without a place');
+ await setClock(22,49);assert.equal((await edge()).length,1);await setClock(22,51);assert.deepEqual(await edge(),[]);
+ // A tap stops the night and opens the photo.
+ await setClock(21,0);await page.getByRole('button',{name:'Play',exact:true}).click();
+ await page.getByRole('button',{name:'Roe deer ×2 at Norte, 21:00. Open photo.'}).click();
+ await page.locator('.ov.lb[data-open="true"]').waitFor();
+ assert.match(await page.locator('.ov.lb').innerText(),/Norte/);assert.equal(await page.locator('.lb-count > :not([data-off])').innerText(),'2 of 5');
+ await page.getByRole('button',{name:'Back to the replay'}).click();await page.locator('.ov.lb').waitFor({state:'detached'});
+ assert.equal(await still.count(),1,'and it waits');
+ // A night with visits at such cameras only is not a night without animals.
+ await page.locator('.replay-night select').selectOption('2026-09-24');
+ await page.waitForFunction(()=>document.querySelectorAll('.replay-ticks i').length===1);
+ assert.equal(await page.getByText('No animals passed a camera that night.').count(),0);assert.ok(await still.isEnabled());
+ await setClock(23,0);assert.deepEqual(await edge(),['Fox 23:00 · Sur']);
+ assert.deepEqual(errors,[]);console.log('PASS: View choice, activity circles only where the camera was watching, filters in the request, empty period, photos still being checked, tap a circle, rate words, open camera and back, no wind header, replay nights offline, last night so far, hours off the clock, 44 px handle, replay ticks, pops, likely path after the second visit, −5 min, play at 60×, empty night, leaving restores the map, last night starting by itself, once, when Tonight asked for it, visits at cameras without a place on the map named at its edge, and photos off the buttons after a zoom, on its side and beside the buttons.');
  } finally { await browser.close() }
 })().catch(e=>{console.error(e);process.exit(1)});

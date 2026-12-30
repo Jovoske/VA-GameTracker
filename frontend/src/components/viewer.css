@@ -39,7 +39,8 @@
    The photo on the app's darkest surface, edge to edge, and under it a panel with
    what it is, what the team said about it, and what can be done with it. The panel
    keeps one height, so the photo holds its place from one photo to the next. */
-.ov.lb { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: max(56px, calc(env(safe-area-inset-top) + 50px)) 0 0; }
+.ov.lb { --pull: 0; --lb-gap: 16px; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: max(56px, calc(env(safe-area-inset-top) + 50px)) 0 0; }
+.lb-ground { position: absolute; inset: 0; z-index: -1; background: var(--bg); pointer-events: none; }
 .lb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lb-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* The stage the photo sits on: clipped, so a zoomed-in photo grows under the bar and
@@ -51,6 +52,16 @@
   user-select: none; -webkit-user-select: none;
 }
 .lb-stage[data-zoomed] { cursor: grab; }
+/* The photo with its neighbours, one stage and a gap either side (`--lb-gap`, which
+   photoStrip counts with). A finger moves the strip; what is left when it lets go glides. */
+.lb-strip { position: absolute; inset: 0; will-change: transform; transition: transform var(--d-base) var(--ease-out); }
+.lb-slide { position: absolute; inset: 0; }
+.lb-slide[data-side='1'] { transform: translateX(calc(100% + var(--lb-gap))); }
+.lb-slide[data-side='-1'] { transform: translateX(calc(-100% - var(--lb-gap))); }
+/* The small copy the lists show, as large as the photo will be, until the photo is over it. */
+.lb-small { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.lb-small[data-snap] { transition: transform var(--d-base) var(--ease-out); }
+.lb-small[data-under] { visibility: hidden; transition: visibility 0s var(--d-fast); }
 .lb-img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; opacity: 0; will-change: transform; transition: opacity var(--d-fast) var(--ease-out); }
 .lb-img[data-ready] { opacity: 1; }
 /* A jump the hunter asked for (double-tap, the button, a key) glides; a finger
@@ -62,6 +73,21 @@
 .lb-status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-4); color: var(--text-dim); font-size: var(--fs-sub); line-height: 1.45; text-align: center; pointer-events: none; }
 .lb-status p { margin: 0; max-width: 32ch; }
 .lb-status .spinner { width: 24px; height: 24px; }
+/* The small copy is up: the photo is still on its way, said in the corner. */
+.lb-status--corner { z-index: 1; align-items: flex-end; justify-content: flex-start; padding: var(--s-3); }
+.lb-status--corner .spinner { width: 20px; height: 20px; }
+/* A visit being played, in the photo's place: every photo of it is there, one shows. */
+.lb-film { position: absolute; inset: 0; background: var(--bg); pointer-events: none; }
+.lb-frame { position: absolute; inset: 0; visibility: hidden; }
+.lb-frame[data-on] { visibility: visible; }
+
+/* Pulled down, the photo leaves the viewer: it goes over the panel, and everything
+   round it thins out (`--pull`, 0 to 1), so the page it came from shows through. */
+.lb[data-pull] .lb-ground { opacity: calc(1 - 0.8 * var(--pull)); }
+.lb[data-pull] .ov-toolbar, .lb[data-pull] .lb-pager, .lb[data-pull] .lb-side { opacity: calc(1 - 2.5 * var(--pull)); }
+.lb[data-pull] .lb-main, .lb[data-pull] .lb-stage { z-index: 1; overflow: visible; }
+.lb[data-pull] .lb-slide[data-side] { visibility: hidden; }
+.lb[data-pull='back'] :is(.lb-ground, .ov-toolbar, .lb-pager, .lb-side) { transition: opacity var(--d-base) var(--ease-out); }
 
 /* What just happened, over the bottom of the photo: a fix with its Undo, a note
    saved, older photos on their way or not coming. One look for all of them. */
@@ -85,7 +111,21 @@
 .lb-pager { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 52px; padding: 0 var(--s-2); }
 .lb-pager .lb-nav { width: 48px; height: 48px; color: var(--text); }
 .lb-pager .lb-nav:disabled { opacity: 0.3; }
-.lb-count { font-size: var(--fs-sub); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.lb-mid { min-width: 0; display: flex; align-items: center; justify-content: center; gap: var(--s-3); }
+.lb-count { display: grid; justify-items: center; font-size: var(--fs-sub); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lb-count > *, .lb-play > * { grid-area: 1 / 1; }
+.lb-count > [data-off], .lb-play > [data-off] { visibility: hidden; }
+.lb-pager .lb-play { display: inline-grid; justify-items: center; padding-left: var(--s-3); }
+.lb-play-face { display: flex; align-items: center; gap: 6px; }
+.lb-play .spinner { width: 18px; height: 18px; }
+/* While it plays, the rest waits: a press on any of it stops the film first. */
+.lb-nav, .lb-notes, .lb-actions, .lb-people { transition: opacity var(--d-base) var(--ease-out); }
+.lb-body[data-playing] :is(.lb-notes, .lb-actions, .lb-people), .lb-body[data-playing] .lb-pager .lb-nav { opacity: 0.4; }
+/* The narrowest phones: the sign without the word. */
+@media (max-width: 359px) {
+  .lb-play-word { display: none; }
+  .lb-pager .lb-play { width: var(--tap); padding: 0; }
+}
 
 /* The panel: what the photo is, the team's notes, the actions. */
 .lb-side { flex-shrink: 0; min-width: 0; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card) var(--r-card) 0 0; padding-bottom: env(safe-area-inset-bottom); }
@@ -149,6 +189,8 @@
   .lb-main { flex: 1 1 auto; min-width: 0; }
   .lb-pager { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; pointer-events: none; padding: var(--s-2); }
   .lb-pager .lb-nav { pointer-events: auto; border-radius: 50%; background: var(--scrim); }
+  .lb-pager .lb-play { pointer-events: auto; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: var(--scrim); }
+  .lb-play-word { display: none; }
   .lb-count { padding: 2px 10px; border-radius: var(--r-pill); background: var(--scrim); color: var(--text); }
   .lb-toasts { bottom: 68px; left: 68px; right: 68px; }
   .lb-side { flex: 0 0 clamp(240px, 34vw, 360px); min-height: 0; border-radius: var(--r-card) 0 0 0; }
@@ -229,8 +271,11 @@
 .note-mark { position: absolute; top: 6px; right: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: var(--r-pill); background: var(--scrim); color: var(--text); font-size: var(--fs-micro); line-height: 1; pointer-events: none; }
 .note-mark b { font-weight: 600; }
 
-/* ── reduced motion ── the panel fades in without growing; a zoom lands at once. */
+/* ── reduced motion ── the panel fades in without growing; a zoom lands at once, and so
+   does a photo let go of. It still goes with the finger, and Play still plays: both are
+   asked for. */
 @media (prefers-reduced-motion: reduce) {
   .ov-panel, .ov[data-open='true'] .ov-panel { transform: none; }
   .lb-img[data-snap] { transition: opacity var(--d-fast) var(--ease-out); }
+  .lb-strip, .lb-small[data-snap] { transition: none; }
 }

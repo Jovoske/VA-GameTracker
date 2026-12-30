@@ -2,14 +2,33 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { createPortal } from 'react-dom'
+import { thumbUrl } from '../api'
 import PhotoLightbox, { type LightboxPhoto } from '../components/PhotoLightbox'
 import { t as tr } from '../i18n'
 import { SPEEDS, clock, hourMarks, minutesInto, nightLabel, nightParts } from './activity'
 import type { Camera } from './geometry'
-import type { useReplay } from './useReplay'
+import { whatCame, type useReplay } from './useReplay'
 
 const STEP = 5
 const nightCount = (visits: number) => visits ? tr('common.visits', { count: visits }) : tr('replay.nothing')
+
+/** Visits at cameras that have no place on the map (never placed, or put far off the
+ *  estate by mistake), as they come: the same small photo, at the map's edge, named. */
+export function ReplayApart({ replay: r, cameras }: { replay: ReturnType<typeof useReplay>; cameras: Camera[] }) {
+  if (!r.apart.length) return null
+  return <div className="replay-apart">
+    <p>{tr('replay.notOnMap')}</p>
+    {r.apart.slice(-3).map(({ visit: v, index, fade }) => {
+      const what = whatCame(v), time = clock(Date.parse(v.at)), camera = cameras.find(c => c.id === v.camera_id)?.name ?? tr('replay.aCamera')
+      return <button key={`${v.image_id}-${v.at}`} type="button" className="map-pop map-pop--apart" aria-label={tr('replay.popLabel', { what, camera, time })} onClick={() => r.openPhoto(index)}>
+        <span className="map-pop-card is-new" style={{ opacity: fade }}>
+          <img src={thumbUrl(v.image_id)} alt="" draggable={false} decoding="async" />
+          <span className="map-pop-text"><b>{what}</b><small>{time} · {camera}</small></span>
+        </span>
+      </button>
+    })}
+  </div>
+}
 
 /**
  * The replay's controls, docked under the map: which night, the timeline from
@@ -94,7 +113,7 @@ export default function ReplayBar({ replay: r, cameras, photo, onPhoto, onClose 
       {/* On a phone on its side only the guess line stays: it is what says the arrow is a guess. */}
       <p className="replay-note">
         <span className="replay-note-speed">{tr(SPEEDS.find(s => s.id === r.speed)?.note ?? 'replay.speed1')}.</span>
-        {!!r.data?.links.length && <span className="replay-note-guess"><i className="replay-note-arrow" aria-hidden="true" />{tr('replay.guess')}</span>}
+        {!!r.links.length && <span className="replay-note-guess"><i className="replay-note-arrow" aria-hidden="true" />{tr('replay.guess')}</span>}
         {r.offMap > 0 && <span className="replay-note-off">{tr('replay.offMap', { count: r.offMap })}</span>}
       </p>
     </div>

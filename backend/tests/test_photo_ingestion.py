@@ -182,6 +182,24 @@ def test_failed_download_is_retried_on_the_next_fetch(db_session, spypoint):
 
 
 @requires_db
+def test_a_photos_own_size_is_stored_with_it(db_session, spypoint, monkeypatch):
+    """The detector's boxes are in the photo's own pixels: without its size they don't say
+    where in it the animals stand (grouping.animals_box)."""
+    from io import BytesIO
+
+    from PIL import Image as PImage
+
+    jpeg = BytesIO()
+    PImage.new("RGB", (64, 48), (90, 120, 60)).save(jpeg, "JPEG")
+    FakeSpypoint.cameras["owner@example.com"] = ["sp-1"]
+    FakeSpypoint.photos["sp-1"] = shots("sp-1", 1, NOW - timedelta(hours=1))
+    monkeypatch.setattr(FakeSpypoint, "download", lambda self, url: jpeg.getvalue())
+    sync.sync_all(db_session)
+    photo = db_session.scalar(select(Image))
+    assert (photo.width, photo.height) == (64, 48)
+
+
+@requires_db
 def test_repair_pass_fetches_files_the_listing_no_longer_shows(db_session, spypoint):
     FakeSpypoint.cameras["owner@example.com"] = ["sp-1"]
     FakeSpypoint.photos["sp-1"] = shots("sp-1", 2, NOW - timedelta(hours=1))

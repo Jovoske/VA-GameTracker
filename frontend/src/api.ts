@@ -417,6 +417,20 @@ function writeSaved(path: string, got: Got<unknown>): void {
   }
 }
 
+/** Let go of saved answers under `prefix` older than `days`: for a list kept for each place
+ *  or animal, which would only ever grow. */
+export function dropOldSaved(prefix: string, days: number): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(SAVED + prefix)) continue
+      const got = readSaved(key.slice(SAVED.length))
+      if (!got || !(Date.now() - Date.parse(got.at) < days * 86_400_000)) localStorage.removeItem(key)
+    }
+  } catch {
+    // Storage blocked: nothing was saved there either.
+  }
+}
+
 const newer = <T,>(a: Got<T> | null, b: Got<T> | null) =>
   !a ? b : !b ? a : Date.parse(b.at) > Date.parse(a.at) ? b : a
 

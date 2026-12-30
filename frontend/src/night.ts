@@ -123,6 +123,16 @@ export function whenSeen(iso: string, now: number = Date.now()): string {
   return nightDate(night, { day: 'numeric', month: 'short' })
 }
 
+/** As photoHeading says it, short enough for under a small photo: "Last night", "Thu
+ *  night", "Sunday", and "3 Sep" before that. */
+export function whenShort(iso: string, now: number = Date.now()): string {
+  const night = nightOf(iso)
+  const last = nightBefore(nightOf(now))
+  if (night <= nightBefore(last, 6)) return cap(whenSeen(iso, now))
+  if (night < last && dark(iso)) return cap(t('night.dayNightShort', { day: nightDate(night, { weekday: weekdayStyle() }) }))
+  return photoHeading(iso, now).label
+}
+
 /** The day a camera was last heard from: "Thursday" within the week, else "16 Dec".
  *  The calendar day, as the server says it on Tonight (health._since): a check-in at
  *  03:45 is no sighting, so it is not "last night" as whenSeen would have it. */

@@ -15,7 +15,7 @@ from app import geo, jobs, spots
 from app.api.deps import get_current_admin, get_current_user
 from app.api.refusal import Refusal
 from app.api.routes_map import seen_mark
-from app.api.routes_photos import _items, after_cursor
+from app.api.routes_photos import _items, after_cursor, last_taken_first
 from app.api.visibility import HIDDEN_ANIMAL, SHOWN_EMPTY, VISIBLE_ANIMAL, team_sees
 from app.core.db import get_db
 from app.forecasting.exposure import current_night, night_key_start
@@ -675,6 +675,7 @@ def camera_images(
     q = q.where(team_sees(user))
     q = after_cursor(q, before, before_id)
     rows = db.scalars(q.order_by(Image.captured_at.desc(), Image.id.desc()).limit(limit)).all()
+    rows = last_taken_first(db, rows, cut=len(rows) == limit)
     cam_name = db.scalar(select(Camera.name).where(Camera.id == camera_id))
     items = _items(db, [
         SimpleNamespace(id=i.id, captured_at=i.captured_at, camera_id=camera_id, name=cam_name)

@@ -6,23 +6,32 @@ import { ImageBrokenIcon } from '@phosphor-icons/react/dist/csr/ImageBroken'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { MagnifyingGlassMinusIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
 import { MagnifyingGlassPlusIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
+import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { UserMinusIcon } from '@phosphor-icons/react/dist/csr/UserMinus'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
-import { type Failure, api, imageUrl, plainWords, whenLabel, whoAmI } from '../api'
-import { useReducedMotion } from '../hooks'
+import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type Failure, api, imageUrl, plainWords, thumbUrl, whenLabel, whoAmI } from '../api'
+import { useReducedMotion, useRoomy } from '../hooks'
 import { cap, fmtDate, fmtTime, t } from '../i18n'
 import { estateStamp } from '../night'
 import Overlay, { Sheet } from './Overlay'
 import { FixSheet, type PhotoFix, type Saved, fixSpecies, markEmpty, undoFix } from './PhotoFix'
 import PhotoNotesPanel from './PhotoNotes'
+import { FLICK, HOME, type Spot, type Trail, letGoSpeed, usePhotoStrip } from './photoStrip'
+import { useVisitFilm, visitOf } from './visitFilm'
 
 /**
  * The one photo viewer. Cameras, the species gallery on Animals and the class
  * gallery on Insights all open photos through this, so paging, zoom, download
  * and the back button behave the same everywhere. There used to be three: one
  * with paging and two that were a bare <img> you could only look at.
+ *
+ * A photo goes with the finger: sideways, with the next one coming in beside it, or
+ * down, to put it away and be back where it was opened. The arrows and the back arrow
+ * do the same, so no gesture has to be known. Where the list holds more photos of the
+ * same visit, "Play" shows them one after the other (visitFilm) until the next tap.
  *
  * Under the photo are the team's notes on it and, for members and admins, the
  * "Worth a look" button (PhotoNotes). That band has a fixed height, so the photo
@@ -85,6 +94,8 @@ type View = { s: number; x: number; y: number; snap: boolean }
 const FIT: View = { s: 1, x: 0, y: 0, snap: true }
 const MAX_ZOOM = 6
 const TAP_ZOOM = 2.5
+/** A finger that moved less than this pressed; it didn't drag. */
+const TAP_PX = 10
 type Pt = { x: number; y: number }
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
 const mid = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
@@ -178,22 +189,54 @@ export default function PhotoLightbox({
   const [waitingMore, setWaitingMore] = useState(false)
   const holding = useRef(false)
   holding.current = sheetOpen || fixing || details
-  const [imgReady, setImgReady] = useState(false)
-  const [imgError, setImgError] = useState(false)
+  // Which photos on the stage have come and which didn't, and whose small copy is there
+  // meanwhile: each by its own id, so one that slid in is not loading all over again.
+  const [came, setCame] = useState<Record<string, 'ready' | 'failed'>>({})
+  const [smalls, setSmalls] = useState<Record<string, true>>({})
+  // Another go at a photo that didn't come.
+  const [tries, setTries] = useState<Record<string, number>>({})
+  const imgReady = !!im && came[im.id] === 'ready'
+  const imgError = !!im && came[im.id] === 'failed'
   const [saving, setSaving] = useState(false)
   const reduced = useReducedMotion()
+  // The small copy every list shows stands in for a photo still on its way. A phone's
+  // stage is never larger than the photo; a computer's can be, and there a stand-in
+  // would change size when the photo comes.
+  const small = !useRoomy()
   const [view, setView] = useState<View>(FIT)
   const viewRef = useRef(view)
   viewRef.current = view
   const stageRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
-  const swipe = useRef<{ x: number; t: number } | null>(null)
+  const smallRef = useRef<HTMLImageElement>(null)
+  const strip = usePhotoStrip(im?.id)
+  // One finger on a photo that isn't zoomed in. Which way it goes (`way`) is settled in
+  // its first few px; from there (`x0`, `y0`) the photo goes along, from where it was.
+  const drag = useRef<{ x: number; y: number; t: number; x0: number; y0: number; from: Spot; at: Spot; way: 'side' | 'down' | 'none' | null; trail: Trail } | null>(null)
+  const unpulled = useRef<number>()
+  useEffect(() => () => window.clearTimeout(unpulled.current), [])
+  // The panel's own close (Overlay), for a photo pulled down.
+  const closeRef = useRef<() => void>(onClose)
   // Every finger currently on the stage, by pointer id.
   const pointers = useRef(new Map<number, Pt>())
   // q0: the photo point (fit-scale px from its centre) that was under the fingers' midpoint.
   const pinch = useRef<{ d0: number; q0: Pt; s0: number } | null>(null)
   const pan = useRef<{ x: number; y: number; v0: View; moved: boolean } | null>(null)
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
+  // This press stopped Play, and that is all it does: it is not half of a double-tap,
+  // and the button under it waits for the next.
+  const stopping = useRef(false)
+
+  // The photos of this visit, for Play: a fix made here counts, as it does in the lists.
+  const film = useVisitFilm(small)
+  const visit = useMemo(() => visitOf(photos, im?.id, (p) => {
+    const f = fixes[p.id] ?? p
+    return f.empty && !kept[p.id] ? null : f.species_id ?? f.label
+  }), [photos, im?.id, fixes, kept])
+  const paused = useRef<string>()
+  const filming = film.film?.state === 'playing' ? film.film : null
+  const filmBusy = useRef(false)
+  filmBusy.current = film.busy
 
   useEffect(() => {
     let live = true
@@ -214,7 +257,7 @@ export default function PhotoLightbox({
   // Next pressed at the end: the next page came, so go on to it. None came: stop.
   useEffect(() => {
     if (!waitingMore) return
-    if (idx < photos.length - 1) { setWaitingMore(false); step(1, true) } else if (!hasMore) setWaitingMore(false)
+    if (idx < photos.length - 1) { setWaitingMore(false); strip.carry(0, 1); step(1, true) } else if (!hasMore) setWaitingMore(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photos.length, hasMore, waitingMore])
   // The page failed (no signal): stop waiting at once and say so at the end; the list
@@ -239,16 +282,41 @@ export default function PhotoLightbox({
     return () => window.clearTimeout(t)
   }, [peopleChange, peopleBusy, peopleErr])
 
-  // The photos either side load while this one is looked at, so a swipe on a weak
-  // signal shows the next at once rather than "Loading photo…" (audit C-04).
+  // Off the stage, a photo is let go of: back on it, it loads again from the phone's
+  // own cache, and one that didn't come gets another go.
   useEffect(() => {
-    for (const near of [photos[idx + 1], photos[idx - 1]]) {
-      if (!near) continue
-      const img = new Image()
-      img.decoding = 'async'
-      img.src = imageUrl(near.file_url)
-    }
+    const on = new Set([photos[idx - 1]?.id, photos[idx]?.id, photos[idx + 1]?.id])
+    const keep = <T,>(m: Record<string, T>) => (Object.keys(m).every((id) => on.has(id)) ? m
+      : Object.fromEntries(Object.entries(m).filter(([id]) => on.has(id))))
+    setCame(keep)
+    setSmalls(keep)
   }, [idx, photos])
+
+  // Stopped: the last photo played stays up until the one under it is there to take over.
+  const stopped = film.film?.state === 'stopped'
+  const clearFilm = film.clear
+  useEffect(() => {
+    if (!stopped) return
+    if (imgReady || imgError) { clearFilm(); return }
+    const t = window.setTimeout(clearFilm, 1500)
+    return () => window.clearTimeout(t)
+  }, [stopped, imgReady, imgError, clearFilm])
+  // It couldn't play: said for a while, and only on the photo it was asked for.
+  const { failed: filmFailed, forget: forgetFilm } = film
+  useEffect(() => {
+    if (!filmFailed) return
+    const t = window.setTimeout(forgetFilm, 10_000)
+    return () => window.clearTimeout(t)
+  }, [filmFailed, forgetFilm])
+  useEffect(forgetFilm, [im?.id, forgetFilm])
+  // The phone went in the pocket.
+  const haltRef = useRef(halt)
+  haltRef.current = halt
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') haltRef.current() }
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [])
 
   // Keyboard: ← → to move, + − 0 to zoom. Escape belongs to Overlay, so that
   // every panel in the app answers it rather than only this one.
@@ -258,6 +326,8 @@ export default function PhotoLightbox({
       // Typing a note is not paging or zooming.
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      // While it plays, any of these only stops it, on the photo that is there.
+      if (/^(ArrowLeft|ArrowRight|[+=0-])$/.test(e.key) && haltRef.current()) return
       if (e.key === 'ArrowLeft') step(-1)
       if (e.key === 'ArrowRight') step(1)
       if (e.key === '+' || e.key === '=') setView((v) => zoomAt(v.s * 1.5, { x: 0, y: 0 }, v, true))
@@ -276,6 +346,7 @@ export default function PhotoLightbox({
     if (!st) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      if (filmBusy.current) return
       const v = viewRef.current
       // A trackpad pinch arrives as ctrl+wheel in small deltas, a mouse wheel in
       // big steps; exp() makes both feel proportional.
@@ -286,22 +357,75 @@ export default function PhotoLightbox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /** Move through the photos, stopping at both ends, or asking for more at the end. */
-  function step(d: number, force = false) {
+  /** Move through the photos, stopping at both ends, or asking for more at the end.
+   *  True when there was a photo to go to. */
+  function step(d: number, force = false): boolean {
     const i = idx + d
-    if (!force && holding.current) return
+    if (!force && holding.current) return false
     if (i >= photos.length && hasMore) {
       setWaitingMore(true)
       onNeedMore?.()
-      return
+      return false
     }
-    if (i < 0 || i >= photos.length) return
-    // The next photo fades in once it has actually decoded. Swapping src alone
-    // gave a blank frame and then a jump as the stage resized to fit it.
-    setImgReady(false)
-    setImgError(false)
+    if (i < 0 || i >= photos.length) return false
+    show(photos[i].id)
+    return true
+  }
+
+  /** Make a photo the one on show. One that didn't come while it waited beside the last
+   *  is asked for again: the signal may be back. */
+  function show(id: string) {
     setView(FIT)
-    setShownId(photos[i].id)
+    if (came[id] === 'failed') retry(id)
+    setShownId(id)
+  }
+
+  function retry(id: string) {
+    setCame(({ [id]: _gone, ...rest }) => rest)
+    setTries((n) => ({ ...n, [id]: (n[id] ?? 0) + 1 }))
+  }
+
+  /** Play this visit, from where it was paused or from its first photo. */
+  function playVisit() {
+    if (holding.current) return
+    setView(FIT)
+    film.play(visit, paused.current === im?.id ? paused.current : undefined)
+  }
+
+  /** Stop playing, on the photo that is there: from here on everything (the words, the
+   *  notes, Save) is about that one. True when something was playing. */
+  function halt(): boolean {
+    if (!film.busy) return false
+    const id = film.stop()
+    if (id && photos.some((p) => p.id === id)) {
+      paused.current = id
+      if (id !== im?.id) show(id)
+    }
+    return true
+  }
+
+  /** A press anywhere but on Play itself stops it, and does nothing else: a note or a fix
+   *  is about a photo somebody looked at, not the one that happened to be passing. */
+  function pressed(e: ReactPointerEvent | ReactMouseEvent) {
+    if ((e.target as Element).closest('.lb-play')) { stopping.current = false; return }
+    if (e.type !== 'click') { stopping.current = halt(); return }
+    // A key pressed on a button is a click without a press before it.
+    if (!(stopping.current && e.detail) && !halt()) return
+    stopping.current = false
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  /** The photo's size on the stage at fit. Before it has come, its small copy's, which
+   *  fills the stage as the photo will. */
+  function fitSize(): { w: number; h: number } {
+    const el = imgRef.current
+    const st = stageRef.current
+    if (el?.offsetWidth) return { w: el.offsetWidth, h: el.offsetHeight }
+    const sm = smallRef.current
+    if (!st || !sm?.naturalWidth) return { w: 0, h: 0 }
+    const k = Math.min(st.clientWidth / sm.naturalWidth, st.clientHeight / sm.naturalHeight)
+    return { w: sm.naturalWidth * k, h: sm.naturalHeight * k }
   }
 
   /** A pointer position in stage-centre coordinates, which is where the photo's transform is anchored. */
@@ -315,10 +439,10 @@ export default function PhotoLightbox({
   function clampView(v: View): View {
     const s = Math.min(MAX_ZOOM, Math.max(1, v.s))
     const st = stageRef.current
-    const el = imgRef.current
-    if (!st || !el) return { ...v, s }
-    const ox = Math.max(0, (el.offsetWidth * s - st.clientWidth) / 2)
-    const oy = Math.max(0, (el.offsetHeight * s - st.clientHeight) / 2)
+    if (!st) return { ...v, s }
+    const { w, h } = fitSize()
+    const ox = Math.max(0, (w * s - st.clientWidth) / 2)
+    const oy = Math.max(0, (h * s - st.clientHeight) / 2)
     return { ...v, s, x: Math.min(ox, Math.max(-ox, v.x)), y: Math.min(oy, Math.max(-oy, v.y)) }
   }
 
@@ -333,17 +457,43 @@ export default function PhotoLightbox({
     return place(s, { x: (p.x - from.x) / from.s, y: (p.y - from.y) / from.s }, p, snap)
   }
 
+  /** The viewer around the photo: it thins out as the photo is pulled down. */
+  const frame = () => stageRef.current?.closest<HTMLElement>('.lb')
+
+  /** The photo `d` places on, with the strip at `x` now: it comes in from there. */
+  function turn(d: 1 | -1, x: number) {
+    strip.carry(x, d)
+    if (step(d)) return
+    strip.carry(0, null)
+    strip.put(HOME, true)
+  }
+
+  /** The finger let go, or something took over (a second finger, a call): the photo
+   *  goes back to its place. */
+  function letGo() {
+    const d = drag.current
+    drag.current = null
+    if (!d) return
+    strip.put(HOME, true)
+    const lb = frame()
+    if (d.way !== 'down' || !lb) return
+    lb.dataset.pull = 'back'
+    lb.style.setProperty('--pull', '0')
+    window.clearTimeout(unpulled.current)
+    unpulled.current = window.setTimeout(() => { delete lb.dataset.pull }, 320)
+  }
+
   /**
-   * Swipe to turn the page — on a phone this is the whole navigation, and two
-   * 46px arrows were standing in for it. A flick counts even when it barely
-   * moves: past 0.11 px/ms the intent is unambiguous, which is the same
-   * threshold a drag-to-dismiss uses.
+   * One finger on a photo at fit takes it along. Sideways, the next photo comes in
+   * beside it; let go past 60 px, or with a flick, and it stays, short of that the
+   * first goes back. Down, the photo leaves the viewer thinning out behind it; let go
+   * a hand's width on, as a sheet is, and it closes.
    *
    * Once zoomed in, the same finger pans the photo instead, and two fingers
    * pinch. A double-tap toggles between fit and a close look at that spot.
    */
   function pointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (holding.current) return
+    if (holding.current || (e.pointerType === 'mouse' && e.button !== 0)) return
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -356,15 +506,22 @@ export default function PhotoLightbox({
       const m = local(mid(a, b).x, mid(a, b).y)
       pinch.current = { d0: Math.max(1, dist(a, b)), q0: { x: (m.x - v.x) / v.s, y: (m.y - v.y) / v.s }, s0: v.s }
       pan.current = null
-      swipe.current = null
+      film.clear()
+      letGo()
     } else if (pointers.current.size === 1) {
       pan.current = { x: e.clientX, y: e.clientY, v0: v, moved: false }
-      swipe.current = { x: e.clientX, t: e.timeStamp }
+      const from = strip.hold()
+      drag.current = v.s > 1 ? null : {
+        x: e.clientX, y: e.clientY, t: e.timeStamp, x0: e.clientX, y0: e.clientY, from, at: from, way: null,
+        trail: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }],
+      }
     }
   }
 
   function pointerMove(e: ReactPointerEvent<HTMLDivElement>) {
     if (!pointers.current.has(e.pointerId)) return
+    // The mouse button came up where nobody told us (a menu was open).
+    if (e.pointerType === 'mouse' && !e.buttons) { pointerCancel(e); return }
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const g = pinch.current
     if (g && pointers.current.size >= 2) {
@@ -379,7 +536,33 @@ export default function PhotoLightbox({
       const dy = e.clientY - p.y
       if (Math.abs(dx) + Math.abs(dy) > 4) p.moved = true
       setView(clampView({ ...p.v0, x: p.v0.x + dx, y: p.v0.y + dy, snap: false }))
+      return
     }
+    const d = drag.current
+    if (!d) return
+    d.trail = [...d.trail.filter((q) => e.timeStamp - q.t < 200), { t: e.timeStamp, x: e.clientX, y: e.clientY }]
+    if (!d.way) {
+      const dx = Math.abs(e.clientX - d.x)
+      const dy = e.clientY - d.y
+      if (Math.hypot(dx, dy) < TAP_PX) return
+      film.clear() // the last photo played may still be up; from here it is this one that moves
+      d.way = dx >= Math.abs(dy) ? 'side' : dy > 0 ? 'down' : 'none'
+      d.x0 = e.clientX
+      d.y0 = e.clientY
+      if (d.way === 'down') { window.clearTimeout(unpulled.current); const lb = frame(); if (lb) lb.dataset.pull = 'on' }
+    }
+    const dx = e.clientX - d.x0
+    if (d.way === 'side') {
+      // Nothing beside it that way: it gives a little, and that says so.
+      const end = photos[idx + (dx < 0 ? 1 : -1)] ? 1 : 0.3
+      d.at = { x: d.from.x + dx * end, y: d.from.y, k: 1 }
+    } else if (d.way === 'down') {
+      const down = Math.max(0, e.clientY - d.y0)
+      const far = Math.min(1, down / (0.6 * (stageRef.current?.clientHeight || 1)))
+      d.at = { x: d.from.x + dx, y: d.from.y + down, k: 1 - 0.15 * far }
+      frame()?.style.setProperty('--pull', far.toFixed(3))
+    } else return
+    strip.put(d.at, false)
   }
 
   function pointerUp(e: ReactPointerEvent<HTMLDivElement>) {
@@ -393,7 +576,6 @@ export default function PhotoLightbox({
       // A finger still down carries on as a pan from where it is now.
       const [rest] = [...pointers.current.values()]
       pan.current = rest ? { x: rest.x, y: rest.y, v0: v, moved: true } : null
-      swipe.current = null
       return
     }
     const p = pan.current
@@ -402,16 +584,24 @@ export default function PhotoLightbox({
       if (p && !p.moved) tap(e)
       return
     }
-    const s = swipe.current
-    swipe.current = null
-    if (!s) return
-    const dx = e.clientX - s.x
-    const dt = Math.max(1, e.timeStamp - s.t)
-    if (Math.abs(dx) < 12) {
-      tap(e)
-      return
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    const dt = Math.max(1, e.timeStamp - d.t)
+    const speed = letGoSpeed([...d.trail, { t: e.timeStamp, x: e.clientX, y: e.clientY }])
+    const back = Math.abs(speed.x) > FLICK && Math.sign(speed.x) !== Math.sign(dx)
+    if (d.way === 'side' && !back && (Math.abs(dx) > 60 || Math.abs(dx) / dt > FLICK)) {
+      drag.current = null
+      turn(dx < 0 ? 1 : -1, d.at.x)
+    } else if (d.way === 'down' && speed.y > -FLICK && (dy > 96 || (dy > 24 && dy / dt > 0.5))) {
+      drag.current = null
+      strip.put({ ...d.at, y: d.at.y + 48 }, true)
+      closeRef.current()
+    } else {
+      letGo()
+      if (!d.way) tap(e)
     }
-    if (Math.abs(dx) > 60 || Math.abs(dx) / dt > 0.11) step(dx < 0 ? 1 : -1)
   }
 
   function pointerCancel(e: ReactPointerEvent<HTMLDivElement>) {
@@ -419,12 +609,13 @@ export default function PhotoLightbox({
     if (pointers.current.size < 2) pinch.current = null
     if (pointers.current.size === 0) {
       pan.current = null
-      swipe.current = null
+      letGo()
     }
   }
 
   /** Two taps on the same spot within a third of a second: zoom in there, or back out. */
   function tap(e: ReactPointerEvent<HTMLDivElement>) {
+    if (stopping.current) { lastTap.current = null; return }
     const l = lastTap.current
     if (l && e.timeStamp - l.t < 320 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 24) {
       lastTap.current = null
@@ -567,7 +758,7 @@ export default function PhotoLightbox({
   const shownPeople = peopleChange && peopleChange.id === im.id ? peopleChange : null
   // The bar says when, as the photo list's headings do ("Last night, 21:40"); the
   // facts sheet has the whole date.
-  const when = whenLabel(im.captured_at)
+  const when = whenLabel(filming ? filming.frames[filming.at].taken : im.captured_at)
   const of = `${photos.length}${hasMore ? '+' : ''}`
   // A toast over the photo keeps its taps: they are not a swipe or a double-tap.
   const own = {
@@ -608,20 +799,23 @@ export default function PhotoLightbox({
       title={when}
       backLabel={backLabel}
       onClose={onClose}
-      backdrop="var(--bg)"
+      backdrop="transparent"
       zIndex={zIndex}
       tools={
-        <button type="button" className="icon-btn" onClick={toggleZoom}
+        <button type="button" className="icon-btn" onClick={() => { if (!halt()) toggleZoom() }}
           aria-label={view.s > 1 ? t('lb.fitLabel') : t('lb.zoomIn')} title={view.s > 1 ? t('lb.fit') : t('lb.zoomTitle')}>
           {view.s > 1 ? <MagnifyingGlassMinusIcon size={24} aria-hidden="true" /> : <MagnifyingGlassPlusIcon size={24} aria-hidden="true" />}
         </button>
       }
     >
-      {(_close) => (
+      {(close) => { closeRef.current = close; return (
         <>
+          {/* The viewer's own ground, apart from the photo: pulled down, the photo stays
+              whole while this lets the page under it through. */}
+          <div className="lb-ground" aria-hidden="true" />
           {/* The photo with its pager, and under it (beside it on a phone on its side)
               what it is, the team's notes and what can be done with it. */}
-          <div className="lb-body">
+          <div className="lb-body" data-playing={film.busy || undefined} onPointerDownCapture={pressed} onClickCapture={pressed}>
             <div className="lb-main">
               {/* A stage of fixed size. Photos come off the cameras at mixed aspect
                   ratios, and letting each one set the frame meant the picture jumped
@@ -636,13 +830,13 @@ export default function PhotoLightbox({
                 onPointerUp={pointerUp}
                 onPointerCancel={pointerCancel}
               >
-                {imgError && (
+                {imgError && !smalls[im.id] && (
                   <div role="alert" className="lb-status">
                     <ImageBrokenIcon size={32} aria-hidden="true" /><p>{t('lb.didntLoad')}</p>
                   </div>
                 )}
                 {!imgReady && !imgError && (
-                  <div role="status" className="lb-status">
+                  <div role="status" className={smalls[im.id] ? 'lb-status lb-status--corner' : 'lb-status'}>
                     <span className="spinner" aria-hidden="true" /><span className="sr-only">{t('lb.loading')}</span>
                   </div>
                 )}
@@ -651,22 +845,68 @@ export default function PhotoLightbox({
                     <span className="spinner" aria-hidden="true" /><p>{t('lb.loadingOlder')}</p>
                   </div>
                 )}
-                <img
-                  ref={imgRef}
-                  key={im.id}
-                  className="lb-img"
-                  src={imageUrl(im.file_url)}
-                  alt={label}
-                  draggable={false}
-                  hidden={imgError}
-                  data-ready={imgReady || undefined}
-                  data-snap={(view.snap && !reduced) || undefined}
-                  onLoad={() => setImgReady(true)}
-                  onError={() => setImgError(true)}
-                  // The one computed value: where the finger or the zoom has put the photo.
-                  style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}
-                />
+                {/* The photo with its neighbours either side, moved as one (photoStrip). A
+                    neighbour's photo waits for this one, so on a weak signal the one
+                    looked at comes first; its small copy is there meanwhile. */}
+                <div ref={strip.ref} className="lb-strip">
+                  {[photos[idx - 1], im, photos[idx + 1]].map((p, i) => {
+                    if (!p) return null
+                    const shown = i === 1
+                    const ready = came[p.id] === 'ready'
+                    const snap = (shown && view.snap && !reduced) || undefined
+                    // The one computed value: where the finger or the zoom has put the photo.
+                    const place = shown ? { transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` } : undefined
+                    return (
+                      <div key={p.id} className="lb-slide" data-side={i - 1 || undefined} aria-hidden={!shown || undefined}>
+                        {small && (
+                          <img ref={shown ? smallRef : undefined} className="lb-small" src={thumbUrl(p.id)} alt="" draggable={false} data-under={ready || undefined}
+                            data-snap={snap} style={place} onLoad={() => setSmalls((s) => (s[p.id] ? s : { ...s, [p.id]: true }))} />
+                        )}
+                        {(shown || came[p.id] || imgReady || imgError) && (
+                          <img
+                            ref={shown ? imgRef : undefined}
+                            key={tries[p.id] ?? 0}
+                            className="lb-img"
+                            src={imageUrl(p.file_url)}
+                            alt={shown ? label : ''}
+                            draggable={false}
+                            hidden={came[p.id] === 'failed'}
+                            data-ready={ready || undefined}
+                            data-snap={snap}
+                            onLoad={() => setCame((c) => ({ ...c, [p.id]: 'ready' }))}
+                            onError={() => setCame((c) => ({ ...c, [p.id]: 'failed' }))}
+                            style={place}
+                          />
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+                {film.film && film.film.state !== 'loading' && (
+                  <div className="lb-film" aria-hidden="true">
+                    {film.film.frames.map((f, i) => (
+                      <div key={f.id} className="lb-frame" data-on={i === film.film!.at || undefined}>
+                        {small && <img className="lb-small" src={f.small} alt="" decoding="sync" />}
+                        {f.whole && <img className="lb-img" data-ready src={f.full} alt="" decoding="sync" />}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="lb-toasts">
+                  {imgError && smalls[im.id] && (
+                    <div className="lb-toast" role="alert" {...own}>
+                      <WarningCircleIcon size={20} aria-hidden="true" />
+                      <span>{t('lb.smallOnly')}</span>
+                      <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={() => retry(im.id)}>{t('common.tryAgain')}</button>
+                    </div>
+                  )}
+                  {film.failed && (
+                    <div className="lb-toast" role="alert" {...own}>
+                      <WarningCircleIcon size={20} aria-hidden="true" />
+                      <span>{t('lb.playFailed')}</span>
+                      <button type="button" className="btn btn--quiet btn--small btn--inline" onClick={playVisit}>{t('common.tryAgain')}</button>
+                    </div>
+                  )}
                   {!waitingMore && moreError && hasMore && idx === photos.length - 1 && (
                     <div className="lb-toast lb-more-err" role="alert" {...own}>
                       <WarningCircleIcon size={20} aria-hidden="true" />
@@ -704,7 +944,30 @@ export default function PhotoLightbox({
                   onClick={() => step(-1)} aria-label={t('lb.prev')}>
                   <CaretLeftIcon size={24} aria-hidden="true" />
                 </button>
-                <span className="lb-count">{t('lb.count', { n: idx + 1, of })}</span>
+                {/* Where you are, and Play where there is more of this visit to see: while
+                    it runs, the count is the visit's. */}
+                <div className="lb-mid">
+                  <span className="lb-count">
+                    <span data-off={!!filming || undefined}>{t('lb.count', { n: idx + 1, of })}</span>
+                    {filming && <span>{t('lb.count', { n: filming.at + 1, of: filming.frames.length })}</span>}
+                  </span>
+                  {visit.length > 1 && (
+                    <button type="button" className="btn btn--secondary btn--small btn--inline lb-play" disabled={busySheet}
+                      aria-label={film.busy ? t('replay.pause') : t('lb.playLabel', { count: visit.length })}
+                      title={film.busy ? t('replay.pause') : t('lb.playLabel', { count: visit.length })}
+                      onClick={() => { if (!halt()) playVisit() }}>
+                      {/* Both faces keep their room, so the button doesn't move under the thumb. */}
+                      <span className="lb-play-face" data-off={!!filming || undefined} aria-hidden="true">
+                        {film.busy ? <span className="spinner" /> : <PlayIcon size={18} weight="fill" />}
+                        <span className="lb-play-word">{t('replay.play')}</span>
+                      </span>
+                      <span className="lb-play-face" data-off={!filming || undefined} aria-hidden="true">
+                        <PauseIcon size={18} weight="fill" />
+                        <span className="lb-play-word">{t('replay.pause')}</span>
+                      </span>
+                    </button>
+                  )}
+                </div>
                 <button type="button" className="icon-btn lb-nav lb-nav--next"
                   disabled={(idx === photos.length - 1 && !hasMore) || busySheet || waitingMore}
                   onClick={() => step(1)} aria-label={t('lb.next')}>
@@ -782,7 +1045,7 @@ export default function PhotoLightbox({
             </Sheet>
           )}
         </>
-      )}
+      ) }}
     </Overlay>
   )
 }

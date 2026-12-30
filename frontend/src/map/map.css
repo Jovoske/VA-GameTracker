@@ -374,18 +374,32 @@
 .map-pop { padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .map-pop:not(:disabled):active { transform: none; }
 .map-pop-card { position: relative; display: flex; align-items: center; gap: 7px; max-width: 176px; min-height: 44px; padding: 3px 9px 3px 3px; border: 1.5px solid var(--text); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); box-shadow: 0 4px 14px rgb(0 0 0 / .55); font: inherit; text-align: left; transform-origin: 50% 100%; }
-.map-pop-card::after { content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid var(--text); }
+.map-pop-card::after { content: ''; position: absolute; left: calc(50% - var(--aside, 0px)); top: 100%; transform: translateX(-50%); border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid var(--text); }
 .map-pop-card img { width: 48px; height: 36px; flex-shrink: 0; object-fit: cover; border-radius: calc(var(--r-ctl) - 3px); background: var(--surface-2); }
 .map-pop-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .map-pop-text b { font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .map-pop-text small { font-size: var(--fs-micro); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .map-pop-card.is-new { animation: map-pop-in var(--d-slow) var(--ease-out); }
-/* Moved beside or below its camera, out of an arrow's or a newer photo's way. */
-.map-pop[data-side='below'] .map-pop-card { translate: 0 calc(100% + 38px); }
+/* Moved beside or below its camera, out of an arrow's or a newer photo's way, or over
+   (--aside) from the map's edge or the buttons: its point stays at the camera. */
+.map-pop[data-side='above'] .map-pop-card { translate: var(--aside, 0px); }
+.map-pop[data-side='below'] .map-pop-card { translate: var(--aside, 0px) calc(100% + 38px); }
 .map-pop[data-side='below'] .map-pop-card::after { top: auto; bottom: 100%; border-top: 0; border-bottom: 8px solid var(--text); }
 .map-pop[data-side='right'] .map-pop-card { translate: calc(50% + 26px) calc(50% + 18px); }
 .map-pop[data-side='left'] .map-pop-card { translate: calc(-50% - 26px) calc(50% + 18px); }
 .map-pop[data-side='right'] .map-pop-card::after, .map-pop[data-side='left'] .map-pop-card::after { display: none; }
+/* At a camera without a place on the map: the same photo at the map's edge, clear of the
+   round buttons and the map's makers. On a wide screen side by side. */
+.replay-apart { position: absolute; z-index: 3; left: calc(var(--s-3) + 48px + var(--s-2)); bottom: calc(var(--s-3) + var(--tap) + var(--s-2)); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); pointer-events: none; }
+.replay-apart > p { margin: 0; padding: 2px var(--s-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 90%, transparent); font-size: var(--fs-micro); font-weight: 600; }
+.map-pop--apart { pointer-events: auto; }
+.map-pop--apart .map-pop-card { max-width: min(200px, calc(100vw - 140px)); transform-origin: 0 100%; }
+.map-pop--apart .map-pop-card::after { display: none; }
+.map-pop--apart small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 641px) { .replay-apart { bottom: var(--s-3); flex-direction: row; align-items: center; } }
+/* A short screen has room for the newest two of them, the shortest for one. */
+@media (max-height: 740px) { .map-pop--apart:nth-last-child(n+3) { display: none; } }
+@media (max-height: 600px) and (max-width: 640px) { .map-pop--apart:nth-last-child(n+2) { display: none; } }
 .map-pop:focus-visible { outline: none; }
 .map-pop:focus-visible .map-pop-card { outline: 2px solid var(--accent); outline-offset: 2px; }
 @keyframes map-pop-in { from { transform: translateY(8px) scale(.8); opacity: 0; } }

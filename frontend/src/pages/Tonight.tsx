@@ -12,6 +12,7 @@ import { HourglassIcon } from '@phosphor-icons/react/dist/csr/Hourglass'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { MinusCircleIcon } from '@phosphor-icons/react/dist/csr/MinusCircle'
 import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
+import { PlayCircleIcon } from '@phosphor-icons/react/dist/csr/PlayCircle'
 import { PlusCircleIcon } from '@phosphor-icons/react/dist/csr/PlusCircle'
 import { QuestionIcon } from '@phosphor-icons/react/dist/csr/Question'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
@@ -28,6 +29,7 @@ import {
   ageLabel,
   fromEarlierNight,
   getFresh,
+  nightBefore,
   nightOf,
   noAnswer,
   noAnswerWords,
@@ -37,12 +39,15 @@ import {
 import ActivityWeeks, { type Activity } from '../components/ActivityWeeks'
 import PhotoFreshness, { type Freshness } from '../components/PhotoFreshness'
 import HarvestPrompt from '../components/Harvest'
-import { MoreChip, inFront, useRoomy } from '../components/MoreChip'
+import LastVisits, { LastVisitsWait } from '../components/LastVisits'
+import { MoreChip, inFront } from '../components/MoreChip'
 import { useSitPrompts } from '../components/SitPrompts'
 import { WindWeekLine, WindWeekStrip, judgedWind, useWindWeek } from '../components/WindWeek'
 import { type Key, fmtNumber, fmtTime, minutesSince, t, tOr } from '../i18n'
+import type { ReplayNight } from '../map/activity'
 import { compass, isCall } from '../map/geometry'
-import { useRefetchOnReturn, useReveal } from '../hooks'
+import { nightParts } from '../night'
+import { useRefetchOnReturn, useReveal, useRoomy } from '../hooks'
 import './tonight.css'
 
 type Overview = {
@@ -76,6 +81,7 @@ type Forecast = {
     camera: string
     camera_id?: string
     species: string
+    species_id?: string
     runner_up: string | null
     probability: number
     best_window: Window
@@ -94,6 +100,8 @@ type Forecast = {
     darkness_minutes: number | null
     wind_dir_deg: number | null
     wind_speed_kmh: number | null
+    /** The moment itself, and as the estate's clock says it. */
+    sunset?: string | null
     sunset_local?: string | null
     // When Open-Meteo made the forecast, and whether it is an old copy (no answer since).
     forecast_fetched_at?: string | null
@@ -105,6 +113,7 @@ type Forecast = {
     camera_id?: string
     // The animal its nights are counted for (a newer server sends it).
     species?: string
+    species_id?: string
     verdict: Verdict
     visits?: number
     photos?: number
@@ -130,7 +139,7 @@ type Forecast = {
   // from before it was sent: that one's counts are over the year.
   lately_nights?: number
   // What each place is usually like over the year, beside tonight's ranking.
-  overall?: { camera: string; camera_id?: string; species: string; nights_present: number; active_nights: number }[]
+  overall?: { camera: string; camera_id?: string; species: string; species_id?: string; nights_present: number; active_nights: number }[]
   // The last weeks against each other (forecasting/weeks.py). Not on a plan kept from
   // before it was sent, and null when no camera sent photos in those weeks.
   activity?: Activity | null
@@ -147,6 +156,14 @@ const hours = (w: Window) => w ? t('tonight.hours', { from: w.start ?? hh(w.star
  *  Only a call has a time: "isn't on the map yet" is not a verdict for 20:41. */
 const windFor = (w: Wind) => [w.stand, isCall(w.status) && (w.now ? t('wind.now') : w.at_local && t('wind.forTime', { time: w.at_local }))].filter(Boolean).join(', ')
 const estateTime = (iso: string) => fmtTime(iso, { timeZone: 'Europe/Madrid' })
+/** How far off sunset is: "in 3 h 12 min"; then "42 min ago", for as long as somebody
+ *  still reckons the light by it. */
+const sunsetNote = (iso: string) => {
+  const min = Math.ceil((Date.parse(iso) - Date.now()) / 60_000)
+  if (!(min > 0)) return min > -120 ? ageLabel(iso) : undefined
+  const h = Math.floor(min / 60)
+  return t('tonight.sunsetIn', { time: [h > 0 && t('time.h', { n: h }), min % 60 > 0 && t('time.min', { n: min % 60 })].filter(Boolean).join(' ') })
+}
 const visitsOf = (cl: ClassCount) => cl.visits ?? cl.count ?? 0
 /** What a camera saw lately, every night accounted for: "Seen on 6 of the last 14
  *  nights (3 nights missing)". `counted` is the nights of them the camera can vouch for;
@@ -249,8 +266,54 @@ function TonightWeek({ standId }: { standId: string }) {
   )
 }
 
+const LAST_NIGHT = '/map/replay/nights?limit=1'
+
+/** Last night on the map, playing: offered through the day, while it is news. From 18:00
+ *  the evening itself is what matters. Not when nothing came, nor with no signal: the
+ *  map has no copy of a night to play. */
+function PlayLastNight() {
+  const now = Date.now()
+  const byDay = nightParts(nightOf(now), now).kind === 'today'
+  const last = nightBefore(nightOf(now))
+  const [night, setNight] = useState<ReplayNight | null | undefined>(() => peek<ReplayNight[]>(LAST_NIGHT)?.data[0])
+  useEffect(() => {
+    if (!byDay) return
+    const ctl = new AbortController()
+    getFresh<ReplayNight[]>(LAST_NIGHT, { signal: ctl.signal })
+      .then((got) => { if (!ctl.signal.aborted) setNight(got.stale ? null : got.data[0] ?? null) })
+      .catch(() => { if (!ctl.signal.aborted) setNight(null) })
+    return () => ctl.abort()
+  }, [byDay, last])
+  if (!byDay || night === null || (night && (night.night !== last || !night.visits))) return null
+  // Its room is held while the answer is on its way, so nothing under it moves.
+  const words = (label: ReactNode, sub: ReactNode) => <span className="row-main"><span className="row-label">{label}</span><span className="row-sub">{sub}</span></span>
+  return (
+    <div className="group tn-play">
+      {night ? (
+        <Link className="row" to="/map?view=replay&play=1">
+          <span className="row-icon row-icon--ok"><PlayCircleIcon size={28} aria-hidden="true" /></span>
+          {words(t('tonight.playNight'), t('tonight.playNightSub', { count: night.visits }))}
+          <span className="row-chevron"><CaretRightIcon size={18} aria-hidden="true" /></span>
+        </Link>
+      ) : <div className="row tn-play-wait" aria-hidden="true">{words(<span className="skeleton" />, <span className="skeleton" />)}</div>}
+    </div>
+  )
+}
+
+/** A place in a list, opening the photos the row speaks of: this animal at this camera. */
+function PlaceRow({ cameraId, speciesId, className, children }: { cameraId?: string; speciesId?: string; className?: string; children: ReactNode }) {
+  const cls = `row${className ? ` ${className}` : ''}`
+  if (!cameraId) return <div className={cls}>{children}</div>
+  return (
+    <Link className={cls} to={`/photos?${new URLSearchParams({ camera: cameraId, ...(speciesId ? { species: speciesId } : {}) })}`}>
+      {children}
+      <span className="row-chevron"><CaretRightIcon size={18} aria-hidden="true" /></span>
+    </Link>
+  )
+}
+
 /** The plan's shape while it is worked out, at the plan's own size: the place, the
- *  four figures. Nothing moves when the answer takes its place. */
+ *  four figures, the last visits. Nothing moves when the answer takes its place. */
 function PlanSkeleton() {
   return (
     <>
@@ -258,7 +321,9 @@ function PlanSkeleton() {
         <span className="skeleton tn-skel-badge" />
         <span className="skeleton tn-skel-place" />
         <span className="skeleton tn-skel-reason" />
+        <span className="skeleton tn-skel-reason tn-skel-reason--more" />
         <span className="skeleton skeleton--block tn-skel-figures" />
+        <LastVisitsWait />
       </div>
       <p className="sr-only" role="status">{t('tonight.working')}</p>
     </>
@@ -562,7 +627,7 @@ export default function Tonight() {
   const dark = c.darkness_minutes != null ? Math.round(c.darkness_minutes / 60) : null
   const figures: { key: string; label: string; value: string; note?: string; warn?: boolean; long?: boolean }[] = []
   if (r) figures.push({ key: 'hours', label: t('tonight.bestHours'), value: hours(r.best_window), long: !r.best_window })
-  if (c.sunset_local) figures.push({ key: 'sunset', label: t('tonight.sunsetLabel'), value: c.sunset_local })
+  if (c.sunset_local) figures.push({ key: 'sunset', label: t('tonight.sunsetLabel'), value: c.sunset_local, note: c.sunset && !old ? sunsetNote(c.sunset) : undefined })
   if (c.wind_dir_deg != null) {
     figures.push({ key: 'wind', label: t('weather.wind'), value: t('tonight.windFigure', { from: compass(c.wind_dir_deg), kmh: Math.round(c.wind_speed_kmh ?? 0) }), note: windWord || undefined, warn: windWrong })
   } else if (r && wind) {
@@ -634,6 +699,7 @@ export default function Tonight() {
               ))}
             </div>
           )}
+          {r?.camera_id && <LastVisits cameraId={r.camera_id} speciesId={r.species_id} asked={checking ? null : plan!.at} />}
           {firstRun && <Link className="btn btn--secondary tn-first" to="/cameras">{t('nav.cameras')}</Link>}
         </div>
 
@@ -663,6 +729,7 @@ export default function Tonight() {
           </div>
         )}
         {changed?.kind === 'none' && <p className="group-note tn-same">{changed.text}</p>}
+        <PlayLastNight />
       </>
     ),
     rest: (
@@ -723,16 +790,20 @@ export default function Tonight() {
         {f.alternates.length > 0 && (
           <>
             <h3 className="sect tn-sect">{t('tonight.otherPlaces')}</h3>
-            <ul className="group">
+            <ul className="group tn-places">
               {f.alternates.map((a) => {
                 const av = verdictOf(a.verdict)
                 return (
-                  <li key={a.camera_id ?? a.camera} className="row">
-                    <span className="row-main">
-                      <span className="row-label">{a.camera}</span>
-                      <span className="row-sub">{`${a.species} · ${seenWords(f, a.nights_present, a.active_nights)}`}</span>
-                    </span>
-                    <span className={`badge${badgeTone(av.tone)}`}>{t(av.label)}</span>
+                  <li key={a.camera_id ?? a.camera}>
+                    <PlaceRow cameraId={a.camera_id} speciesId={f.where?.find((w) => w.camera_id === a.camera_id)?.species_id}>
+                      <span className="row-main">
+                        <span className="tn-where-top">
+                          <span className="row-label">{a.camera}</span>
+                          <span className={`badge${badgeTone(av.tone)}`}>{t(av.label)}</span>
+                        </span>
+                        <span className="row-sub">{`${a.species} · ${seenWords(f, a.nights_present, a.active_nights)}`}</span>
+                      </span>
+                    </PlaceRow>
                   </li>
                 )
               })}
@@ -807,13 +878,15 @@ export default function Tonight() {
         {f.overall && f.overall.length > 0 && (
           <section className={`tn-section${settling ? ' settling' : ''}`} aria-labelledby="tn-overall-h">
             <h2 id="tn-overall-h" className="sect tn-sect">{t('tonight.overall')}</h2>
-            <ul className="group">
+            <ul className="group tn-places">
               {f.overall.map((o) => (
-                <li key={o.camera_id ?? o.camera} className="row">
-                  <span className="row-main">
-                    <span className="row-label">{o.camera}</span>
-                    <span className="row-sub">{`${o.species} · ${t('tonight.seenOf', { n: o.nights_present, count: o.active_nights })}`}</span>
-                  </span>
+                <li key={o.camera_id ?? o.camera}>
+                  <PlaceRow cameraId={o.camera_id} speciesId={o.species_id}>
+                    <span className="row-main">
+                      <span className="row-label">{o.camera}</span>
+                      <span className="row-sub">{`${o.species} · ${t('tonight.seenOf', { n: o.nights_present, count: o.active_nights })}`}</span>
+                    </span>
+                  </PlaceRow>
                 </li>
               ))}
             </ul>
@@ -826,22 +899,24 @@ export default function Tonight() {
           {f.where && f.where.length > 0 && (
             <details className={`fold tn-details${settling ? ' settling' : ''}`}>
               <summary>{t('tonight.everyCamera')}</summary>
-              <ul className="group">
+              <ul className="group tn-places">
                 {f.where.map((w) => {
                   const wv = verdictOf(w.verdict)
                   const visits = w.classes.reduce((n, cl) => n + visitsOf(cl), 0)
                   const kinds = w.classes.length === 1 ? w.classes[0].label : w.classes.map((cl) => `${cl.label} ${fmtNumber(visitsOf(cl))}`).join(', ')
                   return (
-                    <li key={w.camera_id ?? w.camera} className="row tn-where">
-                      <span className="row-main">
-                        <span className="tn-where-top">
-                          <span className="row-label">{w.camera}</span>
-                          <span className={`badge${badgeTone(wv.tone)}`}>{t(wv.label)}</span>
+                    <li key={w.camera_id ?? w.camera}>
+                      <PlaceRow cameraId={w.camera_id} speciesId={w.species_id} className="tn-where">
+                        <span className="row-main">
+                          <span className="tn-where-top">
+                            <span className="row-label">{w.camera}</span>
+                            <span className={`badge${badgeTone(wv.tone)}`}>{t(wv.label)}</span>
+                          </span>
+                          <span className="row-sub">{[w.species, seenWords(f, w.nights_present, w.active_nights)].filter(Boolean).join(' · ')}</span>
+                          <span className="row-sub">{w.best_window ? `${t('tonight.bestHours')} ${hours(w.best_window)}` : hours(w.best_window)}</span>
+                          {visits > 0 && <span className="row-sub">{t('common.visits', { count: fmtNumber(visits) })}: {kinds}</span>}
                         </span>
-                        <span className="row-sub">{[w.species, seenWords(f, w.nights_present, w.active_nights)].filter(Boolean).join(' · ')}</span>
-                        <span className="row-sub">{w.best_window ? `${t('tonight.bestHours')} ${hours(w.best_window)}` : hours(w.best_window)}</span>
-                        {visits > 0 && <span className="row-sub">{t('common.visits', { count: fmtNumber(visits) })}: {kinds}</span>}
-                      </span>
+                      </PlaceRow>
                     </li>
                   )
                 })}

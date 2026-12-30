@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
-from app import jobs
+from app import jobs, thumbs
 from app.ai import checking, grouping, species
 from app.forecasting.exposure import recompute_camera_nights
 from app.models import Camera, CameraNight, Detection, Estate, Image, Species
@@ -362,6 +362,77 @@ def test_a_second_adult_further_back_is_not_a_calf():
     calf = {"confidence": 0.8, "bbox": [520, 420, 680, 590]}  # small, same ground line
     assert grouping.group_type([near, calf], "red_deer") == (2, "hind_with_calf")
     assert grouping.group_type([near, calf], "wild_boar") == (2, "sow_with_piglets")
+
+
+def test_where_the_animals_stand_is_told_as_parts_of_the_photo():
+    box = grouping.animals_box
+    deer = {"confidence": 0.9, "bbox": [0, 480, 288, 696]}
+    # Round every animal counted in the photo, a doubtful box left out of it.
+    calf = {"confidence": 0.4, "bbox": [384, 540, 480, 648]}
+    shadow = {"confidence": 0.1, "bbox": [1500, 100, 1900, 900]}
+    assert box({"boxes": [deer]}, 1920, 1080) == [0.0, 0.444, 0.15, 0.2]
+    assert box({"boxes": [deer, calf, shadow]}, 1920, 1080) == [0.0, 0.444, 0.25, 0.2]
+    # Only the surest one was kept, by an older build or because the rest are doubtful.
+    assert box({"boxes": [shadow], "xyxy": deer["bbox"]}, 1920, 1080) == [0.0, 0.444, 0.15, 0.2]
+    # A box over the edge stops at it.
+    assert box({"xyxy": [-12.5, 540, 960, 1100]}, 1920, 1080) == [0.0, 0.5, 0.5, 0.5]
+
+
+@pytest.mark.parametrize(("info", "width", "height"), [
+    (None, 1920, 1080), ({}, 1920, 1080), ({"boxes": []}, 1920, 1080), ([1, 2], 1920, 1080),
+    ({"boxes": None, "error": "no such file"}, 1920, 1080),
+    ({"boxes": [{"confidence": 0.9, "bbox": None}]}, 1920, 1080),
+    ({"xyxy": [10, 10, 20, 20]}, None, None), ({"xyxy": [10, 10, 20, 20]}, 0, 0),
+    ({"xyxy": [2000, 10, 2100, 20]}, 1920, 1080), ({"xyxy": [10, 10, 10, 20]}, 1920, 1080),
+])
+def test_no_place_is_told_where_it_is_not_known(info, width, height):
+    assert grouping.animals_box(info, width, height) is None
+
+
+def test_a_photos_size_is_read_from_its_file(tmp_path):
+    from PIL import Image as PImage
+
+    photo, page = tmp_path / "deer.jpg", tmp_path / "error.jpg"
+    PImage.new("RGB", (64, 48), (90, 120, 60)).save(photo, "JPEG")
+    page.write_bytes(b"<html>Not found</html>")
+    assert thumbs.photo_size(str(photo)) == (64, 48)
+    assert thumbs.photo_size(str(page)) == (0, 0)  # no picture, and never will be
+    assert thumbs.photo_size(str(tmp_path / "gone.jpg")) is None  # may come back
+    assert thumbs.photo_size(None) is None
+
+
+@requires_db
+def test_photos_stored_without_their_size_get_it_from_their_files(
+    db_session, cam, models, tmp_path, monkeypatch,
+):
+    """SPYPOINT photos had none, so nobody knew where in them the animals stand."""
+    from PIL import Image as PImage
+
+    monkeypatch.setattr(checking, "SIZES_PER_RUN", 3)
+    (tmp_path / "page.jpg").write_bytes(b"<html>Not found</html>")
+    frames = {}
+    for n, name in enumerate(["deer", "page", "gone", "older", "grass"]):
+        path = tmp_path / f"{name}.jpg"
+        if name in ("deer", "older", "grass"):
+            PImage.new("RGB", (64, 48), (90, 120, 60)).save(path, "JPEG")
+        frames[name] = _frame(db_session, cam, NIGHT - timedelta(hours=n), path=str(path),
+                              is_empty_frame=name == "grass", processed_at=NIGHT)
+        if name != "grass":
+            db_session.add(Detection(image_id=frames[name].id, species_id=None, bbox={
+                "xyxy": [16, 24, 32, 36], "boxes": []}))
+    db_session.commit()
+
+    def sizes():
+        db_session.expire_all()
+        return {name: (f.width, f.height) for name, f in frames.items()}
+
+    checking.check_photos(db_session, now=NIGHT)  # the newest first, so many a run
+    unknown = (None, None)
+    assert sizes() == {"deer": (64, 48), "page": (0, 0), "gone": unknown, "older": unknown,
+                       "grass": unknown}
+    checking.check_photos(db_session, now=NIGHT)
+    assert sizes()["older"] == (64, 48) and sizes()["grass"] == unknown  # nothing in it to show
+    assert checking.note_sizes(db_session) == 1  # only the one whose file may come back
 
 
 def test_a_square_crop_is_centred_on_the_box():
