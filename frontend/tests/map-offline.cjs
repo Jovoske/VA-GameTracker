@@ -107,9 +107,10 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
  const watch=async(page,ms)=>{const seen=[];for(const end=Date.now()+ms;Date.now()<end;){const t=await notices(page);if(seen[seen.length-1]!==t)seen.push(t);await page.waitForTimeout(250)}return seen};
  const ready=async page=>{await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(async()=>{const k=(await caches.keys()).find(n=>n.startsWith('gamesense-shell-'));if(!k||!navigator.serviceWorker.controller)return false;return (await (await caches.open(k)).keys()).some(r=>/\/assets\/Map-.*\.js$/.test(r.url))},null,{timeout:30000,polling:500})};
  // Share of the map painted by the stubbed picture (green), not the dark page, with
- // the pins, buttons and lines over it hidden for the measure.
+ // the pins, buttons and lines over it hidden for the measure, and the moving wind: how
+ // much of the map its streaks cover is the day's weather.
  const painted=async page=>{
-  const hide=await page.addStyleTag({content:'.map-top,.map-top *,.map-pin,.zone-tag,.map-fabs,.map-scale,.wind-time,.maplibregl-ctrl{visibility:hidden!important;transition:none!important}'});
+  const hide=await page.addStyleTag({content:'.map-top,.map-top *,.map-pin,.zone-tag,.map-fabs,.map-scale,.wind-time,.map-wind,.maplibregl-ctrl{visibility:hidden!important;transition:none!important}'});
   const shot=(await page.locator('.map-canvas').screenshot()).toString('base64');
   await hide.evaluate(e=>e.remove());
   return page.evaluate(async b64=>{const img=new Image();img.src='data:image/png;base64,'+b64;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);
