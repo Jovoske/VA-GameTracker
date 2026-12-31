@@ -306,7 +306,8 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
  // ── 6. The LiDAR map: saved like the others once our server has drawn it, and there
  //       with no signal, also when a newer drawing has been named since ──
  {
-  const b=estate.box;lidar.relief={version:'a83ab8b125d9',box:{south:b.south-.02,west:b.west-.02,north:b.north+.02,east:b.east+.02},min_zoom:11,max_zoom:16};
+  const b=estate.box;lidar.relief={version:'a83ab8b125d9',box:{south:b.south-.02,west:b.west-.02,north:b.north+.02,east:b.east+.02},min_zoom:11,max_zoom:16,
+   far:{box:{south:b.south-.2,west:b.west-.25,north:b.north+.2,east:b.east+.25},min_zoom:8,max_zoom:12}};
   const c6=await context(admin);
   // The country's grey one is away all along: on the estate nobody misses it.
   await c6.route(/idee\.es/,r=>r.abort('internetdisconnected'));

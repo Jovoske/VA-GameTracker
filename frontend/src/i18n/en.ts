@@ -1480,7 +1480,7 @@ const en = {
   'base.aerial': 'Aerial',
   'base.topo': 'Topo',
   'base.lidar': 'LiDAR',
-  'base.lidarNote': 'The bare ground, measured from the air by laser and drawn without the trees: tracks, ravines, terraces and walls. Contour lines every 10 m when you zoom in.',
+  'base.lidarNote': 'The bare ground, measured from the air by laser and drawn without the trees: tracks, ravines, terraces and walls. Contour lines every 10 m when you zoom in. Heights: IGN and EU-DEM (Copernicus).',
   'base.world': 'Aerial (world)',
   'pin.camera': 'Camera: {name}',
   'pin.cameraNew': { one: 'Camera: {name}, {n} new photo', other: 'Camera: {name}, {n} new photos' },

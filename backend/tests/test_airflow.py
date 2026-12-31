@@ -13,11 +13,12 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
+from sqlalchemy import select
 
-from app import cover, estate_area, geo, relief, terrain
+from app import cover, estate_area, geo, mend, relief, terrain
 from app.core.config import settings
 from app.forecasting import airflow, bedding, conditions, thermal
-from app.models import AppSetting, Estate, TerrainGrid, Zone
+from app.models import AppSetting, Estate, Stand, TerrainGrid, Zone
 
 from .conftest import requires_db
 
@@ -430,7 +431,7 @@ def test_the_igns_answer_is_read_north_up():
             terrain._arc_grid(broken)
 
 
-def _ign(monkeypatch, height) -> list:
+def _ign(monkeypatch, height, checked: bool = False) -> list:
     """The IGN answering with this ground, through its real reader; the boxes asked for."""
     asked = []
 
@@ -452,11 +453,15 @@ def _ign(monkeypatch, height) -> list:
             pass
 
     monkeypatch.setattr(terrain, "_from_ign", REAL_IGN)
+    monkeypatch.setattr(terrain, "ign_25", REAL_25)
     monkeypatch.setattr(terrain.httpx, "get", lambda url, params, timeout: Answer(params))
+    if checked:
+        monkeypatch.setattr(mend, "elsewhere",
+                            lambda lats, lons: height(*np.meshgrid(lons, lats)))
     return asked
 
 
-REAL_IGN = terrain._from_ign
+REAL_IGN, REAL_25 = terrain._from_ign, terrain.ign_25
 
 
 @requires_db
@@ -496,11 +501,27 @@ def test_the_line_over_the_map_is_for_the_whole_estate(db_session, estate):
     assert say()["source"] == "unknown" and "near flat" in say()["text"]
 
 
+def test_a_hiccup_of_the_ign_is_tried_again(monkeypatch):
+    _ign(monkeypatch, lambda lon, lat: 700 + 0 * lat)
+    get, tries = terrain.httpx.get, []
+
+    def flaky(*a, **k):
+        tries.append(1)
+        if len(tries) < 3:
+            raise terrain.httpx.ReadTimeout("slow today")
+        return get(*a, **k)
+
+    monkeypatch.setattr(terrain.httpx, "get", flaky)
+    box = {"south": LAT, "north": LAT + 0.01, "west": LON, "east": LON + 0.01}
+    assert (terrain.ign_25(box)[0] == 700).all() and len(tries) == 3
+
+
 @requires_db
 def test_abroad_or_with_the_ign_away_the_fallback_answers(db_session, estate, monkeypatch):
     monkeypatch.setattr(terrain, "_get_elevations", lambda lats, lons: [5.0] * len(lats))
     monkeypatch.setattr(terrain, "CHUNK_PAUSE_S", 0)
     monkeypatch.setattr(terrain, "_from_ign", REAL_IGN)
+    monkeypatch.setattr(terrain, "ign_25", REAL_25)
     monkeypatch.setattr(terrain.httpx, "get", lambda *a, **k: pytest.fail("not asked abroad"))
     grid = terrain.fetch_grid(db_session, 60.2, 24.9)
     assert terrain.post_m(grid) > terrain.COARSE_M and set(grid.elevations) == {5.0}
@@ -529,6 +550,80 @@ def test_a_coarse_hill_shape_is_made_finer_by_itself_once(db_session, estate, mo
     assert terrain.sharpen(db_session, LAT, LON) is True and len(asked) == 1
     assert terrain.post_m(terrain.get_grid(db_session)) <= 50.5
     assert terrain.sharpen(db_session, LAT, LON) is False and len(asked) == 1
+
+
+def _a_day_later(db) -> None:
+    row = db.get(AppSetting, terrain.SHARPEN_KEY)
+    row.value = {**row.value, "at": (datetime.now(UTC) - timedelta(days=1)).isoformat()}
+    db.commit()
+
+
+@requires_db
+def test_the_hill_shape_is_loaded_again_when_the_estate_outgrows_it(
+        db_session, estate, monkeypatch):
+    """Two hunting grounds 16 km apart: the hill shape ended between them (it was cut at 12)."""
+    asked = _ign(monkeypatch, lambda lon, lat: 700 + (lat - LAT) * 2000, checked=True)
+    assert terrain.sharpen(db_session, LAT, LON) is True
+    _a_day_later(db_session)
+    assert terrain.sharpen(db_session, LAT, LON) is False and len(asked) == 1, "once is enough"
+    far = [(LAT + 0.1, LON + 0.1), (LAT - 0.02, LON - 0.06)]
+    db_session.add_all([Stand(estate_id=estate.id, name=f"Far {i}", lat=lat, lon=lon)
+                        for i, (lat, lon) in enumerate(far)])
+    db_session.commit()
+    # The same day too: this is other ground than was asked for.
+    assert terrain.sharpen(db_session, LAT, LON) is True and len(asked) == 2
+    grid = terrain.get_grid(db_session)
+    assert all(terrain.covers(grid, lat + d, lon) for lat, lon in far for d in (-0.012, 0.012))
+    assert terrain.post_m(grid) < 90 and terrain.sharpen(db_session, LAT, LON) is False
+    # A stand moved a little is no reason to: it was loaded with room to spare.
+    db_session.scalars(select(Stand)).first().lat += 0.003
+    db_session.commit()
+    _a_day_later(db_session)
+    assert terrain.sharpen(db_session, LAT, LON) is False and len(asked) == 2
+
+
+@requires_db
+def test_an_estate_wider_than_the_most_is_loaded_once_not_every_day(
+        db_session, estate, monkeypatch):
+    asked = _ign(monkeypatch, lambda lon, lat: 700 + (lat - LAT) * 2000, checked=True)
+    for i, (dlat, dlon) in enumerate(((0, 0), (0.01, 0.05), (0.0, 0.31), (0.02, -0.08))):
+        db_session.add(Stand(estate_id=estate.id, name=f"S{i}", lat=LAT + dlat, lon=LON + dlon))
+    db_session.commit()
+    assert terrain.sharpen(db_session, LAT, LON) is True
+    grid = terrain.get_grid(db_session)
+    assert terrain.post_m(grid) <= terrain.COARSE_M
+    _a_day_later(db_session)
+    assert terrain.sharpen(db_session, LAT, LON) is False and len(asked) == 1
+
+
+@requires_db
+def test_a_hill_shape_nobody_checked_is_checked_once_that_can_be_done(
+        db_session, estate, monkeypatch):
+    def height(lon, lat):
+        return 700 + (lat - LAT) * 2000
+
+    def pit(lon, lat):
+        return height(lon, lat) - 300 * ((abs(lat - LAT) < 0.004) & (abs(lon - LON) < 0.004))
+
+    def middle():
+        g = terrain.get_grid(db_session)
+        return g.elevations[g.steps // 2 * g.steps + g.steps // 2]
+
+    _ign(monkeypatch, pit)
+    assert terrain.sharpen(db_session, LAT, LON) is True
+    assert middle() == pytest.approx(400, abs=2), "nobody to say it is wrong"
+    grid = terrain.get_grid(db_session)
+    grid.cover = {"measured": "on it"}
+    db_session.commit()
+    _a_day_later(db_session)
+    assert terrain.sharpen(db_session, LAT, LON) is False
+    assert terrain.get_grid(db_session).cover, "and kept, with what was measured on it"
+    monkeypatch.setattr(mend, "elsewhere", lambda lats, lons: height(*np.meshgrid(lons, lats)))
+    _a_day_later(db_session)
+    assert terrain.sharpen(db_session, LAT, LON) is True
+    assert middle() == pytest.approx(700, abs=2)
+    _a_day_later(db_session)
+    assert terrain.sharpen(db_session, LAT, LON) is False
 
 
 @requires_db

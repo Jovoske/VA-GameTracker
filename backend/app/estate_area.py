@@ -36,9 +36,9 @@ BOX_KEY = "estate_offline_box"
 # a phone held upright, fitted to the estate, has its whole screen of it.
 MARGIN_M = 1_000.0
 # Nothing much smaller than this is worth saving, and nothing larger is one estate:
-# a phone keeps roughly a thousand map squares at the useful zooms for 15 km across.
+# a phone keeps some two thousand map squares at the useful zooms for 20 km across.
 MIN_SIDE_M = 2_000.0
-MAX_SIDE_M = 15_000.0
+MAX_SIDE_M = 20_000.0
 # With nothing placed yet: a square this wide round the configured centre.
 DEFAULT_SIDE_M = 4_000.0
 # A camera further than this from every stand, bedding corner and the estate's centre
@@ -202,16 +202,24 @@ def clear_box(db: Session) -> None:
         db.commit()
 
 
+def reaches(outer: Box, inner: Box) -> bool:
+    """Whether one box holds the other, to within some 20 m."""
+    slack = 2e-4
+    return (outer["south"] <= inner["south"] + slack and outer["west"] <= inner["west"] + slack
+            and outer["north"] >= inner["north"] - slack
+            and outer["east"] >= inner["east"] - slack)
+
+
 def terrain_box(db: Session, centre_lat: float, centre_lon: float, base_side_m: float,
-                max_side_m: float) -> Box:
+                max_side_m: float, margin_m: float = MARGIN_M) -> Box:
     """What the hill shape should cover: the square round the centre it always had,
     grown to take in everything on the estate (plus a margin), up to max_side_m a
     side, cut round the stands and bedding when it would be wider."""
     base = square(centre_lat, centre_lon, base_side_m)
     points, hand = estate_points(db)
-    placed = around(points, MARGIN_M)
+    placed = around(points, margin_m)
     if placed is None:
         return base
     union = {k: min(base[k], placed[k]) for k in ("south", "west")}
     union |= {k: max(base[k], placed[k]) for k in ("north", "east")}
-    return _fit(union, base_side_m, max_side_m, around(hand, MARGIN_M) or base)
+    return _fit(union, base_side_m, max_side_m, around(hand, margin_m) or base)

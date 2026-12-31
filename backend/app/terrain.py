@@ -7,8 +7,9 @@ kept.
 
 In Spain it is the national 25 m model of the Instituto Geográfico Nacional (MDT25,
 CC BY 4.0), whose map and air photos the app already shows: one request for the whole
-estate, kept as posts 50 m apart, which is what forecasting/airflow.py needs to see a
-valley as a valley. Elsewhere, and when that service is away, it is Open-Meteo's
+estate, kept as posts 50 m apart (some 80 on a large one), which is what
+forecasting/airflow.py needs to see a valley as a valley. Its mistakes are put right first
+(app/mend.py). Elsewhere, and when that service is away, it is Open-Meteo's
 elevation API (Copernicus DEM, ~90 m), asked for posts 250 m apart because it is free,
 shared, and counts every point.
 
@@ -27,10 +28,11 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import mend
 from app.core.logging import get_logger
-from app.estate_area import side_m, terrain_box
+from app.estate_area import MARGIN_M, reaches, side_m, terrain_box
 from app.i18n import localize, stored
-from app.models import TerrainGrid
+from app.models import AppSetting, TerrainGrid
 
 log = get_logger(__name__)
 
@@ -43,11 +45,11 @@ IGN_BOX = {"south": 27.63, "north": 43.93, "west": -18.21, "east": 4.94}
 
 # The IGN's heights are kept 50 m apart: a valley 200 m across is four posts wide, and
 # finer than that is finer than a stand is placed by hand. A large estate's posts are
-# further apart, so that its air is still worked out in milliseconds.
+# further apart: twice the posts is three times the work for an evening's air (flow.py).
 FINE_POST_M = 50.0
-FINE_MAX_STEPS = 161
+FINE_MAX_STEPS = 221
 # Posts wider than this were loaded before that, or from the fallback: worth another try.
-COARSE_M = 100.0
+COARSE_M = 120.0
 
 # The fallback: ~250 m posts over a 5 km box, in 4 requests.
 GRID_STEPS = 20
@@ -55,7 +57,12 @@ BOX_KM = 5.0
 # The box grows to take in every stand, camera and bedding outline (plus a margin):
 # a stand 3 km out of a fixed 5 km box was told its ground was flat (audit B-20).
 # Posts stay about POST_M apart, up to MAX_STEPS a side (16 requests).
-MAX_BOX_KM = 12.0
+# Two hunting grounds a dozen kilometres apart are one estate: at 12 km a side the box
+# ended among the cameras of both.
+MAX_BOX_KM = 24.0
+# It is loaded this much wider than everything placed, and again once less than
+# estate_area.MARGIN_M is left: a camera moved a little is no reason to.
+SPARE_M = 1_500.0
 POST_M = 250.0
 MAX_STEPS = 40
 
@@ -89,33 +96,68 @@ def _get_elevations(lats: list[float], lons: list[float]) -> list[float]:
     return []
 
 
-def _from_ign(box: dict) -> tuple[int, list[float]]:
-    """(posts a side, their heights, south to north and west to east) for a box in
-    Spain, from the IGN's 25 m model in one request."""
+def estate_ground(db: Session, centre_lat: float, centre_lon: float) -> tuple[dict, dict]:
+    """(what the heights must cover, what to load when they don't), as boxes. The second
+    always holds the first, cut to size or not."""
+    base = BOX_KM * 1000
+    most = MAX_BOX_KM * 1000
+    draw = terrain_box(db, centre_lat, centre_lon, base, most, SPARE_M)
+    need = terrain_box(db, centre_lat, centre_lon, base, most - 2 * (SPARE_M - MARGIN_M), MARGIN_M)
+    return need, draw
+
+
+def ign_25(box: dict) -> tuple[np.ndarray, float, float, float, float]:
+    """The IGN's 25 m model over a box in Spain and ~100 m round it, as it gives it, in one
+    request (_arc_grid)."""
     if not (box["south"] > IGN_BOX["south"] and box["north"] < IGN_BOX["north"]
             and box["west"] > IGN_BOX["west"] and box["east"] < IGN_BOX["east"]):
         raise LookupError("outside the IGN's model")
-    pad = 0.001  # ~100 m, so the outermost posts have heights on both sides
-    r = httpx.get(IGN_API, timeout=60, params=[
-        ("service", "WCS"), ("version", "2.0.1"), ("request", "GetCoverage"),
-        ("coverageId", IGN_MODEL),
-        ("subset", f"Lat({box['south'] - pad:.6f},{box['north'] + pad:.6f})"),
-        ("subset", f"Long({box['west'] - pad:.6f},{box['east'] + pad:.6f})"),
-        ("format", "ArcGrid"),
-    ])
-    r.raise_for_status()
-    z, south, west, dlat, dlon = _arc_grid(r.text)
+    pad = 0.001  # so the outermost posts have heights on both sides
+    last: Exception | None = None
+    for _ in range(3):
+        try:
+            r = httpx.get(IGN_API, timeout=60, params=[
+                ("service", "WCS"), ("version", "2.0.1"), ("request", "GetCoverage"),
+                ("coverageId", IGN_MODEL),
+                ("subset", f"Lat({box['south'] - pad:.6f},{box['north'] + pad:.6f})"),
+                ("subset", f"Long({box['west'] - pad:.6f},{box['east'] + pad:.6f})"),
+                ("format", "ArcGrid"),
+            ])
+            r.raise_for_status()
+            return _arc_grid(r.text)
+        except httpx.HTTPError as e:
+            last = e
+    raise last or RuntimeError("no heights")
+
+
+def put_right(z: np.ndarray, south: float, west: float, dlat: float, dlon: float
+              ) -> tuple[mend.Patch | None, bool]:
+    """Put the mistakes in these heights right, in place: (what was put over them, whether
+    they could be checked at all)."""
+    try:
+        patch = mend.find(z, south, west, dlat, dlon)
+    except Exception as e:  # the other source away: better these heights than none
+        log.info("terrain.not_checked", error=f"{type(e).__name__}: {e}"[:200])
+        return None, False
+    if patch is not None:
+        patch.over(z, south + dlat * (np.arange(z.shape[0]) + 0.5),
+                   west + dlon * (np.arange(z.shape[1]) + 0.5))
+        log.info("terrain.mended", posts=int((patch.share >= 1).sum()))
+    return patch, True
+
+
+def _from_ign(box: dict) -> tuple[int, list[float], bool]:
+    """(posts a side, their heights, south to north and west to east, whether those were
+    checked for mistakes) for a box in Spain."""
+    z, south, west, dlat, dlon = ign_25(box)
+    _, checked = put_right(z, south, west, dlat, dlon)
     steps = min(FINE_MAX_STEPS,
                 max(GRID_STEPS, math.ceil(max(side_m(box)) / FINE_POST_M) + 1))
     rows = (np.linspace(box["south"], box["north"], steps) - south) / dlat - 0.5
     cols = (np.linspace(box["west"], box["east"], steps) - west) / dlon - 0.5
     if rows[0] < 0 or cols[0] < 0 or rows[-1] > z.shape[0] - 1 or cols[-1] > z.shape[1] - 1:
         raise ValueError("the IGN's answer doesn't cover the box")
-    i, j = np.minimum(rows.astype(int), len(z) - 2), np.minimum(cols.astype(int), len(z[0]) - 2)
-    di, dj = (rows - i)[:, None], (cols - j)[None, :]
-    at = ((z[np.ix_(i, j)] * (1 - dj) + z[np.ix_(i, j + 1)] * dj) * (1 - di)
-          + (z[np.ix_(i + 1, j)] * (1 - dj) + z[np.ix_(i + 1, j + 1)] * dj) * di)
-    return steps, [round(float(v), 1) for v in at.ravel()]
+    return steps, [round(float(v), 1) for v in mend.between(z, rows, cols).ravel()], checked
 
 
 def _arc_grid(answer: str) -> tuple[np.ndarray, float, float, float, float]:
@@ -172,19 +214,20 @@ def fetch_grid(
     if existing is not None and not force:
         return existing
 
-    box = terrain_box(db, centre_lat, centre_lon, BOX_KM * 1000, MAX_BOX_KM * 1000)
+    _, box = estate_ground(db, centre_lat, centre_lon)
+    checked = False
     try:
-        steps, elevations = _from_ign(box)
+        steps, elevations, checked = _from_ign(box)
     except Exception as e:
         log.info("terrain.ign_unavailable", error=f"{type(e).__name__}: {e}"[:200])
         if existing is not None and post_m(existing) <= COARSE_M:
             raise  # what there is is better than the fallback: keep it, and say so
         steps, elevations = _from_open_meteo(box)
-    return _keep(db, existing, box, steps, elevations)
+    return _keep(db, existing, box, steps, elevations, checked)
 
 
 def _keep(db: Session, grid: TerrainGrid | None, box: dict, steps: int,
-          elevations: list[float]) -> TerrainGrid:
+          elevations: list[float], checked: bool = False) -> TerrainGrid:
     """Store it, over the one there was."""
     if grid is None:
         grid = TerrainGrid(min_lat=0, min_lon=0, max_lat=0, max_lon=0, steps=0, elevations=[])
@@ -193,6 +236,9 @@ def _keep(db: Session, grid: TerrainGrid | None, box: dict, steps: int,
     grid.max_lat, grid.max_lon = box["north"], box["east"]
     grid.steps, grid.elevations = steps, elevations
     grid.cover = None  # measured for the posts there were: cover.refresh asks for these
+    db.merge(AppSetting(key=SHARPEN_KEY, value={
+        "at": datetime.now(UTC).isoformat(), "for": _asked(box),
+        "checked": mend.RECIPE if checked else 0}))
     db.commit()
     log.info("terrain.loaded", points=len(elevations), post_m=round(post_m(grid)),
              relief_m=round(max(elevations) - min(elevations)))
@@ -232,8 +278,6 @@ FAILED_WORDS = {
 
 def load_status(db: Session) -> dict:
     """{"state": "none" | "loading" | "loaded" | "failed", "error": words or None, ...}."""
-    from app.models import AppSetting
-
     row = db.get(AppSetting, STATUS_KEY)
     value = dict(row.value) if row else {}
     grid = get_grid(db)
@@ -257,8 +301,6 @@ def _age_s(iso: str | None) -> float:
 
 
 def _set_status(db: Session, value: dict) -> None:
-    from app.models import AppSetting
-
     row = db.get(AppSetting, STATUS_KEY, with_for_update=True)
     if row is None:
         db.add(AppSetting(key=STATUS_KEY, value=value))
@@ -270,8 +312,6 @@ def _set_status(db: Session, value: dict) -> None:
 def start_load(db: Session) -> tuple[dict, bool]:
     """Mark a download as started, unless one already is. (status, started)."""
     from sqlalchemy.dialects.postgresql import insert
-
-    from app.models import AppSetting
 
     # The row first, so two first-ever presses queue on its lock rather than both
     # inserting it.
@@ -307,31 +347,44 @@ def load_in_background(centre_lat: float, centre_lon: float) -> None:
 
 # One go a day at a better hill shape: the ground is not going anywhere.
 SHARPEN_EVERY = timedelta(hours=20)
+# What was last asked for and when, and whether what came was checked for mistakes.
 SHARPEN_KEY = "terrain_sharpened"
 
 
-def sharpen(db: Session, centre_lat: float, centre_lon: float) -> bool:
-    """Load the hill shape again when it is missing, or was loaded coarse (every one was,
-    before airflow.py needed to see the valleys). Run by the routine fetch, so nobody has
-    to know there is a button for it. Whether it loaded one."""
-    from app.models import AppSetting
+def _asked(box: dict) -> dict:
+    return {"recipe": mend.RECIPE, **{k: round(v, 4) for k, v in box.items()}}
 
+
+def sharpen(db: Session, centre_lat: float, centre_lon: float) -> bool:
+    """Load the hill shape again when it is missing or was loaded coarse (every one was,
+    before airflow.py needed to see the valleys), when the estate has outgrown it, or when
+    nobody has looked for mistakes in it. Run by the routine fetch, so nobody has to know
+    there is a button for it. Whether it loaded one."""
     grid = get_grid(db)
-    if grid is not None and post_m(grid) <= COARSE_M:
-        return False
+    need, box = estate_ground(db, centre_lat, centre_lon)
     row = db.get(AppSetting, SHARPEN_KEY)
-    if row and _age_s(row.value.get("at")) < SHARPEN_EVERY.total_seconds():
+    note = dict(row.value) if row else {}
+    good = grid is not None and post_m(grid) <= COARSE_M and reaches(
+        {"south": grid.min_lat, "west": grid.min_lon, "north": grid.max_lat,
+         "east": grid.max_lon}, need)
+    if good and note.get("checked") == mend.RECIPE:
         return False
-    db.merge(AppSetting(key=SHARPEN_KEY, value={"at": datetime.now(UTC).isoformat()}))
+    # Asked today: not again, unless it is for other ground than it was.
+    if (note.get("for") == _asked(box)
+            and _age_s(note.get("at")) < SHARPEN_EVERY.total_seconds()):
+        return False
+    db.merge(AppSetting(key=SHARPEN_KEY, value={
+        **note, "at": datetime.now(UTC).isoformat(), "for": _asked(box)}))
     db.commit()
     if grid is None:
         fetch_grid(db, centre_lat, centre_lon)
         return True
-    box = terrain_box(db, centre_lat, centre_lon, BOX_KM * 1000, MAX_BOX_KM * 1000)
     try:
-        steps, elevations = _from_ign(box)
+        steps, elevations, checked = _from_ign(box)
     except Exception as e:
         log.info("terrain.ign_unavailable", error=f"{type(e).__name__}: {e}"[:200])
         return False
-    _keep(db, grid, box, steps, elevations)
+    if good and not checked:
+        return False  # it would be the same again, without what cover.py measured on it
+    _keep(db, grid, box, steps, elevations, checked)
     return True

@@ -57,7 +57,7 @@ class BoxBody(BaseModel):
 @router.put("/estate/box")
 def set_box(body: BoxBody, user: Annotated[User, Depends(get_current_admin)], db: DB) -> dict:
     """Set the estate's box (admins): what everyone's "Download the estate" saves.
-    Refused in words past 15 km across, where it stops being one estate on a phone."""
+    Refused in words past 20 km across, where it stops being one estate on a phone."""
     try:
         estate_area.save_box(db, body.model_dump(), by=user.email)
     except ValueError as e:

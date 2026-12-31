@@ -1477,7 +1477,7 @@ const es: Dict = {
   'base.aerial': 'Ortofoto',
   'base.topo': 'Topográfico',
   'base.lidar': 'LiDAR',
-  'base.lidarNote': 'El terreno desnudo, medido desde el aire con láser y dibujado sin los árboles: sendas, barrancos, bancales y muros. Curvas de nivel cada 10 m al acercarte.',
+  'base.lidarNote': 'El terreno desnudo, medido desde el aire con láser y dibujado sin los árboles: sendas, barrancos, bancales y muros. Curvas de nivel cada 10 m al acercarte. Alturas: IGN y EU-DEM (Copernicus).',
   'base.world': 'Ortofoto (mundo)',
   'pin.camera': 'Cámara: {name}',
   'pin.cameraNew': { one: 'Cámara: {name}, {n} foto nueva', other: 'Cámara: {name}, {n} fotos nuevas' },

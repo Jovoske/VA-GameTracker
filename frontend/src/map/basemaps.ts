@@ -11,7 +11,7 @@ import type { Layers } from './layers'
  * lines, and Catastro draws every property line. All three are free public tile
  * services. The LiDAR map is the bare ground as a laser measured it, without the trees:
  * the estate's is drawn by our own server from the IGN's 2 m heights (backend
- * app/relief.py), and round it lies the IGN's own grey picture of the whole country. Esri
+ * app/relief.py), and past that lies the IGN's own grey picture of the whole country. Esri
  * stays as "Aerial (world)" because it is also what the map falls back to when the Spanish
  * servers don't answer.
  *
@@ -75,14 +75,19 @@ export function mapStyle(prefs: Pick<MapPrefs, 'base' | 'catastro'>): StyleSpeci
 
 export function showBase(map: Map, id: BaseId) {
   for (const b of BASES) if (map.getLayer(b.source)) map.setLayoutProperty(b.source, 'visibility', b.id === id ? 'visible' : 'none')
-  if (map.getLayer(RELIEF)) map.setLayoutProperty(RELIEF, 'visibility', id === 'lidar' ? 'visible' : 'none')
+  for (const l of RELIEFS) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', id === 'lidar' ? 'visible' : 'none')
 }
 
 // ── the estate's LiDAR map ──
 
-/** The one our server has drawn (GET /map/tonight), or null until it has. */
-export type Relief = { version: string; box: { south: number; west: number; north: number; east: number }; min_zoom: number; max_zoom: number }
-export const RELIEF = 'relief'
+type Drawn = { box: { south: number; west: number; north: number; east: number }; min_zoom: number; max_zoom: number }
+/** The one our server has drawn (GET /map/tonight), or null until it has. `far` is the land
+ *  for some 20 km round it (the estate in it), drawn for these zooms only: closer in it is
+ *  stretched, and goes soft, under the estate's own. */
+export type Relief = Drawn & { version: string; far?: Drawn }
+export const RELIEF = 'relief', RELIEF_FAR = 'relief-far'
+/** The layers the LiDAR map is made of, the lower first. */
+export const RELIEFS = [RELIEF_FAR, RELIEF]
 const RELIEF_PATH = '/api/map/relief/'
 export const reliefUrl = (r: Relief) => `${RELIEF_PATH}{z}/{x}/{y}?v=${r.version}`
 
@@ -97,16 +102,21 @@ export function addRelief(map: Map, relief: Relief | null | undefined, shown: bo
   const tiles = relief && location.origin + reliefUrl(relief)
   const had = map.getSource(RELIEF) as { tiles?: string[] } | undefined
   if (!relief || !tiles || had?.tiles?.[0] === tiles) return
-  if (had) { map.removeLayer(RELIEF); map.removeSource(RELIEF) }
-  const { south, west, north, east } = relief.box
-  // 512 pixels to a square of 256: as sharp as the phone's screen.
-  map.addSource(RELIEF, { type: 'raster', tiles: [tiles], tileSize: 256, minzoom: relief.min_zoom, maxzoom: relief.max_zoom, bounds: [west, south, east, north] })
-  map.addLayer({ id: RELIEF, type: 'raster', source: RELIEF, layout: { visibility: shown ? 'visible' : 'none' }, paint: { 'raster-brightness-max': .9 } }, 'base-world')
+  for (const l of RELIEFS) if (map.getLayer(l)) { map.removeLayer(l); map.removeSource(l) }
+  const put = (id: string, { box: { south, west, north, east }, min_zoom, max_zoom }: Drawn) => {
+    // 512 pixels to a square of 256: as sharp as the phone's screen.
+    map.addSource(id, { type: 'raster', tiles: [tiles], tileSize: 256, minzoom: min_zoom, maxzoom: max_zoom, bounds: [west, south, east, north] })
+    map.addLayer({ id, type: 'raster', source: id, layout: { visibility: shown ? 'visible' : 'none' }, paint: { 'raster-brightness-max': .9 } }, 'base-world')
+  }
+  const { far } = relief
+  if (far) put(RELIEF_FAR, far)
+  // Further out than this the land round it has the estate in it already.
+  put(RELIEF, far ? { ...relief, min_zoom: far.max_zoom + 1 } : relief)
 }
 
-/** Whether the estate's own LiDAR map is on this map, in the middle of what it shows. */
+/** Whether our own LiDAR map is on this map, in the middle of what it shows. */
 export function onRelief(map: Map): boolean {
-  const b = (map.getSource(RELIEF) as { bounds?: [number, number, number, number] } | undefined)?.bounds
+  const b = (map.getSource(RELIEFS.find(l => map.getSource(l)) ?? RELIEF) as { bounds?: [number, number, number, number] } | undefined)?.bounds
   const { lng, lat } = map.getCenter()
   return !!b && lng > b[0] && lng < b[2] && lat > b[1] && lat < b[3]
 }
@@ -123,7 +133,7 @@ export function onRelief(map: Map): boolean {
 export function retryBase(map: Map, id: BaseId, stillShown: () => boolean) {
   const layer = baseSource(id)
   if (!map.getLayer(layer)) return
-  const layers = [layer, ...(id === 'lidar' && map.getLayer(RELIEF) ? [RELIEF] : [])]
+  const layers = [layer, ...(id === 'lidar' ? RELIEFS.filter(l => map.getLayer(l)) : [])]
   for (const l of layers) map.setLayoutProperty(l, 'visibility', 'none')
   map.once('render', () => { if (stillShown()) for (const l of layers) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', 'visible') })
 }

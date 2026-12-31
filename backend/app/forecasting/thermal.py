@@ -454,7 +454,8 @@ def estate_regime(db: Session, *, lat: float, lon: float, **at) -> dict:
 
 
 FIELD_POST_M = 75.0  # near enough for the streaks to curl where the air does
-FIELD_MAX = 81
+# Some 180 m apart on an estate 17 km across. Finer is heavy to send where the signal is weak.
+FIELD_MAX = 97
 
 
 def wind_field(db: Session, **at) -> dict | None:
