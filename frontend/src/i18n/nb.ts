@@ -1487,6 +1487,7 @@ const nb: Dict = {
   'me.off': 'Posisjon er slått av for GameSense. Tillat den i telefonens innstillinger for å se hvor du er.',
   'me.cantFind': 'Telefonen finner ikke hvor du er akkurat nå. Prøv igjen på åpen mark.',
   'me.here': 'Du er her',
+  'me.away': 'Du er {km} km fra terrenget, så kartet blir der. Trykk på knappen igjen for å gå dit du er.',
 
   // ── activity panel and replay bar ──
   'rate.none': 'ingen',
@@ -1821,6 +1822,9 @@ const nb: Dict = {
   'mapPage.fabSettings': 'Karttype, lag og verktøy',
   'mapPage.fabNorth': 'Snu kartet mot nord',
   'mapPage.fabFit': 'Vis hele terrenget',
+  'mapPage.meCentre': 'Sentrer kartet på meg',
+  'mapPage.meZoomIn': 'Zoom inn på meg',
+  'mapPage.meZoomOut': 'Zoom ut igjen',
   'mapPage.zoomOut': 'Zoom ut',
   'mapPage.dismiss': 'Lukk',
   'mapPage.measureDistance': 'Mål en avstand',

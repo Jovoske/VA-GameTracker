@@ -173,7 +173,7 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
     // Your own scent, with your position on.
     await page.locator('.map-fabs--left button').last().click()
     await page.waitForFunction(() => document.querySelector('.map-wind')?.dataset.plumes === '3')
-    await page.locator('.map-fabs--left button').last().click()
+    await page.getByRole('button', { name: 'Map type, layers and tools' }).click(); await page.getByRole('button', { name: /^Hide where I am/ }).click()
     await page.waitForFunction(() => document.querySelector('.map-wind')?.dataset.plumes === '2')
 
     // While measuring the air over the map rests; the stands keep their scent.

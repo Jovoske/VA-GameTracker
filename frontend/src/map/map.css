@@ -108,6 +108,14 @@
 .map-fab-stack .map-fab:not(:disabled):active { transform: none; background: rgb(255 255 255 / .1); }
 .map-fab-stack .map-fab:not(:disabled):active > svg { transform: scale(.82); transition-duration: 80ms; }
 .map-fab-stack .map-fab:focus-visible { outline-offset: -4px; border-radius: 22px; }
+/* You on the map: the sight, and in or out on you above it. It grows out of the one button
+   that was there. The sight is lit while the map is on you. */
+.map-fab-stack--me { animation: me-stack .32s var(--ease-spring) backwards; transform-origin: 50% calc(100% - 24px); }
+@keyframes me-stack { from { opacity: .4; transform: scaleY(.5); } }
+.map-fab-stack--me .map-fab[aria-pressed='true'] { background: none; box-shadow: none; color: var(--accent); }
+.map-fab.is-finding { opacity: 1; }
+.map-fab.is-finding > svg { animation: me-finding 1.2s ease-in-out infinite alternate; }
+@keyframes me-finding { from { opacity: 1; } to { opacity: .3; } }
 /* The compass: its ring and needle turn with the map; lit while the map is turned. */
 .map-fab .map-north { width: 38px; height: 38px; transition: none; }
 .map-north-n { fill: var(--text); }
@@ -430,7 +438,8 @@
 }
 /* A phone on its side: every pixel of height goes to the map, and nothing scrolls. */
 @media (max-height: 500px) {
-  .map-stage { min-height: 0; }
+  .map-stage { min-height: 0; --tools-w: 128px; }
+  .map-stage:has(.map-fab-stack--me) { --tools-w: 176px; }
   .layout--map > main.page { padding-top: 4px; padding-bottom: 4px; }
   .map-top { right: 292px; }
   .map-windbar { min-height: 48px; padding: 4px var(--s-3) 4px 4px; }
@@ -447,16 +456,16 @@
   .map-fab-stack { flex-direction: row-reverse; }
   /* The tools on the left too: a column would run up under the wind. */
   .map-fabs--left { flex-direction: row; }
-  .map-scale { left: 128px; }
+  .map-scale { left: var(--tools-w); }
   /* And the slider beside them, not under. */
   .map-stage[data-time] .map-fabs--left { bottom: calc(var(--sheet-h, 0px) + var(--s-3)); }
   .map-stage[data-time] .map-scale { left: var(--s-4); }
-  .wind-time { left: 128px; }
+  .wind-time { left: var(--tools-w); }
   .map-fab-stack .map-fab + .map-fab::before { top: 12px; bottom: 12px; left: auto; right: 0; width: 1px; height: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bsheet, .map-fabs, .map-fab, .map-fab > svg, .map-scale, .wind-time, .wind-time-thumb, .wind-time[data-held] .wind-time-thumb, .maplibregl-ctrl-bottom-right, .wind-ring, .wind-air, .map-wind-more, .map-wind-chevron, .map-pin-icon, .zone-tag > span, .msheet-bar i { transition: none; }
-  .wind-hud, .wind-time, .wind-time-verdict, .wind-stream, .map-pill, .map-pin.is-selected::before, .map-pin.is-landing .map-pin-icon, .map-pin.is-landing .map-callout, .me-dot::before { animation: none; }
+  .wind-hud, .wind-time, .wind-time-verdict, .wind-stream, .map-pill, .map-pin.is-selected::before, .map-pin.is-landing .map-pin-icon, .map-pin.is-landing .map-callout, .me-dot::before, .map-fab-stack--me, .map-fab.is-finding > svg { animation: none; }
   .me-dot::before { display: none; }
 }
 

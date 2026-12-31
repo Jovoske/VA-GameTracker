@@ -1487,6 +1487,7 @@ const es: Dict = {
   'me.off': 'La ubicación está desactivada para GameSense. Permítela en los ajustes del móvil para ver dónde estás.',
   'me.cantFind': 'Tu móvil no encuentra dónde estás ahora mismo. Inténtalo de nuevo a cielo abierto.',
   'me.here': 'Estás aquí',
+  'me.away': 'Estás a {km} km del coto, así que el mapa se queda allí. Toca otra vez el botón para ir a donde estás.',
 
   // ── activity panel and replay bar ──
   'rate.none': 'ninguna',
@@ -1821,6 +1822,9 @@ const es: Dict = {
   'mapPage.fabSettings': 'Tipo de mapa, capas y herramientas',
   'mapPage.fabNorth': 'Orientar el mapa al norte',
   'mapPage.fabFit': 'Ver todo el coto',
+  'mapPage.meCentre': 'Centrar el mapa en mí',
+  'mapPage.meZoomIn': 'Acercar a donde estoy',
+  'mapPage.meZoomOut': 'Volver a alejar',
   'mapPage.zoomOut': 'Alejar',
   'mapPage.dismiss': 'Cerrar',
   'mapPage.measureDistance': 'Medir una distancia',

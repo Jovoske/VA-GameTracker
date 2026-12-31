@@ -1487,6 +1487,7 @@ const sv: Dict = {
   'me.off': 'Platsen är avstängd för GameSense. Tillåt den i telefonens inställningar för att se var du är.',
   'me.cantFind': 'Telefonen hittar inte var du är just nu. Försök igen på öppen mark.',
   'me.here': 'Du är här',
+  'me.away': 'Du är {km} km från jaktmarken, så kartan stannar där. Tryck på knappen igen för att gå dit du är.',
 
   // ── activity panel and replay bar ──
   'rate.none': 'inga',
@@ -1821,6 +1822,9 @@ const sv: Dict = {
   'mapPage.fabSettings': 'Karttyp, lager och verktyg',
   'mapPage.fabNorth': 'Vrid kartan mot norr',
   'mapPage.fabFit': 'Visa hela jaktmarken',
+  'mapPage.meCentre': 'Centrera kartan på mig',
+  'mapPage.meZoomIn': 'Zooma in på mig',
+  'mapPage.meZoomOut': 'Zooma ut igen',
   'mapPage.zoomOut': 'Zooma ut',
   'mapPage.dismiss': 'Stäng',
   'mapPage.measureDistance': 'Mät ett avstånd',
