@@ -288,10 +288,15 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('.stand-fresh').innerText(),/^Stands from 1 d ago\. Checking…/);
   set({});await page.reload();await page.waitForFunction(()=>/Yours tonight/.test(document.querySelector('#stand-s1')?.textContent||''));
   assert.equal(await page.locator('.stand-fresh').count(),0,'fresh: no age line');
-  // Cameras with no signal says the list is what you saw, and when.
+  // Cameras with no signal says the list is what you saw, and when; also when the signal
+  // went before the photos came.
   await tab(page,'Cameras');await page.locator('.cam-card').first().waitFor();
   set({mode:'drop',only:/^\/api\/cameras/});await tab(page,'Stands');await page.locator('.stand-entry').first().waitFor();
   await tab(page,'Cameras');await page.getByText('No signal. Showing what you saw just now.').waitFor();
+  set({mode:'hang',only:/^\/api\/cameras\/[^/]+\/images$/});await page.reload();await page.locator('.cam-card').first().waitFor();
+  set({mode:'drop',only:/^\/api\/cameras/});await tab(page,'Stands');await page.locator('.stand-entry').first().waitFor();
+  await tab(page,'Cameras');await page.getByText('No signal. Showing what you saw just now.').waitFor();await page.waitForTimeout(500);
+  assert.equal(await page.getByText('Cameras did not load').count(),0,'not over the cameras it shows');
   set({});await ctx.close();
  }
  // ── 4. Photos: back in the app with the viewer open deep in the feed ──
