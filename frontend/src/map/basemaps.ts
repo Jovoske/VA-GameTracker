@@ -84,12 +84,15 @@ type Drawn = { box: { south: number; west: number; north: number; east: number }
 /** The one our server has drawn (GET /map/tonight), or null until it has. `far` is the land
  *  for some 20 km round it (the estate in it), drawn for these zooms only: closer in it is
  *  stretched, and goes soft, under the estate's own. */
-export type Relief = Drawn & { version: string; far?: Drawn }
+export type Relief = Drawn & { version: string; far?: Drawn
+  /** The land's heights, for the map in 3D (useTilt). */
+  ground?: Drawn }
 export const RELIEF = 'relief', RELIEF_FAR = 'relief-far'
 /** The layers the LiDAR map is made of, the lower first. */
 export const RELIEFS = [RELIEF_FAR, RELIEF]
 const RELIEF_PATH = '/api/map/relief/'
 export const reliefUrl = (r: Relief) => `${RELIEF_PATH}{z}/{x}/{y}?v=${r.version}`
+export const groundUrl = (r: Relief) => `${RELIEF_PATH}ground/{z}/{x}/{y}?v=${r.version}`
 
 /** Our server's pictures come with the sign-in; everybody else's without. */
 export const tileRequest = (url: string): RequestParameters => {

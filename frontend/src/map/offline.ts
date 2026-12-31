@@ -1,7 +1,7 @@
 import { fmtNumber, t } from '../i18n'
 import { useSyncExternalStore } from 'react'
 import { ESTATE_CACHE, getFresh, getToken } from '../api'
-import { MAX_ZOOM, reliefUrl, TILES, type BaseId, type Relief } from './basemaps'
+import { groundUrl, MAX_ZOOM, reliefUrl, TILES, type BaseId, type Relief } from './basemaps'
 import type { Camera } from './geometry'
 
 /**
@@ -11,6 +11,7 @@ import type { Camera } from './geometry'
  *   - the chosen base map's pictures over the estate's box (an admin's, or one drawn
  *     round everything placed: GET /estate), at the zooms a hunter uses, within a
  *     size budget;
+ *   - the land's heights, so that the map stands up in 3D there too;
  *   - the stands, cameras, bedding and tonight's map (the service worker keeps
  *     /map/tonight, /map/evening and /map/cameras whenever the map loads; this asks
  *     for them fresh), the likely paths, and each camera's sheet: its photo strip, the
@@ -102,6 +103,16 @@ export function countTiles(box: Box, minZoom: number, maxZoom: number): number {
 }
 const tileUrl = (address: string, z: number, x: number, y: number) =>
   address.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
+
+/** The land's heights over the box, for the map in 3D: some fifty pictures of 30 kB. */
+function groundOf(box: Box, relief: Relief | null | undefined): string[] {
+  const urls: string[] = []
+  if (relief?.ground) for (let z = relief.ground.min_zoom; z <= relief.ground.max_zoom; z++) {
+    const r = tileRange(box, z)
+    for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++) urls.push(tileUrl(groundUrl(relief), z, x, y))
+  }
+  return urls
+}
 
 /** The zooms to save for `box`: from the estate's overview in as close as the budget allows. */
 export function plan(box: Box, base: BaseId, relief?: Relief | null): Plan {
@@ -328,6 +339,15 @@ export async function download({ base, box, cameras, relief, signal, onProgress 
       .catch(() => { throw new Error(t('offline.noData')) })
     // The time slider's evening. The map does without it, so a miss is no failure.
     await getFresh('/map/evening', { save: true, timeoutMs: 30_000 }).catch(() => null)
+    // Nor is one of the hills it stands up in 3D.
+    for (const url of groundOf(box, relief)) {
+      if (signal.aborted) throw new DOMException('Stopped', 'AbortError')
+      wanted.add(href(url))
+      const blob = await cache.match(url) ? null : await fetchTile(url, signal)
+      if (!blob) continue
+      await cache.put(url, new Response(blob, { headers: { 'Content-Type': blob.type, 'X-GameSense-Bytes': String(blob.size) } }))
+      bytes += blob.size
+    }
     const keep = async (path: string) => {
       wanted.add(href(`/api${path}`))
       const answer = await keepJson(cache, path, signal)

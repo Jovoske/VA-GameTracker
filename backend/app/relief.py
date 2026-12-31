@@ -18,6 +18,8 @@ stand out), a colour for the height, and contour lines.
 - **In pieces**, each knowing the ground a little past it: a large estate is some 300 million
   pixels at the closest zoom, which no server should hold at once.
 - **Put right.** Where the IGN's heights are wrong (app/mend.py) it draws the better ones.
+- **And its shape** (`ground`), for the map in 3D: the same land's heights, as pictures whose
+  colours are the numbers, which is how a phone's map takes them.
 """
 from __future__ import annotations
 
@@ -63,6 +65,11 @@ FAR_M = 20_000.0
 FAR_MIN_ZOOM, FAR_ZOOM = 8, 12
 FAR_ASK = 0.2                 # degrees a request, some 8 MB
 FAR_FADE_M = 4_000.0
+# The heights a phone raises the map by: posts of FAR_ZOOM's pixels, some 15 m, which is as
+# fine as its map is bent. In steps of a quarter of a metre: finer is heavy, and not seen.
+GROUND_SIDE = 256
+GROUND_MIN_ZOOM, GROUND_ZOOM = 8, FAR_ZOOM + 1  # squares half as wide, so one zoom closer
+GROUND_STEP_M = 0.25
 
 # ── the look ──
 # Low ground to high: the app's own greens, up to dry grass and limestone.
@@ -372,6 +379,32 @@ def _laid_in(far: np.ndarray, fx: int, fy: int, near: np.ndarray, nx: int, ny: i
     far[here] = far[here] * (1.0 - share) + near * share
 
 
+def shapes(z: np.ndarray, x0: int, y0: int, lat: float
+           ) -> Iterator[tuple[int, int, int, Image.Image]]:
+    """(zoom, column, row, picture) of this ground's heights, on FAR_ZOOM's pixels: metres
+    over its lowest spot, in the terrarium way of writing a number as a colour. The map takes
+    what it has no height for as nought, so at the edge the land comes down to that: a long
+    way off, and better than a cliff there."""
+    rows, cols = z.shape
+    i, j = np.arange(rows), np.arange(cols)
+    away = np.minimum.outer(np.minimum(i, i[::-1]), np.minimum(j, j[::-1]))
+    share = np.clip(away * _pixel_m(lat, FAR_ZOOM) / FAR_FADE_M, 0.0, 1.0)
+    z = ((z - z.min()) * share * share * (3 - 2 * share)).astype(np.float32)
+    for zoom in range(GROUND_ZOOM, GROUND_MIN_ZOOM - 1, -1):
+        if zoom < GROUND_ZOOM:
+            z, x0, y0 = _half(z, x0, y0)
+        for ty in range(y0 // GROUND_SIDE, (y0 + z.shape[0] - 1) // GROUND_SIDE + 1):
+            for tx in range(x0 // GROUND_SIDE, (x0 + z.shape[1] - 1) // GROUND_SIDE + 1):
+                i, j = ty * GROUND_SIDE - y0, tx * GROUND_SIDE - x0
+                part = z[max(0, i):i + GROUND_SIDE, max(0, j):j + GROUND_SIDE]
+                square = np.zeros((GROUND_SIDE, GROUND_SIDE), dtype=np.float32)
+                square[max(0, -i):max(0, -i) + part.shape[0],
+                       max(0, -j):max(0, -j) + part.shape[1]] = part
+                n = ((np.rint(square / GROUND_STEP_M) * GROUND_STEP_M + 32768) * 256).astype(int)
+                rgb = np.stack([n >> 16, n >> 8 & 255, n & 255], -1).astype(np.uint8)
+                yield zoom, tx, ty, Image.fromarray(rgb)
+
+
 # ── kept ─────────────────────────────────────────────────────────────────────
 
 def folder(version: str) -> Path:
@@ -380,6 +413,23 @@ def folder(version: str) -> Path:
 
 def picture(version: str, zoom: int, x: int, y: int) -> Path:
     return folder(version) / str(zoom) / str(x) / f"{y}.webp"
+
+
+def shape(version: str, zoom: int, x: int, y: int) -> Path:
+    return folder(version) / "ground" / str(zoom) / str(x) / f"{y}.webp"
+
+
+def _write_shapes(version_folder: Path, far: np.ndarray, fx: int, fy: int, lat: float) -> None:
+    """The heights' pictures, beside the drawing's; whole or not at all."""
+    making = version_folder / "ground.part"
+    shutil.rmtree(making, ignore_errors=True)
+    for zoom, x, y, image in shapes(far, fx, fy, lat):
+        path = making / str(zoom) / str(x) / f"{y}.webp"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # To the last digit: a colour a shade off is a hill of 256 m.
+        image.save(path, "WEBP", lossless=True, quality=60, method=4)
+    shutil.rmtree(version_folder / "ground", ignore_errors=True)
+    making.rename(version_folder / "ground")
 
 
 def _version(box: dict, mended: bool = False) -> str:
@@ -401,13 +451,33 @@ def _write(db: Session, value: dict) -> None:
 
 def info(db: Session) -> dict | None:
     """What the map needs to show it: {"version", "box", "min_zoom", "max_zoom"} and, of the
-    land round it, `far`: {"box", "min_zoom", "max_zoom"}. None until it is drawn (and where
-    it can't be: outside Spain)."""
+    land round it, `far`: {"box", "min_zoom", "max_zoom"}, and the same of its heights,
+    `ground`. None until it is drawn (and where it can't be: outside Spain)."""
     row = db.get(AppSetting, KEY)
     value = row.value if row else {}
     if not value.get("version"):
         return None
-    return {k: value[k] for k in ("version", "box", "min_zoom", "max_zoom", "far") if k in value}
+    return {k: value[k] for k in ("version", "box", "min_zoom", "max_zoom", "far", "ground")
+            if k in value}
+
+
+def _ground_of(far_box: dict) -> dict:
+    return {"box": far_box, "min_zoom": GROUND_MIN_ZOOM, "max_zoom": GROUND_ZOOM}
+
+
+def _add_shape(db: Session, had: dict) -> bool:
+    """The heights for the map in 3D, for a drawing made before there were any: only the
+    land's 25 m heights are asked for, a sixth of what the whole of it takes."""
+    if had.get("ground") or _age_s(had.get("ground_tried_at")) < TRY_EVERY.total_seconds():
+        return False
+    had = {**had, "ground_tried_at": datetime.now(UTC).isoformat()}
+    _write(db, had)
+    box = had["far"]["box"]
+    far, fx, fy, *_ = far_heights(box)
+    _write_shapes(folder(had["version"]), far, fx, fy, (box["south"] + box["north"]) / 2)
+    _write(db, {**had, "ground": _ground_of(box)})
+    log.info("relief.shape_added", version=had["version"])
+    return True
 
 
 def refresh(db: Session, centre_lat: float, centre_lon: float) -> bool:
@@ -419,7 +489,7 @@ def refresh(db: Session, centre_lat: float, centre_lon: float) -> bool:
     good = (had.get("version") and had.get("recipe") == RECIPE and reaches(had["box"], need)
             and folder(had["version"]).is_dir())
     if good and had.get("checked"):
-        return False
+        return _add_shape(db, had)
     asked = _version(box)
     if (had.get("tried_for") == asked
             and _age_s(had.get("tried_at")) < TRY_EVERY.total_seconds()):
@@ -463,13 +533,15 @@ def refresh(db: Session, centre_lat: float, centre_lon: float) -> bool:
                      (range(FAR_ZOOM + 1, MAX_ZOOM + 1), (z, x0, y0), HEIGHTS_ZOOM, FADE_M))
                  for some in pool.map(draw, _pieces(*ground, known, zooms, lat, colours, fade))
                  for n in some]
+    _write_shapes(making, far, fx, fy, lat)
     shutil.rmtree(folder(version), ignore_errors=True)
     making.rename(folder(version))
     now = datetime.now(UTC).isoformat()
     _write(db, {"version": version, "recipe": RECIPE, "box": box, "min_zoom": MIN_ZOOM,
                 "max_zoom": MAX_ZOOM, "checked": checked, "tried_at": now, "tried_for": asked,
                 "drawn_at": now,
-                "far": {"box": far_box, "min_zoom": FAR_MIN_ZOOM, "max_zoom": FAR_ZOOM}})
+                "far": {"box": far_box, "min_zoom": FAR_MIN_ZOOM, "max_zoom": FAR_ZOOM},
+                "ground": _ground_of(far_box)})
     # The one before it: a phone that still asks for it is told it is gone, and asks again.
     for old in folder(version).parent.iterdir():
         if old.name != version:

@@ -39,6 +39,7 @@ import { useBedding } from '../map/useBedding'
 import { useEvening } from '../map/useEvening'
 import { useMeasure } from '../map/useMeasure'
 import { useMyPosition } from '../map/useMyPosition'
+import { useTilt } from '../map/useTilt'
 import { useReplay } from '../map/useReplay'
 import { useWindFlow } from '../map/useWindFlow'
 import { windField, windPlumes, type Field } from '../map/windField'
@@ -420,6 +421,7 @@ export default function MapPage() {
   useEffect(() => { setActiveBase(prefs.base); setFallbackFrom(null); setTileErr(false); tiles.current = freshTiles(); tried.current.clear() }, [prefs.base])
   useEffect(() => { if (ready && map.current) showBase(map.current, activeBase) }, [ready, activeBase])
   const relief = data?.relief ?? null
+  const tilt = useTilt(mapObj, ready, relief, !!editing)
   useEffect(() => { if (ready && map.current) addRelief(map.current, relief, activeBaseRef.current === 'lidar') }, [ready, relief])
   useEffect(() => { if (ready && map.current) showCatastro(map.current, prefs.catastro); if (!prefs.catastro) setCatastroErr(false) }, [ready, prefs.catastro])
 
@@ -948,7 +950,7 @@ export default function MapPage() {
   return <div className={`map-page${prefs.bigPins ? ' map-page--big-pins' : ''}`}>
     <h1 className="sr-only">{t('nav.map')}</h1>
     <div className="map-stage" ref={stageRef} data-editing={editing ? 'true' : undefined} data-labels={zoom >= LABEL_ZOOM ? 'on' : undefined}
-      data-view={view === 'cameras' ? undefined : view} data-time={timeBar ? '' : undefined}
+      data-view={view === 'cameras' ? undefined : view} data-time={timeBar ? '' : undefined} data-tilted={tilt.tilted ? '' : undefined}
       data-callouts={!prefs.layers.photos || view !== 'cameras' ? undefined : zoom >= CALLOUT_ZOOM ? 'on' : 'dots'}>
       <div className="map-canvas-wrap">
         <div ref={mapEl} className="map-canvas" aria-label={t('mapPage.canvas')} />
@@ -1016,7 +1018,7 @@ export default function MapPage() {
 
         {!editing && <div className="map-fabs map-fabs--right">
           <MapFab label={t('mapPage.fabSettings')} pressed={settingsOpen} onClick={() => { setSelected(null); setPick(null); setSettingsOpen(v => !v); setSnap('half') }}><StackIcon size={22} /></MapFab>
-          <MapFab label={t('mapPage.fabNorth')} className={bearing ? 'is-turned' : undefined} onClick={() => map.current?.easeTo({ bearing: 0, pitch: 0, duration: 300 })}>
+          <MapFab label={t('mapPage.fabNorth')} className={bearing ? 'is-turned' : undefined} onClick={() => map.current?.easeTo({ bearing: 0, pitch: 0, duration: tilt.tilted ? 600 : 300 })}>
             <svg className="map-north" viewBox="0 0 40 40" aria-hidden="true" style={{ transform: `rotate(${-bearing}deg)` }}>
               {COMPASS_TICKS.map(a => <path key={a} className="map-north-tick" d="M20 2v3" transform={`rotate(${a} 20 20)`} />)}
               <path className="map-north-n" d="M20 7.5 24.6 20h-9.2z" /><path className="map-north-s" d="M20 32.5 15.4 20h9.2z" /><circle className="map-north-hub" cx="20" cy="20" r="1.7" />
@@ -1025,12 +1027,14 @@ export default function MapPage() {
           {/* What moves the view, in one piece. Zoom with a glove on: pinching through a
               glove, or with one hand on a rifle, doesn't work. */}
           <div className="map-fab-stack">
+            {tilt.can && <MapFab label={tilt.tilted ? t('mapPage.flat') : t('mapPage.tilt')} pressed={tilt.tilted} className="map-fab--3d" onClick={tilt.toggle}>{t('mapPage.threeD')}</MapFab>}
             <MapFab label={t('mapPage.fabFit')} disabled={!data || !ready} onClick={() => { if (map.current && data) fitEstate(map.current, data, cameras, 300, fitPadding()) }}><FrameCornersIcon size={22} /></MapFab>
             <MapFab label={t('lb.zoomIn')} disabled={!ready} onClick={() => map.current?.zoomIn({ duration: 250, ...me.around })}><PlusIcon size={22} weight="bold" /></MapFab>
             <MapFab label={t('mapPage.zoomOut')} disabled={!ready} onClick={() => map.current?.zoomOut({ duration: 250, ...me.around })}><MinusIcon size={22} weight="bold" /></MapFab>
           </div>
         </div>}
         {!editing && <div className="map-fabs map-fabs--left">
+          {tilt.hint && !me.message && <div className="map-pill map-pill--side" role="status"><span>{t('mapPage.tiltHint')}</span><button type="button" aria-label={t('mapPage.dismiss')} onClick={tilt.clearHint}>{t('common.ok')}</button></div>}
           {me.message && <div className="map-pill map-pill--side" role="status"><span>{me.message}</span><button type="button" aria-label={t('mapPage.dismiss')} onClick={me.clearMessage}>{t('common.ok')}</button></div>}
           <MapFab label={measure.on ? t('msheet.stopMeasure') : t('mapPage.measureDistance')} pressed={measure.on} onClick={() => { measure.toggle(); closeSheet() }}><RulerIcon size={22} /></MapFab>
           {/* You: first where, at the zoom you had; then close in and back out. */}
