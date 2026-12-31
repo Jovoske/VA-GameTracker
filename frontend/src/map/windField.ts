@@ -32,6 +32,8 @@ const STILL_KMH = .5
 // Where air that swings has no way to go by, and where its scent takes the swings in: as
 // the server judges the stands (thermal.py, bedding.scent_geometry).
 const SWIRL_KMH = 4
+/** Once the ground cools there is none of the sun's flutter, and less of it says as much. */
+const SWIRL_COLD_KMH = 3
 const SWIRL_SOME = .7
 const SWIRL_ALL = 1.1
 const WIDEST_DEG = 60
@@ -49,7 +51,7 @@ export function windField(data: MapData, centre: LngLat): Field {
   const known: Known[] = [], air = data.airflow, grid = gridOf(data.wind_field)
   if (air && air.source !== 'unknown' && isNumber(air.wind_dir_deg) && isNumber(air.wind_speed_kmh)) {
     // Past the grid's edge the forecast's wind still blows; one slope's air says nothing there.
-    if (!grid || air.source === 'synoptic') known.push({ at: centre, air: { bearing: downwind(air.wind_dir_deg), speed: air.wind_speed_kmh }, reach: reachOf(air.source) })
+    if (!grid || air.source === 'synoptic') known.push({ at: centre, air: { bearing: downwind(air.wind_dir_deg), speed: air.ground_kmh ?? air.wind_speed_kmh }, reach: reachOf(air.source) })
   }
   if (!grid) for (const s of data.stands) {
     if (!validLngLat(s.lon, s.lat)) continue
@@ -71,7 +73,7 @@ export function airAt({ grid: g, known }: Field, p: LngLat): Air | null {
     const i = Math.min(Math.floor(y), g.rows - 2), j = Math.min(Math.floor(x), g.cols - 2), v = y - i, u = x - j, k = i * g.cols + j
     const read = (a: number[]) => ((a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + g.cols] * (1 - u) + a[k + g.cols + 1] * u) * v) / 10
     const e = read(g.e), n = read(g.n), speed = Math.hypot(e, n), swirl = g.s ? read(g.s) : 0
-    return speed < STILL_KMH && swirl < SWIRL_KMH ? null : { bearing: (Math.atan2(e, n) * 180 / Math.PI + 360) % 360, speed, swirl }
+    return speed < STILL_KMH && swirl < SWIRL_COLD_KMH ? null : { bearing: (Math.atan2(e, n) * 180 / Math.PI + 360) % 360, speed, swirl }
   }
   let nearest = Infinity, calm = false, x = 0, y = 0, speed = 0, total = 0
   for (const k of known) {
@@ -144,7 +146,8 @@ export function windPlumes(data: MapData, field: Field, chosen?: string, me?: Ln
     })
   }
   const air = me && airAt(field, me)
-  const { speed = 0, swirl = 0 } = air ?? {}, swirls = swirl >= SWIRL_KMH && swirl >= SWIRL_SOME * speed
+  const { wind_at, sunset } = data.conditions, cold = !!sunset && Date.parse(wind_at ?? '') >= Date.parse(sunset)
+  const { speed = 0, swirl = 0 } = air ?? {}, swirls = swirl >= (cold ? SWIRL_COLD_KMH : SWIRL_KMH) && swirl >= SWIRL_SOME * speed
   // Where it only swirls there is no line to draw: a stand there gets none either.
   if (me && air && speed >= STILL_KMH && !(swirls && swirl >= SWIRL_ALL * speed)) {
     // How far and how wide the server only works out at stands: the nearest one's will do.

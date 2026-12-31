@@ -40,6 +40,7 @@ import numpy as np
 from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session
 
+from app import cover
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.enrichment import weather
@@ -72,8 +73,9 @@ AGREE_DEG = 45.0
 BENT_DEG, BENT_SHARE = 20.0, 0.15
 # Air that swings by this much, and by this share of its own speed, is worth a word; from
 # the second share on it has no way to go by. Sun-warmed air on a calm day swings too, but
-# by less than the first: that is said by its own name.
-SWIRL_KMH, SWIRL_SOME, SWIRL_ALL = 4.0, 0.7, 1.1
+# by less than the first: that is said by its own name. Once the ground is cooling there is
+# none of that, and less of it says as much.
+SWIRL_KMH, SWIRL_COLD_KMH, SWIRL_SOME, SWIRL_ALL = 4.0, 3.0, 0.7, 1.1
 
 
 # ── the estate's ground, and its air at a moment ─────────────────────────────
@@ -107,10 +109,12 @@ def _the_ground(db: Session) -> tuple[tuple, Ground] | None:
     if kept is not None and kept[0] == key:
         return kept
     g = db.execute(select(TerrainGrid.min_lat, TerrainGrid.min_lon, TerrainGrid.max_lat,
-                          TerrainGrid.max_lon, TerrainGrid.steps, TerrainGrid.elevations)
+                          TerrainGrid.max_lon, TerrainGrid.steps, TerrainGrid.elevations,
+                          TerrainGrid.cover)
                    .where(TerrainGrid.id == row.id)).one()
     z = np.array(g.elevations, dtype=float).reshape(g.steps, g.steps)
-    made = (key, Ground.build(g.min_lat, g.min_lon, g.max_lat, g.max_lon, z))
+    made = (key, Ground.build(g.min_lat, g.min_lon, g.max_lat, g.max_lon, z,
+                              cover.read(g.cover, g.steps)))
     with _guard:
         _ground = made
         _airs.clear()
@@ -278,7 +282,9 @@ SOURCES = ("unknown", "synoptic", "katabatic", "anabatic")
 
 def calls(air: Air, lat, lon) -> dict[str, np.ndarray]:
     """What runs at each of these places, for one or for a map of them: `source` (an index
-    into SOURCES), `to_deg` and `speed_kmh`, `sure` (False while it is still turning),
+    into SOURCES), `to_deg` and `speed_kmh` where somebody sits, `carries_kmh`, the speed
+    that takes scent off once it has risen out of the brush (the wind's, higher up), `left`,
+    how much of the wind reaches down to the seat, `sure` (False while it is still turning),
     `fall_pct`, and `swirls` with `swirl_kmh`: how much it swings about that way, where
     that is enough to spoil it."""
     r = air.read(lat, lon)
@@ -288,19 +294,24 @@ def calls(air: Air, lat, lon) -> dict[str, np.ndarray]:
     apart = np.abs((bearing_of(r["slope_e"], r["slope_n"])
                     - bearing_of(r["wind_e"], r["wind_n"]) + 180.0) % 360.0 - 180.0)
     light = np.hypot(*air.forecast) < LIGHT_WIND_KMH - 1e-6
-    # The slope decides where its own air is the stronger, or a light wind goes its way.
-    # By day only when it is calm: warm air going up a slope never outdoes a real wind.
-    leads = np.where(light, (slope >= wind) | ((apart <= AGREE_DEG) & (slope >= STILL_KMH)),
-                     (slope >= wind) & ~r["warming"])
-    moves = (speed >= STILL_KMH) & (r["fall_pct"] >= MIN_FALL_PCT)
     # Behind a ridge that breaks the wind it curls: a way with a lot of give in it, or none.
-    swirls = (r["swirl"] >= SWIRL_KMH) & (r["swirl"] >= SWIRL_SOME * speed)
+    swirls = ((r["swirl"] >= np.where(r["warming"], SWIRL_KMH, SWIRL_COLD_KMH))
+              & (r["swirl"] >= SWIRL_SOME * speed))
     lost = swirls & (r["swirl"] >= SWIRL_ALL * speed)
+    # The slope decides where its own air is the stronger, or a light wind goes its way.
+    # In a real wind not by day, when warm air going up a slope never outdoes it, nor where
+    # that wind curls: what comes back to the ridge is no cold air running down.
+    leads = np.where(light, (slope >= wind) | ((apart <= AGREE_DEG) & (slope >= STILL_KMH)),
+                     (slope >= wind) & ~r["warming"] & ~swirls)
+    moves = (speed >= STILL_KMH) & (r["fall_pct"] >= MIN_FALL_PCT)
     source = np.where(leads & moves, np.where(r["warming"], ANABATIC, KATABATIC),
                       np.where(light | (speed < STILL_KMH), UNKNOWN, SYNOPTIC))
     source = np.where(lost, UNKNOWN, source)
     return {
         "source": source, "to_deg": bearing_of(e, n), "speed_kmh": speed,
+        "carries_kmh": np.where(source == SYNOPTIC, np.hypot(
+            r["wind_e"] / r["left"] + r["slope_e"], r["wind_n"] / r["left"] + r["slope_n"]), speed),
+        "left": r["left"],
         "sure": ~swirls & ((source == SYNOPTIC) | (
             (source == KATABATIC) & ~r["turning"] & ((apart <= 90.0) | (wind < slope / 2)))),
         "swirls": swirls, "swirl_kmh": r["swirl"],
@@ -322,10 +333,11 @@ def regime(
 
     Returns a dict with `source` ('synoptic' | 'katabatic' | 'anabatic' | 'unknown'),
     an effective `wind_dir_deg` (the direction it blows FROM, matching the forecast
-    convention so callers need no special case), and `text` explaining itself (None for
-    the forecast's wind). `bent` is True where the land changes that wind enough to say
-    so, `sheltered` where cold air runs under a real wind, and `swirls` where it curls behind
-    a ridge (with `swirl_kmh`).
+    convention so callers need no special case) and `wind_speed_kmh` at the height of the
+    seat, `carries_kmh` and `left` (`calls`), and `text` explaining itself (None for
+    the forecast's wind). `bent` is True where that is not the forecast's wind any more
+    (with a hill shape it seldom is: the brush alone halves it), `sheltered` where cold air
+    runs under a real wind, and `swirls` where it curls behind a ridge (with `swirl_kmh`).
     """
     # No forecast is not a calm one: it could be blowing 30 km/h. The slope says
     # nothing until the wind is known (audit B-05).
@@ -367,7 +379,8 @@ def regime(
 
     to, speed = float(here["to_deg"]), float(here["speed_kmh"])
     out = {"source": source, "wind_dir_deg": (to + 180.0) % 360.0,
-           "wind_speed_kmh": round(speed, 1), "slope": slope, **swirl}
+           "wind_speed_kmh": round(speed, 1), "carries_kmh": round(float(here["carries_kmh"]), 1),
+           "left": round(float(here["left"]), 2), "slope": slope, **swirl}
     if source == "synoptic":
         off = abs((to - wind_dir_deg) % 360.0 - 180.0)
         bent = off >= BENT_DEG or abs(speed / wind_speed_kmh - 1.0) >= BENT_SHARE
@@ -388,6 +401,9 @@ def regime(
 SLOPES_SHARE = 0.4
 # And a real wind that curls behind the ridges on this much of it gets a word about that.
 SWIRLS_SHARE = 0.02
+# Air this far off the forecast's way goes a way of its own; where that much of the land
+# does, one arrow doesn't speak for it.
+OWN_WAY_DEG, SPLIT_SHARE = 30.0, 0.2
 
 
 def estate_regime(db: Session, *, lat: float, lon: float, **at) -> dict:
@@ -396,7 +412,11 @@ def estate_regime(db: Session, *, lat: float, lon: float, **at) -> dict:
 
     A real wind is the forecast's: how the land bends it is in wind_field, and in each
     stand's own line. On a calm evening every slope has its own air, so there is no one
-    direction to give, and the forecast's speed stays what it is."""
+    direction to give, and the forecast's speed stays what it is.
+
+    `ground_kmh` is how fast the air goes where people sit, over half the land faster and
+    over half slower. `split` is True under a real wind that a good part of the land
+    (SPLIT_SHARE) doesn't follow."""
     reg = regime(db, lat=lat, lon=lon, **at)
     air = estate_air(db, **at)
     plain = {**reg, "wind_dir_deg": at["wind_dir_deg"], "wind_speed_kmh": at["wind_speed_kmh"]}
@@ -407,16 +427,24 @@ def estate_regime(db: Session, *, lat: float, lon: float, **at) -> dict:
                                    np.linspace(g.west, g.east, 41), indexing="ij"))
     cold, warm = (here["source"] == KATABATIC).mean(), (here["source"] == ANABATIC).mean()
     windy = at["wind_speed_kmh"] >= LIGHT_WIND_KMH
-    if reg["source"] == "synoptic" or (windy and max(cold, warm) < SLOPES_SHARE):
-        curls = here["swirls"].mean() >= SWIRLS_SHARE
-        return {**plain, "source": "synoptic", "confidence": None,
-                "text": t("thermal.estate.swirls") if curls else None}
+    drawn = (here["source"] != UNKNOWN) | here["swirls"]
+    plain["ground_kmh"] = round(float(np.median(here["speed_kmh"][drawn] if drawn.any()
+                                                else here["speed_kmh"])), 1)
+    off = np.abs((here["to_deg"] - at["wind_dir_deg"]) % 360.0 - 180.0)
+    own = float((drawn & ((off > OWN_WAY_DEG) | here["swirls"])).mean())
+    split = t("thermal.estate.split", pct=5 * round(20 * own))
+    if windy and max(cold, warm) < SLOPES_SHARE:
+        curls = t("thermal.estate.swirls") if here["swirls"].mean() >= SWIRLS_SHARE else ""
+        parted = own >= SPLIT_SHARE
+        return {**plain, "source": "synoptic", "confidence": None, "split": parted,
+                "text": " ".join(filter(None, [split if parted else "", curls])) or None}
     if max(cold, warm) >= SLOPES_SHARE:
         settled = cold >= warm and here["sure"][here["source"] == KATABATIC].mean() > 0.5
         return {**plain, "source": SOURCES[KATABATIC if cold >= warm else ANABATIC],
                 "wind_dir_deg": None, "confidence": "moderate" if settled else "low",
-                "text": t("thermal.estate.uphill" if warm > cold else "thermal.estate.downhill"
-                          if settled else "thermal.estate.settling")}
+                "text": split if windy else t(
+                    "thermal.estate.uphill" if warm > cold else "thermal.estate.downhill"
+                    if settled else "thermal.estate.settling")}
     if (at.get("cloud_pct") or 0) > MAX_CLOUD_PCT:
         why = t("thermal.overcast", pct=round(at["cloud_pct"]))
     else:

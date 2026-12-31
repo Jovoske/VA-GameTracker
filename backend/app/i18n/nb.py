@@ -288,6 +288,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Stille og sol, så varm luft stiger opp liene i sola. Den er svak og snur nedover når "
         "sola forlater lia. Trykk på en post for å se hvor lukten går."
     ),
+    "thermal.estate.split": (
+        "Nede der du sitter, følger ikke lufta varselet overalt: på omtrent {pct} % av terrenget "
+        "går den sin egen vei, mest i dalene, i liene og under trærne. "
+        "Trykk på en post for å se hvor teften går."
+    ),
     "thermal.estate.swirls": (
         "Vinden bryter over de bratteste ryggene og virvler bak dem: der krøller strekene seg. "
         "På en slik post har teften ingen ren vei ut."
@@ -318,9 +323,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.lead.sheltered": (
         "Kald luft ligger her under vinden i varselet og renner mot {dir} i ~{speed} km/t{fall}"
     ),
-    "bedding.lead.bent": (
-        "Vind {dir} {speed} km/t her, slik terrenget former den (varsel {forecast})"
-    ),
+    "bedding.lead.bent": "Vind {dir} {speed} km/t der du sitter (varsel {forecast})",
     "bedding.caveat.dusk": " Den snur rundt skumringen, så sjekk på stedet.",
     "bedding.caveat.dem": " Terrengmodellen ser lia, ikke kløfta di.",
     "bedding.caveat.swirls": " Her bak ryggen virvler den, så regn med at den skifter.",

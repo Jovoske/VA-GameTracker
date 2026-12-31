@@ -192,6 +192,7 @@ def _keep(db: Session, grid: TerrainGrid | None, box: dict, steps: int,
     grid.min_lat, grid.min_lon = box["south"], box["west"]
     grid.max_lat, grid.max_lon = box["north"], box["east"]
     grid.steps, grid.elevations = steps, elevations
+    grid.cover = None  # measured for the posts there were: cover.refresh asks for these
     db.commit()
     log.info("terrain.loaded", points=len(elevations), post_m=round(post_m(grid)),
              relief_m=round(max(elevations) - min(elevations)))

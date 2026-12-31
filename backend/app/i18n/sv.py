@@ -300,6 +300,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         " vänder nedåt när solen lämnar sluttningen. Tryck på ett pass för att se vart dess "
         "vittring går."
     ),
+    "thermal.estate.split": (
+        "Nere där du sitter följer luften inte prognosen överallt: på ungefär {pct} % av marken "
+        "går den sin egen väg, mest i dalarna, på sluttningarna och under träden. "
+        "Tryck på ett pass för att se vart dess vittring går."
+    ),
     "thermal.estate.swirls": (
         "Vinden bryter över de brantare åsarna och virvlar bakom dem: där kröker sig strecken. "
         "På ett sådant pass har vittringen ingen ren väg ut."
@@ -329,9 +334,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.lead.sheltered": (
         "Kall luft ligger här under prognosens vind och rinner mot {dir} i ~{speed} km/h{fall}"
     ),
-    "bedding.lead.bent": (
-        "Vind {dir} {speed} km/h här, så som terrängen formar den (prognos {forecast})"
-    ),
+    "bedding.lead.bent": "Vind {dir} {speed} km/h där du sitter (prognos {forecast})",
     "bedding.caveat.dusk": " Den vänder runt skymningen, så kontrollera på plats.",
     "bedding.caveat.dem": " Terrängmodellen ser sluttningen, inte din ravin.",
     "bedding.caveat.swirls": " Här bakom åsen virvlar den, så räkna med att den svänger.",

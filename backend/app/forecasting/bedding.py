@@ -43,6 +43,8 @@ from app.models import Zone
 # working figure, not a measurement: it varies with humidity, cover and the animal.
 # Deliberately generous, because the cost of a false "clean" is a burnt stand.
 SCENT_RANGE_M = 800.0
+# Where less of the wind than this reaches the seat it stands in a wood (airflow.near_ground).
+WOODED = 0.3
 
 # Bedding further than this from a stand is not what that stand is hunting, and
 # including it would make every stand look compromised from every wind.
@@ -64,25 +66,28 @@ def _zone_point(z: Zone) -> tuple[float, float] | None:
 
 
 def scent_geometry(speed_kmh: float, source: str, confidence: str | None = None,
-                   swirl_kmh: float = 0.0) -> dict:
+                   swirls: float = 0.0, *, left: float = 1.0) -> dict:
     """How far and how wide the plume reaches, given the air that is moving it.
 
     A fixed cone was drawn the same in a gale and a drift, which flattered both. Two
     honest dependencies:
 
     - **Range grows with speed.** Faster air pushes scent further before it dilutes
-      below the point a deer reacts to.
+      below the point a deer reacts to. The speed is the wind's above the brush
+      (`carries_kmh`): scent rises into it within a few tens of metres.
     - **Width grows with uncertainty.** A steady strong wind holds a tight line;
       light air wanders, and drainage meanders with the ground it is running over,
       so both deserve a wider cone than a confident forecast does. Where it swirls
-      (`swirl_kmh`, how much it swings behind a ridge) the cone takes in the swings.
+      (`swirls`, how much it swings behind a ridge, as a share of its speed there) the
+      cone takes in the swings.
+      In a wood, where little of the wind is `left`, it wanders between the trunks.
 
     Returned to the client as well as used for the hit test, so the shape drawn on
     the map is exactly the shape that was tested — a cone that looked narrower than
     the test would quietly excuse a stand the app had already condemned.
     """
     range_m = max(350.0, min(1100.0, 300.0 + speed_kmh * 40.0))
-    if source != "synoptic":
+    if source != "synoptic" or left < WOODED:
         half = 32.0          # slope air is light and wanders about its way
     elif speed_kmh >= 20:
         half = 16.0
@@ -93,8 +98,8 @@ def scent_geometry(speed_kmh: float, source: str, confidence: str | None = None,
     if confidence == "low":
         half += 8.0          # dusk reversal, or a regime still turning over
     half = min(half, 45.0)
-    if swirl_kmh > 0:
-        half = max(half, min(60.0, math.degrees(math.atan2(swirl_kmh, max(speed_kmh, 0.1)))))
+    if swirls > 0:
+        half = max(half, min(60.0, math.degrees(math.atan(swirls))))
     return {"range_m": round(range_m), "half_deg": round(half, 1)}
 
 
@@ -199,9 +204,12 @@ def stand_wind_report(
 
     eff_dir = float(reg["wind_dir_deg"])
     eff_speed = float(reg["wind_speed_kmh"])
+    carries = float(reg.get("carries_kmh", eff_speed))
     scent_bearing = (eff_dir + 180.0) % 360.0
     swirl = float(reg.get("swirl_kmh") or 0.0)
-    geom = scent_geometry(eff_speed, source, reg.get("confidence"), swirl)
+    geom = scent_geometry(carries, source, reg.get("confidence"),
+                          swirl / max(eff_speed, 0.1),
+                          left=reg.get("left", 1.0))
 
     air = thermal.estate_air(db, **tonight)
     hits, path = [], None
@@ -380,18 +388,19 @@ def safe_ground(
         here = thermal.calls(air, lats, lons)
         sources = [thermal.SOURCES[k] for k in here["source"]]
         bearings, sure = here["to_deg"], here["sure"]
-        speeds = np.round(here["speed_kmh"], 1)
-        swirls = np.where(here["swirls"], np.round(here["swirl_kmh"], 1), 0.0)
+        speeds, left = np.round(here["carries_kmh"], 1), np.round(here["left"], 2)
+        swirls = np.where(here["swirls"], np.round(here["swirl_kmh"], 1), 0.0
+                          ) / np.maximum(np.round(here["speed_kmh"], 1), 0.1)
     else:
         sources = [probe["source"]] * len(lats)
         bearings = np.full(len(lats), (float(probe["wind_dir_deg"]) + 180.0) % 360.0)
         speeds, sure = np.full(len(lats), float(probe["wind_speed_kmh"])), np.ones(len(lats), bool)
-        swirls = np.zeros(len(lats))
+        swirls, left = np.zeros(len(lats)), np.ones(len(lats))
     called = np.array([s != "unknown" for s in sources])
     if not called.any():
         return nothing
-    shapes = [scent_geometry(float(v), s, None if ok else "low", float(w))
-              for v, s, ok, w in zip(speeds, sources, sure, swirls, strict=True)]
+    shapes = [scent_geometry(float(v), s, None if ok else "low", float(w), left=float(k))
+              for v, s, ok, w, k in zip(speeds, sources, sure, swirls, left, strict=True)]
     ranges = np.array([g["range_m"] for g in shapes], dtype=float)
     halves = np.array([g["half_deg"] for g in shapes])
     # Further off than this is no decision about this bedding.

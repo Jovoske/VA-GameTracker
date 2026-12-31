@@ -298,6 +298,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "gira cuesta abajo cuando cada ladera pierde el sol. Toca un puesto para ver adónde va "
         "su olor."
     ),
+    "thermal.estate.split": (
+        "Abajo, donde te sientas, el aire no sigue en todas partes la previsión: en torno al "
+        "{pct} % del terreno va por su cuenta, sobre todo en los valles, en las laderas y bajo "
+        "los árboles. Toca un puesto para ver adónde va su olor."
+    ),
     "thermal.estate.swirls": (
         "El viento rompe sobre las crestas más empinadas y se arremolina detrás: ahí es donde "
         "se enroscan los trazos. En un puesto así el olor no tiene una salida limpia."
@@ -332,9 +337,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Bajo el viento de la previsión hay aquí aire frío, que baja hacia el {dir} a ~{speed} "
         "km/h{fall}"
     ),
-    "bedding.lead.bent": (
-        "Viento {dir} {speed} km/h aquí, tal como lo deja el terreno (previsión {forecast})"
-    ),
+    "bedding.lead.bent": "Viento {dir} {speed} km/h donde te sientas (previsión {forecast})",
     "bedding.caveat.dusk": " Se da la vuelta al anochecer, así que compruébalo sobre el terreno.",
     "bedding.caveat.dem": " El modelo del terreno ve la ladera, no tu barranco.",
     "bedding.caveat.swirls": (

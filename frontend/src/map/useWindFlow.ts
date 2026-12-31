@@ -44,8 +44,9 @@ const EDDY_PX = 74
 const TURN_S = .55
 const rad = (d: number) => d * Math.PI / 180
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
-/** Streak speed on the screen: a breath of slope air crawls, a gale runs. */
-const pxPerSecond = (kmh: number) => clamp(12 + kmh * 1.7, 12, 85)
+/** Streak speed on the screen: a breath of slope air crawls, a gale runs. This is the air
+ *  where people sit, seldom over 20 km/h. */
+const pxPerSecond = (kmh: number) => clamp(12 + kmh * 2.6, 12, 85)
 /** Slow smooth noise, 0 to 1. */
 const billow = (u: number) => .5 + .27 * Math.sin(u) + .15 * Math.sin(2.17 * u + 1.3) + .08 * Math.sin(4.3 * u + 4.1)
 

@@ -46,14 +46,14 @@ for (let row = 0; row < 10; row++) for (let col = 0; col < 12; col++) cells.push
   const wind = (status, extra) => ({ status, source: 'synoptic', scent_bearing: 90, speed_kmh: 14, range_m: 780, half_deg: 20, text: '', ...extra })
   const zone = (id, name, lon, lat, r) => ({ id, name, kind: 'bedding', polygon: { type: 'Polygon', coordinates: [[[lon - r, lat - r], [lon + r, lat - r], [lon + r, lat + r], [lon - r, lat + r], [lon - r, lat - r]]] } })
   const data = {
-    conditions: { wind_dir_deg: 270, wind_speed_kmh: 14, wind_at_local: '18:35' }, airflow: { source: 'synoptic', wind_dir_deg: 270, wind_speed_kmh: 14, text: 'Steady over the ridge.' },
+    conditions: { wind_dir_deg: 270, wind_speed_kmh: 14, wind_at_local: '18:35' }, airflow: { source: 'synoptic', wind_dir_deg: 270, wind_speed_kmh: 14, text: 'Steady over the ridge.' }, cover_known: true,
     zones: [zone('z1', 'Pine cover', -1.3550, 39.0980, .0016), zone('z2', 'Low scrub', -1.3600, 39.0850, .0016)],
     stands: [['s1', 'Charca', 39.0930, wind('clean')], ['s2', 'Encinar', 39.0980, wind('scent_carries', { hit_zones: [{ zone_id: 'z1' }] })]].map(([id, name, lat, w]) => ({ id, name, lat, lon: -1.3615, approaches: [], claimed_tonight: false, wind: w })),
     safe_ground: { status: 'ok', cells }, routes: [], scent_range_m: 400, terrain_loaded: true,
   }
   const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
   const errors = []
-  async function open(viewport, reducedMotion = 'no-preference') {
+  async function open(viewport, reducedMotion = 'no-preference', answer = data) {
     const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true, reducedMotion, serviceWorkers: 'block' })
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push(e.stack || e.message))
@@ -61,7 +61,7 @@ for (let row = 0; row < 10; row++) for (let col = 0; col < 12; col++) cells.push
     await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/, (r) => r.fulfill({ contentType: 'image/png', body: tile }))
     await page.route('**/api/**', (r) => {
       const path = new URL(r.request().url()).pathname
-      const json = path === '/api/map/tonight' ? data : path === '/api/map/cameras' ? [] : path === '/api/auth/me' ? { id: 'me', role: 'admin' } : undefined
+      const json = path === '/api/map/tonight' ? answer : path === '/api/map/cameras' ? [] : path === '/api/auth/me' ? { id: 'me', role: 'admin' } : undefined
       return json === undefined ? r.fulfill({ status: 404, json: { detail: 'Not Found' } }) : r.fulfill({ json })
     })
     await page.goto(base + '/map')
@@ -85,6 +85,23 @@ for (let row = 0; row < 10; row++) for (let col = 0; col < 12; col++) cells.push
     assert.ok(await page.getByText('Steady over the ridge.').isVisible() && (await box(page, '#map-wind-more')).h > 80)
     await bar.click(); await page.waitForTimeout(400)
     assert.ok((await box(page, '#map-wind-more')).h < 1 && !await page.getByText('Steady over the ridge.').isVisible())
+
+    // With the land known it has both speeds: down where you sit, and the forecast's.
+    const field = { south: 39.08, west: -1.38, north: 39.11, east: -1.34, rows: 2, cols: 2, e: [60, 60, 60, 60], n: [0, 0, 0, 0], s: [0, 0, 0, 0] }
+    const both = { ...data, wind_field: field, airflow: { ...data.airflow, ground_kmh: 6.4 } }, mixed = { ...both, cover_known: false, airflow: { ...both.airflow, split: true } }
+    const [low, tiny, flat] = await Promise.all([open({ width: 390, height: 844 }, 'reduce', both), open({ width: 320, height: 568 }, 'reduce', mixed), open({ width: 740, height: 360 }, 'reduce', both)])
+    const reads = async (p) => (await p.locator('.map-windbar').innerText()).replace(/\s+/g, ' ')
+    assert.match(await reads(low), /18:35 From the west Scent goes east 6 ?km\/h Ground Forecast 14/)
+    assert.match(await reads(tiny), /From the west Not everywhere 6 ?km\/h Ground Forecast 14/)
+    assert.ok((await box(low, '.map-windbar')).h < 90 && (await box(tiny, '.map-windbar')).h < 90 && (await box(flat, '.map-windbar')).h < 64, 'both speeds, and no taller for it')
+    for (const p of [low, tiny, flat]) {
+      const [reading, speeds] = await Promise.all(['.map-wind-reading', '.map-wind-both'].map((s) => box(p, s)))
+      assert.ok(apart(reading, speeds) && await p.evaluate(() => { const b = document.querySelector('.map-windbar'); return b.scrollWidth <= b.clientWidth }), `the words and the speeds side by side at ${p.viewportSize().width}`)
+    }
+    await low.locator('.map-windbar').click(); await low.getByText('The forecast’s 14 km/h is 10 m up.', { exact: false }).waitFor()
+    assert.ok(await low.getByText('as a laser measured them', { exact: false }).isVisible())
+    await tiny.locator('.map-windbar').click(); await tiny.getByText('all of it counts as brush', { exact: false }).waitFor()
+    for (const p of [low, tiny, flat]) await p.context().close()
 
     // Nothing over the map lies on anything else, on a small phone and on one on its side.
     for (const p of [page, small, side]) {

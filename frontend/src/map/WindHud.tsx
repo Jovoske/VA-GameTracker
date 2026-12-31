@@ -1,6 +1,7 @@
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { WindIcon } from '@phosphor-icons/react/dist/csr/Wind'
 import { useRef, type CSSProperties, type ReactNode } from 'react'
+import { t } from '../i18n/core'
 import { downwind } from './geometry'
 
 /** The same angle, reached the short way round: 350° to 10° is 20° on, not 340° back. */
@@ -14,7 +15,7 @@ const TICKS = Array.from({ length: 36 }, (_, i) => i * 10)
 const strength = (kmh: number) => [1, 6, 12, 20, 30].filter(limit => Math.round(kmh) >= limit).length
 
 /** The dial: its ring turns with the map, and the air streams across it the way it goes
- *  over the ground, as fast as it blows. The same pink as the wind on the map. */
+ *  over the ground, as fast as the forecast has it. The same pink as the wind on the map. */
 function Dial({ from, speed, bearing }: { from: number; speed: number; bearing: number }) {
   const ring = useShortWay(-bearing), air = useShortWay(downwind(from) - bearing)
   return <svg className="wind-dial" viewBox="0 0 64 64" aria-hidden="true" style={{ '--stream': `${Math.max(.7, 3.4 - speed * .085).toFixed(2)}s` } as CSSProperties}>
@@ -39,12 +40,16 @@ function Dial({ from, speed, bearing }: { from: number; speed: number; bearing: 
 
 /**
  * Tonight's wind as an instrument over the map: where it comes from, where scent goes,
- * how hard. A tap folds out what it is based on, in the same card.
+ * how hard up where forecasts are for and down where people sit. A tap folds out what it is
+ * based on, in the same card.
  */
-export default function WindHud({ from, speed, bearing, label, word, scent, open, onToggle, children }: {
+export default function WindHud({ from, speed, ground, bearing, label, word, scent, open, onToggle, children }: {
   /** Where it blows from; null when there is no call (too light, no forecast, not loaded). */
   from: number | null
+  /** The forecast's, 10 m up. */
   speed: number | null
+  /** What there is of it where people sit; null with no hill shape to work it out over. */
+  ground: number | null
   bearing: number
   label: string
   word: string
@@ -61,7 +66,10 @@ export default function WindHud({ from, speed, bearing, label, word, scent, open
         <strong>{word}</strong>
         {scent && <em>{scent}</em>}
       </span>
-      {speed != null && <span className="map-wind-speed">
+      {speed != null && ground != null ? <span className="map-wind-both">
+        <span className="map-wind-speed"><span className="map-wind-number"><strong>{Math.round(ground)}</strong><small>km/h</small></span><small>{t('mapPage.speedGround')}</small></span>
+        <span className="map-wind-aloft">{t('mapPage.speedForecast')} <b>{Math.round(speed)}</b></span>
+      </span> : speed != null && <span className="map-wind-speed">
         <span className="map-wind-number"><strong>{Math.round(speed)}</strong><small>km/h</small></span>
         <span className="map-wind-strength" aria-hidden="true">{[1, 2, 3, 4, 5].map(n => <i key={n} className={n <= strength(speed) ? 'is-on' : undefined} />)}</span>
       </span>}

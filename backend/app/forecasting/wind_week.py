@@ -124,7 +124,8 @@ def fingerprint(db: Session, stand_id) -> str:
     rows += [tuple(r) for r in db.execute(
         select(TerrainGrid.id, TerrainGrid.steps, TerrainGrid.min_lat, TerrainGrid.max_lat,
                TerrainGrid.min_lon, TerrainGrid.max_lon,
-               func.md5(cast(TerrainGrid.elevations, Text))))]
+               func.md5(cast(TerrainGrid.elevations, Text)),
+               func.md5(cast(TerrainGrid.cover, Text))))]
     return hashlib.sha1(repr(rows).encode()).hexdigest()
 
 
