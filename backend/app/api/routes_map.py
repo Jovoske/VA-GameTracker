@@ -403,7 +403,17 @@ def relief_picture(zoom: int, x: int, y: int, _: CurrentUser,
                    v: Annotated[str, Query(pattern="^[0-9a-f]{12}$")]) -> FileResponse:
     """One square of the LiDAR map (app.relief), `v` the drawing's version: it never
     changes, so a phone keeps it. Past the estate there is none."""
-    path = relief.picture(v, zoom, x, y)
+    return _for_good(relief.picture(v, zoom, x, y))
+
+
+@router.get("/relief/ground/{zoom}/{x}/{y}")
+def relief_shape(zoom: int, x: int, y: int, _: CurrentUser,
+                 v: Annotated[str, Query(pattern="^[0-9a-f]{12}$")]) -> FileResponse:
+    """One square of the land's heights, for the map in 3D (relief.shapes)."""
+    return _for_good(relief.shape(v, zoom, x, y))
+
+
+def _for_good(path) -> FileResponse:
     if not path.is_file():
         raise HTTPException(404)
     return FileResponse(path, media_type="image/webp",

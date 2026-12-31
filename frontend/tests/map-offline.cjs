@@ -54,7 +54,9 @@ const touches=(t,b)=>lonOf(t.x,t.z)<=b.east&&lonOf(t.x+1,t.z)>=b.west&&latOf(t.y
 const net={mode:'pass'};
 // The LiDAR map as our server has drawn it: not at all until section 6, whatever the backend
 // under this test has; and what was asked of it.
-const lidar={relief:null,asked:[]};
+const lidar={relief:null,asked:[],ground:[]};
+// The land's heights, for 3D: a plain 100 m up, a height written as a colour.
+const PLAIN=png(128,100,0);
 // Requests held open on a link that never answers (net.mode 'hang').
 const held=[];
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml'};
@@ -64,9 +66,9 @@ const server=http.createServer((req,res)=>{
  if(u.pathname.startsWith('/api/')){
   if(net.mode==='hang'){held.push(res);return}
   if(lidar.relief&&u.pathname.startsWith('/api/map/relief/')){
-   const [z,x,y]=u.pathname.split('/').slice(-3).map(Number);lidar.asked.push({z,x,y,v:u.searchParams.get('v'),auth:req.headers.authorization});
+   const [z,x,y]=u.pathname.split('/').slice(-3).map(Number),shape=u.pathname.includes('/ground/');(shape?lidar.ground:lidar.asked).push({z,x,y,v:u.searchParams.get('v'),auth:req.headers.authorization});
    if(!req.headers.authorization||u.searchParams.get('v')!==lidar.relief.version){res.writeHead(404);return res.end()}
-   res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=31536000, immutable'});return res.end(TILE);
+   res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=31536000, immutable'});return res.end(shape?PLAIN:TILE);
   }
   if(u.pathname==='/api/map/tonight'){
    return fetch(API+u.pathname,{headers:{Authorization:req.headers.authorization}}).then(async r=>{const d=await r.json();res.writeHead(r.status,{'Content-Type':'application/json'});res.end(JSON.stringify(r.ok?{...d,relief:lidar.relief}:d))}).catch(()=>{res.writeHead(502);res.end()});
@@ -307,7 +309,8 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
  //       with no signal, also when a newer drawing has been named since ──
  {
   const b=estate.box;lidar.relief={version:'a83ab8b125d9',box:{south:b.south-.02,west:b.west-.02,north:b.north+.02,east:b.east+.02},min_zoom:11,max_zoom:16,
-   far:{box:{south:b.south-.2,west:b.west-.25,north:b.north+.2,east:b.east+.25},min_zoom:8,max_zoom:12}};
+   far:{box:{south:b.south-.2,west:b.west-.25,north:b.north+.2,east:b.east+.25},min_zoom:8,max_zoom:12},
+   ground:{box:{south:b.south-.2,west:b.west-.25,north:b.north+.2,east:b.east+.25},min_zoom:8,max_zoom:13}};
   const c6=await context(admin);
   // The country's grey one is away all along: on the estate nobody misses it.
   await c6.route(/idee\.es/,r=>r.abort('internetdisconnected'));
@@ -323,12 +326,17 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
   await p6.waitForFunction(()=>/^Estate map saved on this phone/.test(document.querySelector('.msheet-offline .msheet-status')?.textContent||''),null,{timeout:120000,polling:250});
   assert.ok(lidar.asked.length>20&&lidar.asked.every(t=>t.auth&&t.v==='a83ab8b125d9'&&t.z>=11&&t.z<=16&&touches(t,b)),`its own squares, of the estate (${lidar.asked.length})`);
   assert.equal(tiles.filter(u=>/idee|ign\.es/.test(u)).length,0,'and nobody else’s');
+  assert.ok(lidar.ground.length>5&&lidar.ground.every(t=>t.auth&&t.z>=8&&t.z<=13&&touches(t,b)),`and the hills for 3D (${lidar.ground.length})`);
   await signal(c6,false);
   await p6.goto(base+'/map').catch(()=>{});await p6.locator('.map-pin').first().waitFor({timeout:20000});await p6.waitForTimeout(2500);
   const there=await painted(p6);assert.ok(there>.95,`with no signal the LiDAR map shows (${Math.round(there*100)}% of the map)`);
   assert.doesNotMatch(await notices(p6),/didn’t load|needs signal|isn’t saved/);
   const t=lidar.asked[0],newer=await p6.evaluate(async u=>(await fetch(u)).status,`/api/map/relief/${t.z}/${t.x}/${t.y}?v=b00000000001`);
   assert.equal(newer,200,'an earlier drawing is still the ground');
+  // In 3D there as well: the hills are on the phone.
+  const h=lidar.ground.at(-1);assert.equal(await p6.evaluate(async u=>(await fetch(u)).status,`/api/map/relief/ground/${h.z}/${h.x}/${h.y}?v=a83ab8b125d9`),200);
+  await p6.getByRole('button',{name:'See the hills in 3D'}).click();await p6.waitForTimeout(2500);
+  assert.ok(await painted(p6)>.6,'leaning, with no signal, the map is there');assert.doesNotMatch(await notices(p6),/didn’t load|needs signal|isn’t saved/);
   await signal(c6,true);await c6.close();lidar.relief=null;
  }
  assert.deepEqual(errors,[]);

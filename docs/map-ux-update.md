@@ -171,6 +171,17 @@ A fourth map type, **LiDAR**: the bare ground as a laser measured it from the ai
 - **With no signal.** "Download the estate for offline" can save it once it is drawn (zooms 11 to 16). The box it saves may be 20 km a side (it was 15). A drawing saved before a newer one still shows: it is the same ground.
 - Checks: `backend/tests/test_relief.py`, `backend/tests/test_mend.py`, `frontend/tests/map-lidar.cjs`, `frontend/tests/map-offline.cjs`.
 
+## December 2026: the map in 3D
+
+Two fingers up the screen lean the map back and its hills stand up; two fingers held still do it too, and so does **3D** over the zoom buttons, for a glove or one hand (`frontend/src/map/useTilt.ts`).
+
+- **The hills rise as it leans** and are gone when it lies flat, so nothing jumps either way. Nearly flat goes flat. They stand 1.35 times as high as they are: seen from this far up, hills at their own height look flat. While the map is flat none of it runs, for the battery.
+- **On every map type.** The picture, bedding, paths and pins lie on the land. So do the wind and the scent: they are drawn on their own canvas and put on the ground by the same eye (`put` in `useWindFlow.ts`), dimmed behind a hill. The scale is hidden: on a leaning map near and far have none in common.
+- **The heights** come from our server (`relief.shapes`, `GET /map/relief/ground/{zoom}/{x}/{y}?v=`): 15 m apart, as pictures whose colours are the numbers, some 30 kB each and 10 MB in all for an estate of 17 by 16 km. They are the mended ones. A LiDAR map drawn before there were any gets them at the next routine fetch, without being drawn again. Until then there is no 3D button and two fingers do nothing new.
+- **With no signal.** "Download the estate for offline" saves the estate's hills with whichever map type is chosen.
+- **From straight above** for putting down a stand, moving a pin or drawing bedding: the map lies flat, and stays so until that is done.
+- Checks: `frontend/tests/map-3d.cjs`, `frontend/tests/map-offline.cjs`, `backend/tests/test_relief.py`.
+
 ## December 2026: the ground and the controls over it
 
 - **Wind bar** (`map/WindHud.tsx`). It floats on the map as dark glass, so the map gets its strip of the screen back. The dial's ring turns with the map and the air streams across it the way it blows, as fast as it blows. It has two speeds: the big one is the wind where you sit ("Ground"), which the streaks, the plumes and the stands go by, and under it the forecast's, 10 m up. Where much of the land goes another way than the forecast it says "Not everywhere" instead of where scent goes. A tap folds the reasons out of the same card. No forecast, or air too light to call: a plain wind mark, no arrow.

@@ -107,6 +107,10 @@
 .map-fab-stack .map-fab + .map-fab::before { content: ''; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--glass-line); }
 .map-fab-stack .map-fab:not(:disabled):active { transform: none; background: rgb(255 255 255 / .1); }
 .map-fab-stack .map-fab:not(:disabled):active > svg { transform: scale(.82); transition-duration: 80ms; }
+/* Near is not as far as far away on a leaning map: no one scale is right for it. */
+.map-stage[data-tilted] .map-scale { visibility: hidden; }
+.map-fab--3d { font: 700 15px/1 var(--font); letter-spacing: .02em; }
+.map-fab-stack .map-fab--3d[aria-pressed='true'] { background: none; box-shadow: none; color: var(--accent); }
 .map-fab-stack .map-fab:focus-visible { outline-offset: -4px; border-radius: 22px; }
 /* You on the map: the sight, and in or out on you above it. It grows out of the one button
    that was there. The sight is lit while the map is on you. */

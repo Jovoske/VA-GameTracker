@@ -230,6 +230,63 @@ def test_the_land_round_the_estate_is_drawn_with_it(db_session, estate, monkeypa
     assert colour(12, far["north"] - 0.001, LON)[3] < 60, "but one far out, and a soft one"
 
 
+def _read(im: Image.Image) -> np.ndarray:
+    """A picture of heights back as metres, the way the map does it."""
+    return np.asarray(im.convert("RGB")).astype(float) @ np.array([256, 1, 1 / 256]) - 32768
+
+
+def test_the_heights_for_3d_are_the_lands_own_over_its_lowest_spot(monkeypatch):
+    monkeypatch.setattr(relief, "FAR_FADE_M", 300.0)
+    n = 600
+    x0, y0 = int(relief._x(LON, 12)) - n // 2, int(relief._y(LAT, 12)) - n // 2
+    rows = np.arange(n)[:, None]
+    z = (500 + 0.3 * rows + 40 * np.sin(np.arange(n) / 30)[None, :]).astype(np.float32)
+    made = {(zoom, x, y): _read(im) for zoom, x, y, im in relief.shapes(z, x0, y0, LAT)}
+    assert {k[0] for k in made} == set(range(8, 14))
+    # Every post of the closest zoom, where the land is away from its edge.
+    seen = 0
+    for (zoom, x, y), a in made.items():
+        if zoom != 13:
+            continue
+        assert a.shape == (256, 256) and a.min() >= 0
+        for i in range(0, 256, 15):
+            for j in range(0, 256, 15):
+                r, c = y * 256 + i - y0, x * 256 + j - x0
+                if 60 < r < n - 60 and 60 < c < n - 60:
+                    seen += 1
+                    assert a[i, j] == pytest.approx(z[r, c] - z.min(), abs=0.13)
+                elif not (0 <= r < n and 0 <= c < n):
+                    assert a[i, j] == 0, "past the land there is nothing"
+    assert seen > 300
+    # At its edge it comes down to that, instead of ending in a cliff.
+    whole = {k: a for k, a in made.items() if k[0] == 13}
+    edge = max(a[i, x0 - k[1] * 256] for k, a in whole.items() if k[1] == x0 // 256
+               for i in range(256))
+    assert edge < 1
+
+
+@requires_db
+def test_a_drawing_from_before_3d_gets_its_heights_without_being_drawn_again(
+        db_session, estate, monkeypatch):
+    asked = _heights(monkeypatch, slope)
+    relief.refresh(db_session, LAT, LON)
+    whole = relief.info(db_session)
+    assert whole["ground"] == {"box": whole["far"]["box"], "min_zoom": 8, "max_zoom": 13}
+    x, y = (int(f(v, 12) // 256) for f, v in ((relief._x, LON), (relief._y, LAT)))
+    with Image.open(relief.shape(whole["version"], 13, x, y)) as im:
+        assert _read(im).max() > 100
+    # As the version before this one left it.
+    row = db_session.get(AppSetting, relief.KEY)
+    row.value = {k: v for k, v in row.value.items() if k != "ground"}
+    db_session.commit()
+    relief.shutil.rmtree(relief.folder(whole["version"]) / "ground")
+    asked.clear()
+    assert relief.refresh(db_session, LAT, LON) is True and asked == [], "the same day, at once"
+    assert relief.info(db_session) == whole
+    assert relief.shape(whole["version"], 13, x, y).is_file()
+    assert relief.refresh(db_session, LAT, LON) is False
+
+
 @requires_db
 def test_the_mistakes_in_the_heights_are_not_drawn(db_session, estate, monkeypatch):
     def pit(lon, lat):
@@ -319,6 +376,13 @@ def test_the_map_gets_it_and_only_for_somebody_signed_in(db_session, estate, mon
         assert got.status_code == 200 and got.headers["content-type"] == "image/webp"
         assert "immutable" in got.headers["cache-control"]
         assert Image.open(io.BytesIO(got.content)).size == (512, 512)
+        # And the land's heights, for the map in 3D, the same way.
+        g = f"/api/map/relief/ground/13/{x}/{y}"
+        assert client.get(f"{g}?v={told['version']}").status_code in (401, 403)
+        got = client.get(f"{g}?v={told['version']}", headers=me)
+        assert got.status_code == 200 and "immutable" in got.headers["cache-control"]
+        assert Image.open(io.BytesIO(got.content)).size == (256, 256)
+        assert client.get(f"{g}?v=000000000000", headers=me).status_code == 404
         # Past the estate, an older drawing, and nothing that is not one.
         assert client.get(f"/api/map/relief/13/0/0?v={told['version']}",
                           headers=me).status_code == 404

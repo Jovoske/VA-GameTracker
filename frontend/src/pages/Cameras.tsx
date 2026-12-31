@@ -17,7 +17,7 @@ import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type Failure, type Got, ageLabel, api, getFresh, noAnswerWords, peek, peekMe, plainWords, thumbUrl, whoAmI } from '../api'
+import { type Failure, type Got, ageLabel, api, getFresh, noAnswer, noAnswerWords, peek, peekMe, plainWords, thumbUrl, whoAmI } from '../api'
 import PhotoLightbox, { type LightboxPhoto, morePhotosFailed } from '../components/PhotoLightbox'
 import SwitchRow from '../components/SwitchRow'
 import { NoteMark } from '../components/WorthALook'
@@ -747,7 +747,13 @@ export default function Cameras() {
       setCameras(cams)
       setSavedCopy(got.stale ? got : null)
       setErr('')
-      await Promise.all(cams.map((c) => loadImages(c.id)))
+      try {
+        await Promise.all(cams.map((c) => loadImages(c.id)))
+      } catch (e) {
+        // Of the saved list the line above it says there is no signal. "Cameras did not
+        // load" over the cameras would be wrong: only photos not seen before are missing.
+        if (!got.stale || !noAnswer(e)) throw e
+      }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setErr((e as Error).message)
     } finally {
