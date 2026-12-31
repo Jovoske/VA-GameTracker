@@ -94,6 +94,8 @@ const assert=require('node:assert/strict');
  signal=true;await page.getByRole('button',{name:'Shot',exact:true}).click();
  await page.getByText('Saved: shot').waitFor();
  await until(async()=>find('a').outcome==='shot'&&!(await queue()),'shot sent, queue empty');
+ assert.ok(await page.getByText('Saved: shot').isVisible(),'the answer to the tap stays long enough to read');
+ await page.getByText(/^Signal’s back/).waitFor();
  await page.getByRole('button',{name:/^Saw animals/}).click();await page.getByText('Still saved: shot').waitFor();
  assert.equal(find('a').outcome,'shot','a lower tap never lowers the report');
  const end=page.getByRole('button',{name:'End sit'});await end.click();await end.click({force:true,timeout:500}).catch(()=>{});

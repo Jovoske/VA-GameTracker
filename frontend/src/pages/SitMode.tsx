@@ -116,6 +116,9 @@ export default function SitMode() {
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
   const flashTimer = useRef<number | null>(null)
+  // "Signal's back", waiting for a tap's own answer to have been read. The tap that finds
+  // the signal brings both within a hundredth of a second, and "Saved: shot" was never seen.
+  const flashNext = useRef<[string, number] | null>(null)
   const pendingRef = useRef(pending)
   pendingRef.current = pending
   // The best report so far, from the server, the phone and this visit's taps.
@@ -127,7 +130,13 @@ export default function SitMode() {
   function say(message: string, ms = 2500) {
     setFlash(message)
     if (flashTimer.current) window.clearTimeout(flashTimer.current)
-    flashTimer.current = window.setTimeout(() => setFlash(''), ms)
+    flashTimer.current = window.setTimeout(() => {
+      flashTimer.current = null
+      const next = flashNext.current
+      flashNext.current = null
+      if (next) say(...next)
+      else setFlash('')
+    }, ms)
   }
   const know = (s: Sit | null) => {
     if (s && rank(s.outcome) > rank(best.current)) best.current = s.outcome
@@ -154,6 +163,9 @@ export default function SitMode() {
       ctl.abort()
       clearInterval(t)
       if (flashTimer.current) window.clearTimeout(flashTimer.current)
+      flashTimer.current = null
+      flashNext.current = null
+      setFlash('')
     }
   }, [sitId])
 
@@ -224,7 +236,11 @@ export default function SitMode() {
     if (!sitId) return
     const off = onSitSync((r) => {
       const left = pendingFor(sitId)
-      if (pendingRef.current && !left && r.sent > 0) say(r.reports > 0 ? t('sit.backSent') : t('sit.back'), 3500)
+      if (pendingRef.current && !left && r.sent > 0) {
+        const back: [string, number] = [r.reports > 0 ? t('sit.backSent') : t('sit.back'), 3500]
+        if (flashTimer.current) flashNext.current = back
+        else say(...back)
+      }
       setPending(!!left?.waiting)
     })
     void flushSits()
