@@ -81,7 +81,7 @@ def spawned(monkeypatch, tmp_path):
 def no_elevation_service(monkeypatch):
     """No test downloads the hill shape, what stands on it or the LiDAR map's heights: the
     IGN has nothing for it, unless it says so."""
-    from app import cover, relief, terrain
+    from app import cover, mend, relief, terrain
 
     def nothing(*box):
         raise LookupError("no elevation service in a test")
@@ -89,6 +89,8 @@ def no_elevation_service(monkeypatch):
     monkeypatch.setattr(terrain, "_from_ign", nothing)
     monkeypatch.setattr(cover, "_ask", nothing)
     monkeypatch.setattr(relief, "_ask", nothing)
+    monkeypatch.setattr(terrain, "ign_25", nothing)
+    monkeypatch.setattr(mend, "elsewhere", nothing)
 
 
 @pytest.fixture(autouse=True)

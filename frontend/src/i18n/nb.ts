@@ -1477,7 +1477,7 @@ const nb: Dict = {
   'base.aerial': 'Flyfoto',
   'base.topo': 'Topografisk',
   'base.lidar': 'LiDAR',
-  'base.lidarNote': 'Den bare bakken, målt fra lufta med laser og tegnet uten trærne: stier, kløfter, terrasser og murer. Høydekurver hver tiende meter når du zoomer inn.',
+  'base.lidarNote': 'Den bare bakken, målt fra lufta med laser og tegnet uten trærne: stier, kløfter, terrasser og murer. Høydekurver hver tiende meter når du zoomer inn. Høydedata: IGN og EU-DEM (Copernicus).',
   'base.world': 'Flyfoto (verden)',
   'pin.camera': 'Kamera: {name}',
   'pin.cameraNew': { one: 'Kamera: {name}, {n} nytt bilde', other: 'Kamera: {name}, {n} nye bilder' },

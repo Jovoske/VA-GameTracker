@@ -1477,7 +1477,7 @@ const sv: Dict = {
   'base.aerial': 'Flygfoto',
   'base.topo': 'Terräng',
   'base.lidar': 'LiDAR',
-  'base.lidarNote': 'Den bara marken, mätt från luften med laser och ritad utan träden: stigar, raviner, terrasser och murar. Höjdkurvor var tionde meter när du zoomar in.',
+  'base.lidarNote': 'Den bara marken, mätt från luften med laser och ritad utan träden: stigar, raviner, terrasser och murar. Höjdkurvor var tionde meter när du zoomar in. Höjddata: IGN och EU-DEM (Copernicus).',
   'base.world': 'Flygfoto (världen)',
   'pin.camera': 'Kamera: {name}',
   'pin.cameraNew': { one: 'Kamera: {name}, {n} ny bild', other: 'Kamera: {name}, {n} nya bilder' },

@@ -1,6 +1,7 @@
 // The LiDAR map (map/basemaps.ts): the estate's own drawing from our server on the
 // country's grey one, chosen in the Map sheet and remembered; asked for with the sign-in,
-// which goes to nobody else; a new drawing taken up at once; its trouble told only where it
+// which goes to nobody else; a new drawing taken up at once; the land round the estate drawn
+// with it further out and stretched under it closer in; its trouble told only where it
 // shows; and before the server has drawn it, the country's alone.
 const assert = require('node:assert/strict')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -40,7 +41,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
     return { page, net }
   }
   const seen = (page) => page.evaluate(() => Object.fromEntries(['base-aerial', 'base-lidar', 'relief'].map((l) => [l, window.__gsMap.getLayer(l) ? window.__gsMap.getLayoutProperty(l, 'visibility') : null])))
-  const settled = (page) => page.waitForFunction(() => window.__gsMap.areTilesLoaded(), null, { timeout: 20000 })
+  // Two frames first: a layer just shown has asked for nothing yet, and so has "all it asked for".
+  const settled = async (page) => {
+    await page.evaluate(() => new Promise((done) => { window.__gsMap.triggerRepaint(); requestAnimationFrame(() => requestAnimationFrame(done)) }))
+    await page.waitForFunction(() => window.__gsMap.areTilesLoaded(), null, { timeout: 20000 })
+  }
   const notices = (page) => page.locator('.map-notices').innerText().catch(() => '')
   try {
     // On the aerial nothing of it is asked for. Chosen, it is the map, under the sign-in.
@@ -69,6 +74,30 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
     assert.equal((await seen(page)).relief, 'visible')
     assert.ok(net.ours.filter((q) => q.v === 'b00000000001').length > 3)
     await page.context().close()
+
+    // With the land round it drawn too: one picture of both further out, the estate's own
+    // on that one closer in, and past the estate the land round it still, never the edge
+    // of a square.
+    const far = { box: { south: 38.89, west: -1.62, north: 39.3, east: -1.1 }, min_zoom: 8, max_zoom: 12 }
+    const wide = await open(tonight({ ...relief('c00000000001'), far }), { chosen: 'lidar' })
+    const look = async (zoom, lng = -1.36, lat = 39.095) => {
+      wide.net.ours.length = 0
+      await wide.page.evaluate((v) => window.__gsMap.jumpTo(v), { zoom, center: [lng, lat] }); await wide.page.waitForTimeout(400); await settled(wide.page)
+      return [...new Set(wide.net.ours.map((q) => +q.at.split('/')[0]))].sort((a, b) => a - b)
+    }
+    const layers = await wide.page.evaluate(() => window.__gsMap.getStyle().layers.map((l) => l.id))
+    assert.ok(layers.indexOf('base-lidar') < layers.indexOf('relief-far') && layers.indexOf('relief-far') < layers.indexOf('relief') && layers.indexOf('relief') < layers.indexOf('catastro'))
+    assert.deepEqual(await look(9), [10], 'further out, one picture')
+    assert.ok((await look(14.6)).includes(16), 'close in, the estate’s own')
+    assert.ok((await look(15, -1.2)).every((z) => z <= 12), 'past it, the land round it, stretched')
+    assert.ok(wide.net.ours.every((q) => q.auth === 'Bearer map-lidar-fixture'))
+    // Another map type puts both away, and both come back.
+    const both = () => wide.page.evaluate(() => ['relief-far', 'relief'].map((l) => window.__gsMap.getLayoutProperty(l, 'visibility')))
+    await wide.page.getByRole('button', { name: 'Map type, layers and tools' }).click()
+    const kinds = wide.page.getByRole('radiogroup', { name: 'Map type', exact: true }).getByRole('radio')
+    await kinds.nth(0).click(); await wide.page.waitForFunction(() => window.__gsMap.getLayoutProperty('relief', 'visibility') === 'none'); assert.deepEqual(await both(), ['none', 'none'])
+    await kinds.nth(2).click(); await wide.page.waitForFunction(() => window.__gsMap.getLayoutProperty('relief', 'visibility') === 'visible'); assert.deepEqual(await both(), ['visible', 'visible'])
+    await wide.page.context().close()
 
     // The country's picture away: no word of it on the estate, which has its own.
     const near = await open(tonight(relief('a83ab8b125d9')), { chosen: 'lidar', down: { country: true } })

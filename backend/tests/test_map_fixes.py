@@ -491,8 +491,8 @@ def test_retired_and_disconnected_cameras_are_not_on_the_estate(client, db_sessi
 
 
 def test_a_box_too_wide_is_cut_round_the_stands_not_its_middle(db_session, estate):
-    """Cameras within reach east of the stands make the hill shape's box wider than
-    12 km: the cut keeps the stands (with their margin) and loses the far east."""
+    """Cameras within reach east of the stands make a box wider than it may be: the cut
+    keeps the stands (with their margin) and loses the far east."""
     lat = CENTRE[0]
     west, east = CENTRE[1] - 2000 * EAST_M, CENTRE[1] + 2000 * EAST_M
     db_session.add_all([Stand(estate_id=estate.id, name="W", lat=lat, lon=west),
@@ -501,9 +501,8 @@ def test_a_box_too_wide_is_cut_round_the_stands_not_its_middle(db_session, estat
         db_session.add(Camera(estate_id=estate.id, name=f"Far east {i}", lat=lat + dy / 111_320,
                               lon=east + 7900 * EAST_M))
     db_session.commit()
-    box = estate_area.terrain_box(db_session, *CENTRE, terrain.BOX_KM * 1000,
-                                  terrain.MAX_BOX_KM * 1000)
+    box = estate_area.terrain_box(db_session, *CENTRE, terrain.BOX_KM * 1000, 12_000)
     ew, _ = estate_area.side_m(box)
-    assert ew == pytest.approx(terrain.MAX_BOX_KM * 1000, rel=0.01), "cut to 12 km"
+    assert ew == pytest.approx(12_000, rel=0.01), "cut to 12 km"
     for lon in (west, east):
         assert _inside(box, lat, lon, margin_m=900), (box, lon)

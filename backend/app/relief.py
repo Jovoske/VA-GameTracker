@@ -12,17 +12,23 @@ stand out), a colour for the height, and contour lines.
   and again only when the ground it should cover has grown or the recipe has changed. A
   phone then loads plain pictures.
 - **Twice as sharp as they are shown** (512 pixels for a 256 square), for a phone's screen.
-- **Soft at the edge.** Past the estate the map shows the IGN's own LiDAR picture, which
-  covers the country; ours fades into it.
+- **It goes on past the estate** (`far`), FAR_M every way, from the IGN's heights 25 m apart
+  and in the same light and colours: enough for the lie of the land, soft when you go in
+  close. Past that the map shows the IGN's own LiDAR picture, which covers the country.
+- **In pieces**, each knowing the ground a little past it: a large estate is some 300 million
+  pixels at the closest zoom, which no server should hold at once.
+- **Put right.** Where the IGN's heights are wrong (app/mend.py) it draws the better ones.
 """
 from __future__ import annotations
 
 import hashlib
 import math
+import os
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -30,26 +36,33 @@ import numpy as np
 from PIL import Image
 from sqlalchemy.orm import Session
 
+from app import mend, terrain
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.estate_area import side_m, terrain_box
+from app.estate_area import reaches, side_m
 from app.models import AppSetting
-from app.terrain import BOX_KM, IGN_API, IGN_BOX, MAX_BOX_KM, _age_s, _arc_grid
+from app.terrain import IGN_API, IGN_BOX, _age_s, _arc_grid
 
 log = get_logger(__name__)
 
 MODEL = "Elevacion4258_2"
 # Told apart from the last drawing by this: raise it when the drawing changes.
-RECIPE = 1
+RECIPE = 2
 KEY = "relief"
 TRY_EVERY = timedelta(hours=20)
 
 SIDE = 512                    # pixels of a square's picture
 MIN_ZOOM, MAX_ZOOM = 11, 16   # at 512 pixels, 16 is finer than the heights: 0.9 m
 HEIGHTS_ZOOM = 15             # whose pixels are nearest the heights' own 2 m
-# One request's worth of ground: some 1.0 by 1.0 km, 840 kB of numbers.
-ASK_LAT, ASK_LON = 0.009, 0.0116
-FADE_M = 140.0
+# One request's worth of ground: some 2.0 by 2.0 km, 3.4 MB of numbers.
+ASK_LAT, ASK_LON = 0.018, 0.0232
+FADE_M = 250.0
+# The land round it: these zooms are drawn for all of it at once, the estate included, and
+# the closer ones for the estate alone.
+FAR_M = 20_000.0
+FAR_MIN_ZOOM, FAR_ZOOM = 8, 12
+FAR_ASK = 0.2                 # degrees a request, some 8 MB
+FAR_FADE_M = 4_000.0
 
 # ── the look ──
 # Low ground to high: the app's own greens, up to dry grass and limestone.
@@ -61,9 +74,9 @@ SUN_HEIGHT = 40.0
 LOOKS = (1, 2, 3, 5, 8, 12, 18)
 # Small shapes are drawn out by this much, close enough in to be told from noise.
 NEAR_M, FINE = 6.0, {14: 0.10, 15: 0.17, 16: 0.20}
-CONTOUR_M = {11: 100, 12: 50, 13: 50, 14: 20, 15: 10, 16: 10}
-# Drawn a piece at a time, each knowing the ground this far past it.
-PIECE, MARGIN = 1024, 32
+CONTOUR_M = {8: 500, 9: 500, 10: 200, 11: 100, 12: 50, 13: 50, 14: 20, 15: 10, 16: 10}
+# Drawn so many squares each way at a time, each piece knowing the ground this far past it.
+PIECE, MARGIN = 2, 32
 
 
 # ── places on the map's grid ─────────────────────────────────────────────────
@@ -220,57 +233,143 @@ def _paint(z: np.ndarray, cell: float, low: float, high: float, zoom: int) -> np
     return np.clip(rgb * (1.0 - lines) + np.array((24, 26, 20), np.float32) * lines, 0, 255)
 
 
-def _at_zoom(z: np.ndarray, x0: int, y0: int, zoom: int) -> tuple[np.ndarray, int, int]:
-    """The ground on another zoom's pixels: averaged further out, drawn finer closer in."""
-    if zoom == HEIGHTS_ZOOM:
-        return z, x0, y0
-    if zoom > HEIGHTS_ZOOM:
-        n = 2 ** (zoom - HEIGHTS_ZOOM)
-        size = (z.shape[1] * n, z.shape[0] * n)
-        # In three: a smooth surface between heights, or each would show as a facet.
-        return (np.asarray(Image.fromarray(z).resize(size, Image.Resampling.BICUBIC)),
-                x0 * n, y0 * n)
-    n = 2 ** (HEIGHTS_ZOOM - zoom)
-    cx, cy = -x0 % n, -y0 % n                 # to its first whole pixel
+def _half(z: np.ndarray, x0: int, y0: int) -> tuple[np.ndarray, int, int]:
+    """The ground one zoom further out: every four pixels averaged, from the first whole
+    pixel there."""
+    cx, cy = x0 % 2, y0 % 2
     z = z[cy:, cx:]
-    z = z[:z.shape[0] // n * n, :z.shape[1] // n * n]
-    return (z.reshape(z.shape[0] // n, n, z.shape[1] // n, n).mean(axis=(1, 3)),
-            (x0 + cx) // n, (y0 + cy) // n)
+    z = z[:z.shape[0] // 2 * 2, :z.shape[1] // 2 * 2]
+    return ((z[::2, ::2] + z[1::2, ::2] + z[::2, 1::2] + z[1::2, 1::2]) / 4,
+            (x0 + cx) // 2, (y0 + cy) // 2)
+
+
+def _window(z: np.ndarray, finer: int, top: int, bottom: int, left: int, right: int
+            ) -> np.ndarray:
+    """Rows top to bottom and columns left to right of the ground drawn `finer` times finer
+    than it is known: a smooth surface between heights, or each would show as a facet."""
+    if finer == 1:
+        return z[top:bottom, left:right]
+    room = 4
+    a, b = max(0, top // finer - room), max(0, left // finer - room)
+    part = z[a:-(-bottom // finer) + room, b:-(-right // finer) + room]
+    part = np.asarray(Image.fromarray(part).resize(
+        (part.shape[1] * finer, part.shape[0] * finer), Image.Resampling.BICUBIC))
+    return part[top - a * finer:bottom - a * finer, left - b * finer:right - b * finer]
+
+
+def _colours(z: np.ndarray) -> tuple[float, float]:
+    """The heights the first and the last colour stand for."""
+    low, high = np.percentile(z[::4, ::4], (1.0, 99.5))
+    return float(low), float(high)
+
+
+def _pieces(z: np.ndarray, x0: int, y0: int, known: int, zooms: range, lat: float,
+            colours: tuple[float, float], fade_m: float
+            ) -> Iterator[Callable[[], list[tuple[int, int, int, Image.Image]]]]:
+    """The work of drawing this ground, whose pixels are those of zoom `known`, at these
+    zooms: each piece of it can be done on its own, and gives (zoom, column, row, picture)
+    of the squares it has some ground in."""
+    at, gx, gy = known, x0, y0
+    for zoom in sorted(zooms, reverse=True):
+        while at > zoom:
+            (z, gx, gy), at = _half(z, gx, gy), at - 1
+        finer = 2 ** (zoom - at)
+        left, top = gx * finer, gy * finer
+        rows, cols = z.shape[0] * finer, z.shape[1] * finer
+        cell = _pixel_m(lat, zoom)
+        # The laser's own roughness, a hand high, is not the ground's. Averaged, it is gone.
+        rough = 0.6 * finer if zoom >= known else 0.0
+
+        def draw(ty: int, tx: int, z=z, zoom=zoom, finer=finer, left=left, top=top, rows=rows,
+                 cols=cols, cell=cell, rough=rough) -> list[tuple[int, int, int, Image.Image]]:
+            i0, i1 = max(0, ty * SIDE - top), min(rows, (ty + PIECE) * SIDE - top)
+            j0, j1 = max(0, tx * SIDE - left), min(cols, (tx + PIECE) * SIDE - left)
+            a, b = max(0, i0 - MARGIN), max(0, j0 - MARGIN)
+            g = _window(z, finer, a, min(rows, i1 + MARGIN), b, min(cols, j1 + MARGIN))
+            if rough:
+                g = _soft(g, rough)
+            rgb = _paint(g, cell, *colours, zoom)[i0 - a:i1 - a, j0 - b:j1 - b]
+            # How far in from the nearest edge, as a share of the fade.
+            i, j = np.arange(i0, i1), np.arange(j0, j1)
+            away = np.minimum.outer(np.minimum(i, rows - 1 - i), np.minimum(j, cols - 1 - j))
+            solid = np.clip(away * cell / fade_m, 0.0, 1.0)
+            solid = 255 * solid * solid * (3 - 2 * solid)
+            whole = np.dstack([rgb, solid]).astype(np.uint8)
+            made = []
+            for y in range(ty, ty + PIECE):
+                for x in range(tx, tx + PIECE):
+                    i, j = y * SIDE - top - i0, x * SIDE - left - j0
+                    part = whole[max(0, i):max(0, i + SIDE), max(0, j):max(0, j + SIDE)]
+                    if not part.size:
+                        continue
+                    square = np.zeros((SIDE, SIDE, 4), dtype=np.uint8)
+                    square[max(0, -i):max(0, -i) + part.shape[0],
+                           max(0, -j):max(0, -j) + part.shape[1]] = part
+                    made.append((zoom, x, y, Image.fromarray(square, "RGBA")))
+            return made
+
+        for ty in range(top // SIDE, (top + rows - 1) // SIDE + 1, PIECE):
+            for tx in range(left // SIDE, (left + cols - 1) // SIDE + 1, PIECE):
+                yield partial(draw, ty, tx)
 
 
 def pictures(z: np.ndarray, x0: int, y0: int, lat: float,
-             zooms: range = range(MIN_ZOOM, MAX_ZOOM + 1)
+             zooms: range = range(MIN_ZOOM, MAX_ZOOM + 1), known: int = HEIGHTS_ZOOM
              ) -> Iterator[tuple[int, int, int, Image.Image]]:
     """(zoom, column, row, picture) of every square that has some of this ground."""
-    low, high = (float(v) for v in np.percentile(z, (1.0, 99.5)))
-    # The laser's own roughness, a hand high, is not the ground's.
-    z = _soft(z, 0.6)
-    for zoom in zooms:
-        g, gx, gy = _at_zoom(z, x0, y0, zoom)
-        cell = _pixel_m(lat, zoom)
-        rows, cols = g.shape
-        rgb = np.zeros((rows, cols, 3), dtype=np.uint8)
-        for i in range(0, rows, PIECE):
-            for j in range(0, cols, PIECE):
-                a, b = max(0, i - MARGIN), max(0, j - MARGIN)
-                piece = _paint(g[a:i + PIECE + MARGIN, b:j + PIECE + MARGIN], cell, low, high,
-                               zoom)
-                piece = piece[i - a:i - a + PIECE, j - b:j - b + PIECE]
-                rgb[i:i + PIECE, j:j + PIECE] = piece.astype(np.uint8)
-        # How far in from the nearest edge, as a share of the fade.
-        away = np.minimum.outer(np.minimum(np.arange(rows), np.arange(rows)[::-1]),
-                                np.minimum(np.arange(cols), np.arange(cols)[::-1])) * cell
-        solid = np.clip(away / FADE_M, 0.0, 1.0)
-        solid = (255 * solid * solid * (3 - 2 * solid)).astype(np.uint8)
-        whole = np.dstack([rgb, solid])
-        for ty in range(gy // SIDE, (gy + rows - 1) // SIDE + 1):
-            for tx in range(gx // SIDE, (gx + cols - 1) // SIDE + 1):
-                square = np.zeros((SIDE, SIDE, 4), dtype=np.uint8)
-                i, j = ty * SIDE - gy, tx * SIDE - gx
-                part = whole[max(0, i):i + SIDE, max(0, j):j + SIDE]
-                square[max(0, -i):max(0, -i) + part.shape[0],
-                       max(0, -j):max(0, -j) + part.shape[1]] = part
-                yield zoom, tx, ty, Image.fromarray(square, "RGBA")
+    for draw in _pieces(z, x0, y0, known, zooms, lat, _colours(z), FADE_M):
+        yield from draw()
+
+
+# ── the land round it ────────────────────────────────────────────────────────
+
+def _grown(box: dict, by_m: float) -> dict:
+    dlat = by_m / 111_320.0
+    dlon = dlat / math.cos(math.radians((box["south"] + box["north"]) / 2))
+    return {"south": box["south"] - dlat, "west": box["west"] - dlon,
+            "north": box["north"] + dlat, "east": box["east"] + dlon}
+
+
+def far_heights(box: dict) -> tuple[np.ndarray, int, int, list[mend.Patch], bool]:
+    """The ground in the box on the map's own pixels at FAR_ZOOM, the north first, with the
+    first column and row; the mistakes put right in it; and whether they were looked for
+    everywhere. Where the IGN has none (the sea, the neighbours) it is mend's other source."""
+    zoom = FAR_ZOOM
+    x0, x1 = math.floor(_x(box["west"], zoom)), math.ceil(_x(box["east"], zoom))
+    y0, y1 = math.floor(_y(box["north"], zoom)), math.ceil(_y(box["south"], zoom))
+    lons, lats = _lons(np.arange(x0, x1) + 0.5, zoom), _lats(np.arange(y0, y1) + 0.5, zoom)
+    rows, cols = (np.linspace(0, len(a), max(1, math.ceil(abs(a[-1] - a[0]) / FAR_ASK)) + 1)
+                  .round().astype(int) for a in (lats, lons))
+    out = np.zeros((len(lats), len(lons)), dtype=np.float32)
+
+    def fill(at: tuple[int, int]) -> tuple[mend.Patch | None, bool]:
+        r, c = slice(*rows[at[0]:at[0] + 2]), slice(*cols[at[1]:at[1] + 2])
+        la, lo = lats[r], lons[c]
+        try:
+            z, south, west, dlat, dlon = terrain.ign_25(
+                {"south": la[-1], "north": la[0], "west": lo[0], "east": lo[-1]})
+        except (LookupError, ValueError):
+            out[r, c] = mend.elsewhere(la, lo)
+            return None, True
+        found = terrain.put_right(z, south, west, dlat, dlon)
+        out[r, c] = mend.between(z, (la - south) / dlat - 0.5, (lo - west) / dlon - 0.5)
+        return found
+
+    with ThreadPoolExecutor(3) as pool:
+        found = list(pool.map(fill, [(i, j) for i in range(len(rows) - 1)
+                                     for j in range(len(cols) - 1)]))
+    return out, x0, y0, [p for p, _ in found if p is not None], all(ok for _, ok in found)
+
+
+def _laid_in(far: np.ndarray, fx: int, fy: int, near: np.ndarray, nx: int, ny: int) -> None:
+    """The estate's finer ground laid into the land round it, both on FAR_ZOOM's pixels,
+    going over from one to the other in a few hundred metres."""
+    rows, cols = near.shape
+    i, j = np.arange(rows), np.arange(cols)
+    away = np.minimum.outer(np.minimum(i, i[::-1]), np.minimum(j, j[::-1]))
+    share = np.clip(away / 20.0, 0.0, 1.0)
+    here = np.s_[ny - fy:ny - fy + rows, nx - fx:nx - fx + cols]
+    far[here] = far[here] * (1.0 - share) + near * share
 
 
 # ── kept ─────────────────────────────────────────────────────────────────────
@@ -283,8 +382,11 @@ def picture(version: str, zoom: int, x: int, y: int) -> Path:
     return folder(version) / str(zoom) / str(x) / f"{y}.webp"
 
 
-def _version(box: dict) -> str:
-    said = f"{RECIPE}:" + ",".join(f"{box[k]:.5f}" for k in ("south", "west", "north", "east"))
+def _version(box: dict, mended: bool = False) -> str:
+    """Told apart by everything that makes one drawing differ from another: a phone keeps
+    a version's pictures for good."""
+    said = f"{RECIPE}{'+' if mended else ''}:" + ",".join(
+        f"{box[k]:.5f}" for k in ("south", "west", "north", "east"))
     return hashlib.sha256(said.encode()).hexdigest()[:12]
 
 
@@ -298,21 +400,14 @@ def _write(db: Session, value: dict) -> None:
 
 
 def info(db: Session) -> dict | None:
-    """What the map needs to show it: {"version", "box", "min_zoom", "max_zoom"}, or None
-    until it is drawn (and where it can't be: outside Spain)."""
+    """What the map needs to show it: {"version", "box", "min_zoom", "max_zoom"} and, of the
+    land round it, `far`: {"box", "min_zoom", "max_zoom"}. None until it is drawn (and where
+    it can't be: outside Spain)."""
     row = db.get(AppSetting, KEY)
     value = row.value if row else {}
     if not value.get("version"):
         return None
-    return {k: value[k] for k in ("version", "box", "min_zoom", "max_zoom")}
-
-
-def _reaches(outer: dict, inner: dict) -> bool:
-    """Whether one box holds the other, to within some 20 m."""
-    slack = 2e-4
-    return (outer["south"] <= inner["south"] + slack and outer["west"] <= inner["west"] + slack
-            and outer["north"] >= inner["north"] - slack
-            and outer["east"] >= inner["east"] - slack)
+    return {k: value[k] for k in ("version", "box", "min_zoom", "max_zoom", "far") if k in value}
 
 
 def refresh(db: Session, centre_lat: float, centre_lon: float) -> bool:
@@ -320,33 +415,65 @@ def refresh(db: Session, centre_lat: float, centre_lon: float) -> bool:
     drawn differently now. One go a day at the IGN's service. Whether it drew one."""
     row = db.get(AppSetting, KEY)
     had = dict(row.value) if row else {}
-    box = terrain_box(db, centre_lat, centre_lon, BOX_KM * 1000, MAX_BOX_KM * 1000)
-    if (had.get("version") and had.get("recipe") == RECIPE and _reaches(had["box"], box)
-            and folder(had["version"]).is_dir()):
+    need, box = terrain.estate_ground(db, centre_lat, centre_lon)
+    good = (had.get("version") and had.get("recipe") == RECIPE and reaches(had["box"], need)
+            and folder(had["version"]).is_dir())
+    if good and had.get("checked"):
         return False
-    if _age_s(had.get("tried_at")) < TRY_EVERY.total_seconds():
+    asked = _version(box)
+    if (had.get("tried_for") == asked
+            and _age_s(had.get("tried_at")) < TRY_EVERY.total_seconds()):
         return False
-    _write(db, {**had, "tried_at": datetime.now(UTC).isoformat()})
-    version = _version(box)
+    _write(db, {**had, "tried_at": datetime.now(UTC).isoformat(), "tried_for": asked})
+    far_box = _grown(box, FAR_M)
+    far, fx, fy, patches, checked = far_heights(far_box)
+    if good and not patches:
+        # Drawn on a day nobody could look for mistakes, and there are none; or still can't.
+        _write(db, {**had, "checked": checked, "tried_at": datetime.now(UTC).isoformat(),
+                    "tried_for": asked})
+        return False
+    version = _version(box, bool(patches))
     # Beside where it belongs until it is whole: a run cut short leaves nothing half drawn.
     making = folder(f"{version}.part")
     shutil.rmtree(making, ignore_errors=True)
-    count = size = 0
     z, x0, y0 = heights(box)
-    for zoom, x, y, image in pictures(z, x0, y0, (box["south"] + box["north"]) / 2):
-        path = making / str(zoom) / str(x) / f"{y}.webp"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        image.save(path, "WEBP", quality=88, method=4)
-        count, size = count + 1, size + path.stat().st_size
+    lats = _lats(np.arange(y0, y0 + z.shape[0]) + 0.5, HEIGHTS_ZOOM)
+    lons = _lons(np.arange(x0, x0 + z.shape[1]) + 0.5, HEIGHTS_ZOOM)
+    for patch in patches:
+        patch.over(z, lats, lons)
+    near = z, x0, y0
+    for _ in range(HEIGHTS_ZOOM - FAR_ZOOM):
+        near = _half(*near)
+    _laid_in(far, fx, fy, *near)
+    lat, colours = (box["south"] + box["north"]) / 2, _colours(z)
+
+    def draw(piece: Callable[[], list[tuple[int, int, int, Image.Image]]]) -> list[int]:
+        sizes = []
+        for zoom, x, y, image in piece():
+            path = making / str(zoom) / str(x) / f"{y}.webp"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            image.save(path, "WEBP", quality=88, method=4)
+            sizes.append(path.stat().st_size)
+        return sizes
+
+    # Half the machine: it has photos to serve meanwhile.
+    with ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2))) as pool:
+        sizes = [n for zooms, ground, known, fade in (
+                     (range(FAR_MIN_ZOOM, FAR_ZOOM + 1), (far, fx, fy), FAR_ZOOM, FAR_FADE_M),
+                     (range(FAR_ZOOM + 1, MAX_ZOOM + 1), (z, x0, y0), HEIGHTS_ZOOM, FADE_M))
+                 for some in pool.map(draw, _pieces(*ground, known, zooms, lat, colours, fade))
+                 for n in some]
     shutil.rmtree(folder(version), ignore_errors=True)
     making.rename(folder(version))
+    now = datetime.now(UTC).isoformat()
     _write(db, {"version": version, "recipe": RECIPE, "box": box, "min_zoom": MIN_ZOOM,
-                "max_zoom": MAX_ZOOM, "tried_at": datetime.now(UTC).isoformat(),
-                "drawn_at": datetime.now(UTC).isoformat()})
+                "max_zoom": MAX_ZOOM, "checked": checked, "tried_at": now, "tried_for": asked,
+                "drawn_at": now,
+                "far": {"box": far_box, "min_zoom": FAR_MIN_ZOOM, "max_zoom": FAR_ZOOM}})
     # The one before it: a phone that still asks for it is told it is gone, and asks again.
     for old in folder(version).parent.iterdir():
         if old.name != version:
             shutil.rmtree(old, ignore_errors=True)
-    log.info("relief.drawn", version=version, pictures=count, megabytes=round(size / 1e6, 1),
-             km=[round(v / 1000, 1) for v in side_m(box)])
+    log.info("relief.drawn", version=version, pictures=len(sizes),
+             megabytes=round(sum(sizes) / 1e6, 1), km=[round(v / 1000, 1) for v in side_m(box)])
     return True

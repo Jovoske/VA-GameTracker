@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import relief, terrain
+from app import mend, relief, terrain
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.models import AppSetting, Estate, Stand, User
@@ -43,7 +43,16 @@ def _heights(monkeypatch, height) -> list:
         lon = west + d * (np.arange(math.ceil((east - west) / d)) + 0.5)
         return height(*np.meshgrid(lon, lat)), south, west, d, d
 
+    def around(box):
+        pad, d = 0.001, 0.000225
+        south, west = box["south"] - pad, box["west"] - pad
+        lat = np.arange(south + d / 2, box["north"] + pad, d)
+        lon = np.arange(west + d / 2, box["east"] + pad, d)
+        return height(*np.meshgrid(lon, lat)), south, west, d, d
+
     monkeypatch.setattr(relief, "_ask", ask)
+    monkeypatch.setattr(terrain, "ign_25", around)
+    monkeypatch.setattr(mend, "elsewhere", lambda la, lo: slope(*np.meshgrid(lo, la)))
     return asked
 
 
@@ -54,7 +63,7 @@ def slope(lon, lat):
 
 def test_every_height_lands_on_its_own_spot(monkeypatch):
     asked = _heights(monkeypatch, slope)
-    z, x0, y0 = relief.heights(_box(2.4))
+    z, x0, y0 = relief.heights(_box(4.4))
     assert len(asked) == 9, "in pieces a request can carry"
     zoom = relief.HEIGHTS_ZOOM
     lat = relief._lats(np.arange(y0, y0 + z.shape[0]) + 0.5, zoom)
@@ -146,11 +155,10 @@ def test_the_pictures_fit_together_and_fade_out_at_the_edge(monkeypatch):
 @pytest.fixture
 def estate(db_session, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "media_root", str(tmp_path / "media"))
-    monkeypatch.setattr(relief, "BOX_KM", 1.2)
+    monkeypatch.setattr(terrain, "BOX_KM", 1.2)
     # A square or two of each: the drawing itself is checked above.
     monkeypatch.setattr(relief, "MAX_ZOOM", 13)
-    monkeypatch.setattr(relief, "pictures", lambda z, x0, y0, lat, _draw=relief.pictures:
-                        _draw(z, x0, y0, lat, range(relief.MIN_ZOOM, 14)))
+    monkeypatch.setattr(relief, "FAR_M", 6_000.0)
     e = Estate(name="Piedras Lisas", timezone="Europe/Madrid", lat=LAT, lon=LON)
     db_session.add(e)
     db_session.commit()
@@ -197,6 +205,73 @@ def test_it_is_drawn_once_and_again_when_the_estate_outgrows_it(
     relief.shutil.rmtree(relief.folder(third))
     _a_day_later(db_session)
     assert relief.refresh(db_session, LAT, LON) is True and _files()
+
+
+@requires_db
+def test_the_land_round_the_estate_is_drawn_with_it(db_session, estate, monkeypatch):
+    """One picture of both for the zooms further out, in the same light and colours."""
+    _heights(monkeypatch, slope)
+    relief.refresh(db_session, LAT, LON)
+    told = relief.info(db_session)
+    near, far = told["box"], told["far"]["box"]
+    assert (told["far"]["min_zoom"], told["far"]["max_zoom"]) == (8, 12)
+    assert far["north"] - near["north"] == pytest.approx(6 / 111.32, rel=0.01)
+    zooms = {int(f.parent.parent.name) for f in _files()}
+    assert zooms == {8, 9, 10, 11, 12, 13}
+
+    def colour(zoom, lat, lon):
+        px, py = relief._x(lon, zoom), relief._y(lat, zoom)
+        at = relief.picture(told["version"], zoom, int(px // relief.SIDE), int(py // relief.SIDE))
+        a = np.asarray(Image.open(at).convert("RGBA")).astype(int)
+        return a[int(py % relief.SIDE), int(px % relief.SIDE)]
+
+    inside, past = (colour(12, near["north"] + d, LON) for d in (-0.0008, 0.0008))
+    assert inside[3] == past[3] == 255 and np.abs(inside - past).max() < 45, "no edge there"
+    assert colour(12, far["north"] - 0.001, LON)[3] < 60, "but one far out, and a soft one"
+
+
+@requires_db
+def test_the_mistakes_in_the_heights_are_not_drawn(db_session, estate, monkeypatch):
+    def pit(lon, lat):
+        return slope(lon, lat) - 300 * ((abs(lat - LAT) < 0.002) & (abs(lon - LON) < 0.002))
+
+    drawn = []
+    pieces = relief._pieces
+    monkeypatch.setattr(relief, "_pieces", lambda z, *a: drawn.append(
+        z[z.shape[0] // 2, z.shape[1] // 2]) or pieces(z, *a))
+    asked = _heights(monkeypatch, pit)
+    whole = mend.elsewhere
+    # Nobody to say so: they are drawn as they came, and looked at again another day.
+    monkeypatch.setattr(mend, "elsewhere", lambda la, lo: [][0])
+    assert relief.refresh(db_session, LAT, LON) is True and max(drawn) < 500
+    before = relief.info(db_session)["version"]
+    asked.clear()
+    assert relief.refresh(db_session, LAT, LON) is False
+    _a_day_later(db_session)
+    assert relief.refresh(db_session, LAT, LON) is False and asked == [], "not all of it again"
+    monkeypatch.setattr(mend, "elsewhere", whole)
+    _a_day_later(db_session)
+    drawn.clear()
+    assert relief.refresh(db_session, LAT, LON) is True and min(drawn) > 600
+    assert relief.info(db_session)["version"] != before, "a phone keeps a version for good"
+    _a_day_later(db_session)
+    assert relief.refresh(db_session, LAT, LON) is False
+
+
+@requires_db
+def test_where_the_ign_has_no_land_the_other_source_goes_on(db_session, estate, monkeypatch):
+    """The sea and the neighbours, within sight of an estate near the edge of Spain."""
+    _heights(monkeypatch, slope)
+
+    def abroad(box):
+        raise ValueError("the IGN's answer has holes in it")
+
+    monkeypatch.setattr(terrain, "ign_25", abroad)
+    z, x0, y0, patches, checked = relief.far_heights(relief._grown(_box(1.2), 3_000))
+    lat = relief._lats(np.arange(y0, y0 + z.shape[0]) + 0.5, relief.FAR_ZOOM)
+    assert z[:, 0] == pytest.approx(slope(relief._lons(np.array([x0 + 0.5]), relief.FAR_ZOOM),
+                                          lat), abs=0.1)
+    assert patches == [] and checked
 
 
 @requires_db

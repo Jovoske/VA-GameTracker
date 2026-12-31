@@ -1477,7 +1477,7 @@ const fi: Dict = {
   'base.aerial': 'Ilmakuva',
   'base.topo': 'Maastokartta',
   'base.lidar': 'LiDAR',
-  'base.lidarNote': 'Paljas maanpinta ilmasta laserilla mitattuna ja ilman puita piirrettynä: urat, rotkot, penkereet ja muurit. Läheltä korkeuskäyrät 10 metrin välein.',
+  'base.lidarNote': 'Paljas maanpinta ilmasta laserilla mitattuna ja ilman puita piirrettynä: urat, rotkot, penkereet ja muurit. Läheltä korkeuskäyrät 10 metrin välein. Korkeustiedot: IGN ja EU-DEM (Copernicus).',
   'base.world': 'Ilmakuva (maailma)',
   'pin.camera': 'Kamera: {name}',
   'pin.cameraNew': { one: 'Kamera: {name}, {n} uusi kuva', other: 'Kamera: {name}, {n} uutta kuvaa' },

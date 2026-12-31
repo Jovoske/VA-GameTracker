@@ -17,7 +17,7 @@ import { useRefetchOnReturn } from '../hooks'
 import { type Key, fmtList, fmtTime, t, useLang } from '../i18n'
 import { isView, type View } from '../map/activity'
 import { ActivityBar, ActivityCard } from '../map/ActivityPanel'
-import { addRelief, BASE_SOURCES, CALLOUT_ZOOM, CATASTRO, baseLabel, baseSource, mapStyle, onRelief, readPrefs, RELIEF, retryBase, showBase, showCatastro, tileRequest, writePrefs, type BaseId, type MapPrefs } from '../map/basemaps'
+import { addRelief, BASE_SOURCES, CALLOUT_ZOOM, CATASTRO, baseLabel, baseSource, mapStyle, onRelief, readPrefs, RELIEFS, retryBase, showBase, showCatastro, tileRequest, writePrefs, type BaseId, type MapPrefs } from '../map/basemaps'
 import BottomSheet, { type Snap } from '../map/BottomSheet'
 import { CameraBody, CameraHeader } from '../map/CameraSheet'
 import CrosshairEditor, { Crosshair, useMapCenter, type Editing } from '../map/CrosshairEditor'
@@ -306,10 +306,10 @@ export default function MapPage() {
     }
     // Only the base picture raises the banner, and only its own tiles. A failed
     // property-lines tile is reported next to its switch instead (B-01).
-    // The LiDAR map is two pictures, the estate's own on the country's, told of as one:
-    // where the estate's covers the view, the country's behind it doesn't matter.
+    // The LiDAR map is several pictures, our own on the country's, told of as one:
+    // where ours covers the view, the country's behind it doesn't matter.
     instance.on('error', (e: maplibregl.ErrorEvent & { sourceId?: string }) => {
-      const source = e.sourceId === RELIEF ? baseSource('lidar') : e.sourceId, t = tiles.current
+      const source = RELIEFS.includes(e.sourceId ?? '') ? baseSource('lidar') : e.sourceId, t = tiles.current
       if (!source || (e.sourceId === baseSource('lidar') && onRelief(instance))) return
       t.fails[source] = (t.fails[source] ?? 0) + 1
       if (source === CATASTRO) { if (t.fails[source] >= 2) setCatastroErr(true); return }
@@ -323,7 +323,7 @@ export default function MapPage() {
     })
     instance.on('sourcedata', (e: maplibregl.MapSourceDataEvent) => {
       if (!e.tile || !e.sourceId) return
-      const t = tiles.current, source = e.sourceId === RELIEF ? baseSource('lidar') : e.sourceId
+      const t = tiles.current, source = RELIEFS.includes(e.sourceId ?? '') ? baseSource('lidar') : e.sourceId
       t.loaded[source] = (t.loaded[source] ?? 0) + 1
       if (source === CATASTRO) setCatastroErr(false)
       if (source === baseSource(activeBaseRef.current)) { t.okSinceErr++; tried.current.clear() }
