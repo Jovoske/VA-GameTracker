@@ -1490,6 +1490,7 @@ const en = {
   'me.off': 'Location is off for GameSense. Allow it in your phone’s settings to see where you are.',
   'me.cantFind': 'Your phone can’t find where you are right now. Try again in the open.',
   'me.here': 'You are here',
+  'me.away': 'You are {km} km from the estate, so the map stays there. Tap the button again to go to where you are.',
 
   // ── activity panel and replay bar ──
   'rate.none': 'none',
@@ -1824,6 +1825,9 @@ const en = {
   'mapPage.fabSettings': 'Map type, layers and tools',
   'mapPage.fabNorth': 'Point the map north',
   'mapPage.fabFit': 'Fit the estate',
+  'mapPage.meCentre': 'Centre the map on me',
+  'mapPage.meZoomIn': 'Zoom in on me',
+  'mapPage.meZoomOut': 'Zoom back out',
   'mapPage.zoomOut': 'Zoom out',
   'mapPage.dismiss': 'Dismiss',
   'mapPage.measureDistance': 'Measure a distance',

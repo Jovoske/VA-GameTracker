@@ -1487,6 +1487,7 @@ const fi: Dict = {
   'me.off': 'Sijainti on pois päältä GameSenselta. Salli se puhelimen asetuksista, niin näet sijaintisi.',
   'me.cantFind': 'Puhelimesi ei löydä sijaintiasi juuri nyt. Yritä uudelleen avoimella paikalla.',
   'me.here': 'Olet tässä',
+  'me.away': 'Olet {km} km:n päässä alueelta, joten kartta pysyy siellä. Napauta painiketta uudelleen, niin pääset omaan sijaintiisi.',
 
   // ── activity panel and replay bar ──
   'rate.none': 'ei yhtään',
@@ -1821,6 +1822,9 @@ const fi: Dict = {
   'mapPage.fabSettings': 'Karttatyyppi, tasot ja työkalut',
   'mapPage.fabNorth': 'Käännä kartta pohjoiseen',
   'mapPage.fabFit': 'Näytä koko alue',
+  'mapPage.meCentre': 'Keskitä kartta minuun',
+  'mapPage.meZoomIn': 'Lähennä sijaintiini',
+  'mapPage.meZoomOut': 'Loitonna takaisin',
   'mapPage.zoomOut': 'Loitonna',
   'mapPage.dismiss': 'Sulje',
   'mapPage.measureDistance': 'Mittaa etäisyys',

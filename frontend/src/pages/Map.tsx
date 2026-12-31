@@ -1,6 +1,9 @@
 import { FrameCornersIcon } from '@phosphor-icons/react/dist/csr/FrameCorners'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
-import { NavigationArrowIcon } from '@phosphor-icons/react/dist/csr/NavigationArrow'
+import { GpsIcon } from '@phosphor-icons/react/dist/csr/Gps'
+import { GpsFixIcon } from '@phosphor-icons/react/dist/csr/GpsFix'
+import { MagnifyingGlassMinusIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
+import { MagnifyingGlassPlusIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
 import { StackIcon } from '@phosphor-icons/react/dist/csr/Stack'
@@ -205,7 +208,7 @@ export default function MapPage() {
   const lastOutcome = useRef(job.outcome)
   const measure = useMeasure(mapObj, ready)
   const measureRef = useRef(measure); measureRef.current = measure
-  const me = useMyPosition(mapObj, ready)
+  const me = useMyPosition(mapObj, ready, !!editing || measure.on, meMiddle)
   const center = useMapCenter(mapObj, !!editing)
   const act = useActivity(mapObj, ready, view === 'activity')
   const pickActivityRef = useRef(act.pick); pickActivityRef.current = act.pick
@@ -551,6 +554,18 @@ export default function MapPage() {
     return sheet.width < wrap.width - 2
       ? { top, right, bottom, left: room(sheet.right - wrap.left, wrap.width) }
       : { top, right, left, bottom: room(wrap.bottom - sheet.top + (selected?.kind === 'stand' ? timeRoom : 0), wrap.height) }
+  }
+
+  /** The middle of the map between what floats on it (the wind above, the time slider or a
+   *  sheet below or beside), from the middle of the canvas: where you are put. */
+  function meMiddle(): [number, number] {
+    const stage = mapEl.current?.parentElement, wrap = mapEl.current?.getBoundingClientRect()
+    if (!stage || !wrap) return [0, 0]
+    const at = (selector: string) => { const b = stage.querySelector(selector)?.getBoundingClientRect(); return b?.height ? b : null }
+    const hud = at('.map-windbar'), sheet = at('.bsheet'), time = at('.wind-time')
+    const beside = sheet && sheet.width < wrap.width - 2
+    const top = hud ? hud.bottom - wrap.top : 0, bottom = Math.max(0, ...[beside ? null : sheet, time].map(b => b ? wrap.bottom - b.top : 0))
+    return [beside ? (sheet.right - wrap.left) / 2 : 0, Math.round((top - bottom) / 2)]
   }
 
   const choose = useCallback((next: Selection | null, sheetSnap: Snap = 'half') => {
@@ -1011,14 +1026,18 @@ export default function MapPage() {
               glove, or with one hand on a rifle, doesn't work. */}
           <div className="map-fab-stack">
             <MapFab label={t('mapPage.fabFit')} disabled={!data || !ready} onClick={() => { if (map.current && data) fitEstate(map.current, data, cameras, 300, fitPadding()) }}><FrameCornersIcon size={22} /></MapFab>
-            <MapFab label={t('lb.zoomIn')} disabled={!ready} onClick={() => map.current?.zoomIn({ duration: 250 })}><PlusIcon size={22} weight="bold" /></MapFab>
-            <MapFab label={t('mapPage.zoomOut')} disabled={!ready} onClick={() => map.current?.zoomOut({ duration: 250 })}><MinusIcon size={22} weight="bold" /></MapFab>
+            <MapFab label={t('lb.zoomIn')} disabled={!ready} onClick={() => map.current?.zoomIn({ duration: 250, ...me.around })}><PlusIcon size={22} weight="bold" /></MapFab>
+            <MapFab label={t('mapPage.zoomOut')} disabled={!ready} onClick={() => map.current?.zoomOut({ duration: 250, ...me.around })}><MinusIcon size={22} weight="bold" /></MapFab>
           </div>
         </div>}
         {!editing && <div className="map-fabs map-fabs--left">
           {me.message && <div className="map-pill map-pill--side" role="status"><span>{me.message}</span><button type="button" aria-label={t('mapPage.dismiss')} onClick={me.clearMessage}>{t('common.ok')}</button></div>}
           <MapFab label={measure.on ? t('msheet.stopMeasure') : t('mapPage.measureDistance')} pressed={measure.on} onClick={() => { measure.toggle(); closeSheet() }}><RulerIcon size={22} /></MapFab>
-          <MapFab label={me.on ? t('msheet.hideMe') : t('msheet.showMe')} pressed={me.on} onClick={me.toggle}><NavigationArrowIcon size={22} /></MapFab>
+          {/* You: first where, at the zoom you had; then close in and back out. */}
+          {me.on ? <div className="map-fab-stack map-fab-stack--me">
+            <MapFab label={me.close ? t('mapPage.meZoomOut') : t('mapPage.meZoomIn')} disabled={!me.fix} onClick={me.zoom}>{me.close ? <MagnifyingGlassMinusIcon size={22} /> : <MagnifyingGlassPlusIcon size={22} />}</MapFab>
+            <MapFab label={t('mapPage.meCentre')} className={me.fix ? undefined : 'is-finding'} pressed={me.following} disabled={!me.fix} onClick={me.centre}><GpsFixIcon size={24} weight={me.following ? 'fill' : 'regular'} /></MapFab>
+          </div> : <MapFab label={t('msheet.showMe')} onClick={me.toggle}><GpsIcon size={24} /></MapFab>}
         </div>}
         {editing && <Crosshair editing={editing} center={center} />}
 

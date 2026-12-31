@@ -2,7 +2,7 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
 import { MapPinPlusIcon } from '@phosphor-icons/react/dist/csr/MapPinPlus'
 import { MountainsIcon } from '@phosphor-icons/react/dist/csr/Mountains'
-import { NavigationArrowIcon } from '@phosphor-icons/react/dist/csr/NavigationArrow'
+import { GpsIcon } from '@phosphor-icons/react/dist/csr/Gps'
 import { PolygonIcon } from '@phosphor-icons/react/dist/csr/Polygon'
 import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
 import type { ReactNode } from 'react'
@@ -102,7 +102,7 @@ export default function MapSheet({ view, onView, prefs, onPrefs, onRetryBase, zo
     <section aria-labelledby="msheet-tools">
       <h3 id="msheet-tools">{t('msheet.tools')}</h3>
       <ToolRow icon={<RulerIcon size={22} />} label={measuring ? t('msheet.stopMeasure') : t('msheet.measure')} note={t('msheet.measureNote')} onClick={onMeasure} />
-      <ToolRow icon={<NavigationArrowIcon size={22} />} label={meOn ? t('msheet.hideMe') : t('msheet.showMe')} note={t('msheet.meNote')} onClick={onMe} />
+      <ToolRow icon={<GpsIcon size={22} />} label={meOn ? t('msheet.hideMe') : t('msheet.showMe')} note={t('msheet.meNote')} onClick={onMe} />
       {admin && <>
         <ToolRow icon={<MapPinPlusIcon size={22} />} label={t('msheet.addStand')} note={t('msheet.addStandNote')} onClick={onAddStand} />
         <ToolRow icon={<PolygonIcon size={22} />} label={t('msheet.drawBedding')} note={t('msheet.drawBeddingNote')} onClick={onDrawBedding} />
