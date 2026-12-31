@@ -914,8 +914,9 @@ function global:Register-ScheduledTask {{ [CmdletBinding()] param($TaskName, $Ac
 
 
 def _backup_run(tmp_path: Path, root: Path, during: str = "") -> tuple[int, dict, str]:
-    """backup.ps1 with robocopy stood in for: it copies the photo folder (thumbnails
-    left out), then runs `during`, which happens while the copy is still going."""
+    """backup.ps1 with robocopy stood in for: it copies the photo folder (but for the
+    folders it is told to leave out), then runs `during`, which happens while the copy is
+    still going."""
     dump = tmp_path / "pg_stub"
     dump.write_text('#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = "-f" ] && echo dump > "$2"; '
                     "shift; done\nexit 0\n")
@@ -926,7 +927,9 @@ def _backup_run(tmp_path: Path, root: Path, during: str = "") -> tuple[int, dict
 function global:robocopy {{
     $src = $args[0]; $dst = $args[1]
     New-Item -ItemType Directory -Force $dst | Out-Null
-    Get-ChildItem -Force $src | Where-Object Name -ne 'thumbs' |
+    $from = [array]::IndexOf($args, '/XD') + 1; $to = [array]::IndexOf($args, '/XF') - 1
+    $not = @($args[$from..$to] | ForEach-Object {{ Split-Path -Leaf $_ }})
+    Get-ChildItem -Force $src | Where-Object Name -notin $not |
         Copy-Item -Recurse -Force -Destination $dst
     {during}
     $global:LASTEXITCODE = 1
@@ -946,6 +949,9 @@ def _photos(root: Path, *names: str) -> Path:
     thumbs = root / "data" / "media" / "thumbs" / "ab"
     thumbs.mkdir(parents=True, exist_ok=True)
     (thumbs / "ab12.webp").write_bytes(b"webp")
+    relief = root / "data" / "media" / "relief" / "a83ab8b125d9" / "11" / "1016"
+    relief.mkdir(parents=True, exist_ok=True)
+    (relief / "780.webp").write_bytes(b"webp")
     return night
 
 
@@ -962,6 +968,9 @@ def test_a_photo_that_arrives_during_the_backup_is_the_next_nights(tmp_path):
     assert status["ok"] is True and status["error"] is None, status
     assert (status["photos_on_server"], status["photos_in_backup"]) == (2, 2)
     assert status["last_ok_at"] == status["finished_at"]
+    # What can be made again takes no room in it.
+    kept = {p.name for p in (tmp_path / "D" / "GameSense-Backup" / "media").iterdir()}
+    assert kept == {"estate-1"}
 
 
 @needs_pwsh

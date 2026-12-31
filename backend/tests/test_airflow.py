@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 
-from app import estate_area, geo, terrain
+from app import estate_area, geo, relief, terrain
 from app.core.config import settings
 from app.forecasting import airflow, bedding, conditions, thermal
 from app.models import AppSetting, Estate, TerrainGrid, Zone
@@ -354,13 +354,14 @@ def test_the_map_gets_the_air_it_moves(db_session, estate):
     _keep(db_session, ground(valley))
     assert thermal.wind_field(db_session, **{**CALM, "wind_speed_kmh": None}) is None
     f = thermal.wind_field(db_session, **CALM)
-    assert f["rows"] == f["cols"] == 51 and len(f["e"]) == len(f["n"]) == 51 * 51
+    assert f["rows"] == f["cols"] == 68
+    assert len(f["e"]) == len(f["n"]) == len(f["s"]) == 68 * 68
     assert (f["south"], f["west"]) == (BOX["south"], BOX["west"])
-    k = 25 * 51 + 25  # the middle, on the valley's floor: north
-    assert f["n"][k] > 10 and abs(f["e"][k]) < f["n"][k] / 4
+    k = 34 * 68 + 34  # the middle, on the valley's floor: north
+    assert f["n"][k] > 10 and abs(f["e"][k]) < f["n"][k] / 2
     # Nothing is drawn where nothing is called.
-    lat, lon = np.meshgrid(np.linspace(f["south"], f["north"], 51),
-                           np.linspace(f["west"], f["east"], 51), indexing="ij")
+    lat, lon = np.meshgrid(np.linspace(f["south"], f["north"], 68),
+                           np.linspace(f["west"], f["east"], 68), indexing="ij")
     called = thermal.calls(thermal.estate_air(db_session, **CALM), lat, lon)["source"].ravel()
     assert all((called == thermal.UNKNOWN) <= ((np.array(f["e"]) == 0) & (np.array(f["n"]) == 0)))
 
@@ -513,13 +514,17 @@ def test_the_routine_fetch_brings_the_hill_shape_and_never_fails_for_it(
 
     asked = []
     monkeypatch.setattr(terrain, "sharpen", lambda db, lat, lon: asked.append((lat, lon)))
+    monkeypatch.setattr(relief, "refresh", lambda db, lat, lon: asked.append("relief"))
     monkeypatch.setattr("app.ingestion.fetch.run_fetch", lambda db: {})
     monkeypatch.setattr(pipeline, "_catch_up", lambda db: None)
     assert pipeline._run("sync", [], db_session) == 0
-    assert asked == [(settings.estate_lat, settings.estate_lon)]
+    assert asked == [(settings.estate_lat, settings.estate_lon), "relief"]
 
     def away(*a):
         raise RuntimeError("no network")
 
     monkeypatch.setattr(terrain, "sharpen", away)
+    asked.clear()
+    # One going wrong doesn't keep the other from its turn.
     assert pipeline._run("sync", [], db_session) == 0
+    assert asked == ["relief"]

@@ -1,5 +1,8 @@
 """FastAPI application entrypoint."""
 import os
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,6 +35,7 @@ from app.api import (
 from app.api.refusal import Refusal, fault_handler, refusal_handler
 from app.core.config import settings
 from app.core.logging import configure_logging
+from app.forecasting import thermal
 from app.i18n import LanguageMiddleware
 from app.version import __version__
 
@@ -43,7 +47,21 @@ configure_logging(job="api", access_file=os.environ.get("GAMESENSE_ACCESS_LOG") 
 # The interactive docs are a map of every endpoint, admin ones included: off on the
 # public address unless ENABLE_API_DOCS is set (audit K-12).
 _docs = settings.enable_api_docs
+
+
+@asynccontextmanager
+async def _running(_: FastAPI) -> AsyncIterator[None]:
+    """While the server runs, the evening's air is kept worked out (thermal.keep_ready)."""
+    stop = threading.Event()
+    if settings.keep_air_ready:
+        threading.Thread(target=thermal.keep_ready, args=(stop,), name="air-ready",
+                         daemon=True).start()
+    yield
+    stop.set()
+
+
 app = FastAPI(
+    lifespan=_running,
     title="GameSense API", version=__version__,
     docs_url="/docs" if _docs else None,
     redoc_url="/redoc" if _docs else None,

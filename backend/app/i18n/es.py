@@ -279,6 +279,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Aquí el aire frío se queda bajo el viento y baja hacia el {dir} a unos {speed} km/h. Tu "
         "olor va con él."
     ),
+    "thermal.swirls": (
+        "El viento rompe sobre la cresta y aquí, detrás, se arremolina. No tiene una dirección "
+        "de la que fiarse."
+    ),
     "thermal.estate.downhill": (
         "La previsión es de calma, así que manda el terreno. El aire frío baja por las laderas "
         "y sigue los valles, en cada puesto hacia un lado distinto. Toca un puesto para ver "
@@ -294,6 +298,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "gira cuesta abajo cuando cada ladera pierde el sol. Toca un puesto para ver adónde va "
         "su olor."
     ),
+    "thermal.estate.swirls": (
+        "El viento rompe sobre las crestas más empinadas y se arremolina detrás: ahí es donde "
+        "se enroscan los trazos. En un puesto así el olor no tiene una salida limpia."
+    ),
     "thermal.estate.undecided": (
         "El viento es flojo y en casi toda la finca tiene una fuerza parecida a la de las "
         "laderas, así que puede ganar cualquiera. Compruébalo en el sitio."
@@ -307,6 +315,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Aún no hay encames dibujados — dibuja dónde se encaman y esto se convierte en consejo."
     ),
     "bedding.too_light": "Viento {dir} {speed} km/h — demasiado flojo para decir nada. {why}",
+    "bedding.swirls": (
+        "El viento {dir} de {speed} km/h rompe sobre la cresta y aquí, detrás, se arremolina. "
+        "Tu olor puede ir a cualquier lado."
+    ),
     "bedding.thermals_decide": "Aquí mandan las térmicas; léelas en el coche.",
     "bedding.lead.katabatic": (
         "Previsión de calma, así que manda la ladera — el aire frío baja hacia el {dir} a ~{speed} "
@@ -325,6 +337,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     ),
     "bedding.caveat.dusk": " Se da la vuelta al anochecer, así que compruébalo sobre el terreno.",
     "bedding.caveat.dem": " El modelo del terreno ve la ladera, no tu barranco.",
+    "bedding.caveat.swirls": (
+        " Aquí, detrás de la cresta, se arremolina: cuenta con que cambie de lado."
+    ),
     "bedding.into_own": "al encame {zone}, en el que está tu puesto",
     "bedding.into_near": "al encame {zone} a {m} m",
     "bedding.into_far": "al encame {zone}, a {m} m",
@@ -674,6 +689,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.wind.clean": "viento bueno",
     "plan.wind.wrong": "viento malo",
     "plan.wind.too_light": "viento demasiado flojo para juzgar",
+    "plan.wind.swirls": "el viento se arremolina ahí",
     "plan.wind.no_forecast": "sin previsión de viento",
     "plan.no_plan": "Sin plan para esta noche",
     "plan.sunset": "puesta de sol {time}",

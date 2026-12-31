@@ -104,7 +104,7 @@ The map now fills the screen down to the tab bar. Everything that sat below it m
 - **Round buttons.** Map sheet, North and Fit estate are on the right. Measure and Me are on the left and ride on top of the bottom sheet. The scale is a pill at the top centre. MapLibre's zoom and compass controls are gone. The attribution button is 44 px (B-16).
 - **Bottom sheet** (`map/BottomSheet.tsx`). Tapping a stand, camera or bedding opens it at half height, with snaps at 112 px, 50% and 90%. It holds everything the peek card and the panel below the map used to: the wind verdict, Reserve, Move, Rename, Remove and See photos. Errors show next to the button that failed (B-11). "See photos" opens that camera's photos (B-21). The camera's sheet lives in `map/CameraSheet.tsx`, ready for its photos.
 - **Map sheet** (`map/MapSheet.tsx`) has four sections:
-  - Map type: Aerial (IGN PNOA), Topo (IGN MTN) and Aerial (world) (Esri), plus Property lines (Catastro).
+  - Map type: Aerial (IGN PNOA), Topo (IGN MTN), LiDAR (since December 2026) and Aerial (world) (Esri), plus Property lines (Catastro).
   - Show on map: the layer switches and the key.
   - Tools: Measure, Me, and for admins Add a stand, Draw bedding, Place for unplaced items, and Load the hill shape.
   - Size: "Bigger pins and names".
@@ -139,7 +139,8 @@ The static arrow at each stand is gone. The wind now drifts over the map, and sc
 
 - **Streaks** (`map/useWindFlow.ts`) drift the way the air goes, faster in more wind. They are pink (`--wind`, used for nothing else), because it shows on aerial photos and on the topo map alike.
 - **Plumes.** Each stand's scent is a slim plume in its verdict's colour. The chosen stand's fills the cone the server judged it by, with the cone's edge still drawn. With **Me** on, your own scent is a pale plume. It has no verdict: the server judges stands, not where you happen to be.
-- **Which air** (`map/windField.ts`). With the hill shape loaded, `/map/tonight` sends `wind_field`: the air over the whole estate in posts 100 m apart, worked out from the land, the sun and the cooling (`docs/06-forecasting.md`, "the wind over the land"). The streaks follow it as they go, so they bend round a hill and turn down a valley, and none run where the air is too light to call. Each stand's `path` is the line its scent was judged along; its plume, and the edge drawn for the chosen stand, follow that line. Your own plume is traced through the same air on the phone. Without a hill shape, or from an older server, it is as it was: the forecast covers the estate and 10 km round it, a calm evening's slope air counts within 1.5 km of its stand and blends into the next one's, and plumes are straight. Away from the estate nothing is drawn: its wind says nothing about somebody's home.
+- **Which air** (`map/windField.ts`). With the hill shape loaded, `/map/tonight` sends `wind_field`: the air over the whole estate in posts 75 m apart, worked out from the land, the sun and the cooling (`docs/06-forecasting.md`, "the wind over the land"). The streaks follow it as they go, so they bend round a hill and turn down a valley, and none run where the air is too light to call. Each stand's `path` is the line its scent was judged along; its plume, and the edge drawn for the chosen stand, follow that line. Your own plume is traced through the same air on the phone. Without a hill shape, or from an older server, it is as it was: the forecast covers the estate and 10 km round it, a calm evening's slope air counts within 1.5 km of its stand and blends into the next one's, and plumes are straight. Away from the estate nothing is drawn: its wind says nothing about somebody's home.
+- **Swirls.** Where the air swings (behind a steep ridge, where cold streams meet; `docs/06-forecasting.md`, "the evening's air as a fluid") the streaks curl. The server says where and how much; the eddies themselves are drawn by the phone, rolling cells some 130 m across that drift and change, because where each one is at a moment nobody can say. A stand where it only swirls has no plume and says so, and your own plume widens or goes the same way.
 - **No one arrow on a calm evening.** When the slopes have the air, the wind bar says "Air runs downhill. Differs at each stand", with the forecast's speed and no arrow: the one direction it used to give was the slope's at the estate's centre, and wrong at most stands.
 - **Same moment as the wind bar.** The streaks show the wind the stands are judged for (45 minutes after sunset, or now once dark), not always the wind outside at this minute. The time slider (below) goes to any other half hour of the evening.
 - **A canvas of its own**, between the map and the pins, at 30 frames a second. As a map layer it would redraw the whole map each time (battery) and keep MapLibre from ever going `idle`, which the page needs to tell a failed picture from a slow one.
@@ -157,6 +158,16 @@ A calm evening turns: up the sunny slopes at 16:00, nothing to call for a while,
 - **Out of the way** while measuring, placing or drawing, with another sheet open, in Activity and Replay, and with both the wind and the scent-safe ground switched off. The buttons beside the map stand on it; on a short phone with a stand open it takes the room of the ones it would lie on.
 - **Less motion** asked for: the same slider, and the map changes without turning.
 - Checks: `tests/wind-time.cjs`.
+
+## December 2026: the LiDAR map
+
+A fourth map type, **LiDAR**: the bare ground as a laser measured it from the air, with the trees taken off. Ravines, terraces, walls, tracks and the banks under the pines show, which no aerial photo has.
+
+- **The estate's own drawing** (`backend/app/relief.py`). Spain's IGN gives the heights away, 2 m apart (MDT02, CC BY 4.0). The routine fetch asks for them once and draws the pictures: light from several sides, hollows darkened by how little sky they see, a colour for the height, contour lines every 10 m close in. They are kept under `MEDIA_ROOT/relief/` and drawn again only when the estate outgrows them or the drawing changes; one try a day. The backup leaves them out, like the small photos.
+- **The country's behind it.** Round the estate lies the IGN's own grey LiDAR picture, darkened so the estate's stands out. Where the estate's covers the view, trouble with the other is not mentioned.
+- **With the sign-in.** `GET /map/relief/{zoom}/{x}/{y}?v=` is for members only, and the token goes to our own server and to no picture service.
+- **With no signal.** "Download the estate for offline" can save it once it is drawn (zooms 11 to 16). A drawing saved before a newer one still shows: it is the same ground.
+- Checks: `backend/tests/test_relief.py`, `frontend/tests/map-lidar.cjs`, `frontend/tests/map-offline.cjs`.
 
 ## December 2026: the ground and the controls over it
 

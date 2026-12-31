@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from app import geo
 from app.core.security import create_access_token
+from app.enrichment import weather
 from app.forecasting import bedding, conditions, evening, thermal
 from app.models import Estate, Stand, User
 
@@ -64,34 +65,36 @@ def _hours(wind: dict[int, tuple]) -> dict:
 def test_on_the_half_hour_the_forecast_is_halfway_between_its_hours():
     hours = _hours({18: (350.0, 6.0, 0.0), 19: (10.0, 10.0, 50.0), 20: (190.0, 10.0, None),
                     21: (None, 4.0, 0.0)})
-    assert evening._weather(hours, clock(NIGHT, 19)) == {
+    assert weather.between(hours, clock(NIGHT, 19)) == {
         "wind_dir_deg": 10.0, "wind_speed_kmh": 10.0, "cloud_cover_pct": 50.0}
-    half = evening._weather(hours, clock(NIGHT, 18, 30))
+    half = weather.between(hours, clock(NIGHT, 18, 30))
     # Through the north, not round by the south, and nearer the harder wind's side.
     assert 0.0 < half["wind_dir_deg"] < 10.0
     assert (half["wind_speed_kmh"], half["cloud_cover_pct"]) == (8.0, 25.0)
     # Dead against each other there is no way between them: the wind doesn't drop for it.
-    turned = evening._weather(hours, clock(NIGHT, 19, 30))
+    turned = weather.between(hours, clock(NIGHT, 19, 30))
     assert (turned["wind_dir_deg"], turned["wind_speed_kmh"]) == (10.0, 10.0)
     # Nothing is made up where the forecast has nothing.
-    assert evening._weather(hours, clock(NIGHT, 20, 30)) is None
-    assert evening._weather(hours, clock(NIGHT, 21)) is None
-    assert evening._weather(hours, clock(NIGHT, 23)) is None
+    assert weather.between(hours, clock(NIGHT, 20, 30)) is None
+    assert weather.between(hours, clock(NIGHT, 21)) is None
+    assert weather.between(hours, clock(NIGHT, 23)) is None
 
 
 def test_the_wind_field_keeps_its_way_in_a_tenth_of_the_room():
     box = {"south": 1.0, "west": 2.0, "north": 3.0, "east": 4.0, "rows": 1, "cols": 3}
 
     def unpacked(p):
-        v = np.frombuffer(base64.b64decode(p["bytes"]), np.int8).astype(int) * p["scale"]
-        return v[:3].tolist(), v[3:].tolist()
+        e_n, s = (np.frombuffer(base64.b64decode(p[k]), np.int8).astype(int) * p["scale"]
+                  for k in ("bytes", "swings"))
+        return e_n[:3].tolist(), e_n[3:].tolist(), s.tolist()
 
-    calm = evening._packed({**box, "e": [0, -127, 3], "n": [0, 5, 127]})
-    assert calm["scale"] == 1 and {k: calm[k] for k in box} == box
-    assert unpacked(calm) == ([0, -127, 3], [0, 5, 127])
-    hard = evening._packed({**box, "e": [0, -400, 30], "n": [0, 5, 380]})
-    e, n = unpacked(hard)
-    assert e[0] == n[0] == 0 and max(abs(e[1] + 400), abs(n[2] - 380), abs(e[2] - 30)) <= 2
+    calm = evening._packed({**box, "e": [0, -126, 4], "n": [0, 6, 126], "s": [0, 0, 40]})
+    assert calm["scale"] == 2 and {k: calm[k] for k in box} == box
+    assert unpacked(calm) == ([0, -126, 4], [0, 6, 126], [0, 0, 40])
+    hard = evening._packed({**box, "e": [0, -400, 30], "n": [0, 5, 380], "s": [0, 90, 0]})
+    e, n, s = unpacked(hard)
+    assert e[0] == n[0] == s[0] == 0
+    assert max(abs(e[1] + 400), abs(n[2] - 380), abs(e[2] - 30), abs(s[1] - 90)) <= 2
     assert evening._packed(None) is None
 
 
@@ -161,8 +164,10 @@ def test_every_step_is_the_call_the_sit_would_get_then(db_session, place, monkey
         assert [(*q, k) for q, k in zip(out["squares"], step["safe"], strict=True) if k != "-"] \
             == [(c["lat"], c["lon"], "s" if c["safe"] else "r") for c in cells]
         grid = thermal.wind_field(db_session, when=when, **air)
-        v = np.frombuffer(base64.b64decode(step["wind_field"]["bytes"]), np.int8)
-        assert (v * step["wind_field"]["scale"]).tolist() == grid["e"] + grid["n"]
+        packed = step["wind_field"]
+        v = b"".join(base64.b64decode(packed[k]) for k in ("bytes", "swings"))
+        off = np.frombuffer(v, np.int8) * packed["scale"] - (grid["e"] + grid["n"] + grid["s"])
+        assert np.abs(off).max() <= packed["scale"] / 2
 
 
 @requires_db

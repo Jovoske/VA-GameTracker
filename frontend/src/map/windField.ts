@@ -12,7 +12,9 @@ import { distanceM, downwind, offset, plumeWidth, validLngLat, windGeometry, typ
  * It is only ever known near the estate. Somebody at home, looking at their own house
  * on the map, must not see the estate's wind blow over it.
  */
-export type Air = { bearing: number; speed: number }
+export type Air = { bearing: number; speed: number
+  /** How much it swings about that way, km/h: behind a ridge, or in the sun on a calm day. */
+  swirl?: number }
 /** `air: null` is a place where the air is known to be too light to call. */
 type Known = { at: LngLat; air: Air | null; reach: number }
 export type Field = { grid: WindGrid | null; known: Known[] }
@@ -27,6 +29,12 @@ const SLOPE_REACH_M = 1_500
 const BLEND_M = 200
 // Slower than this is a place between two the server calls: nothing to show there.
 const STILL_KMH = .5
+// Where air that swings has no way to go by, and where its scent takes the swings in: as
+// the server judges the stands (thermal.py, bedding.scent_geometry).
+const SWIRL_KMH = 4
+const SWIRL_SOME = .7
+const SWIRL_ALL = 1.1
+const WIDEST_DEG = 60
 /** Points along a plume's line. */
 const PATH_POINTS = 25
 
@@ -34,7 +42,7 @@ const reachOf = (source: string | undefined) => source === 'katabatic' || source
 const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 
 function gridOf(g: WindGrid | null | undefined): WindGrid | null {
-  return g && g.rows > 1 && g.cols > 1 && g.e?.length === g.rows * g.cols && g.n?.length === g.e.length && g.north > g.south && g.east > g.west ? g : null
+  return g && g.rows > 1 && g.cols > 1 && g.e?.length === g.rows * g.cols && g.n?.length === g.e.length && (!g.s || g.s.length === g.e.length) && g.north > g.south && g.east > g.west ? g : null
 }
 
 export function windField(data: MapData, centre: LngLat): Field {
@@ -62,8 +70,8 @@ export function airAt({ grid: g, known }: Field, p: LngLat): Air | null {
     const y = (p[1] - g.south) / (g.north - g.south) * (g.rows - 1), x = (p[0] - g.west) / (g.east - g.west) * (g.cols - 1)
     const i = Math.min(Math.floor(y), g.rows - 2), j = Math.min(Math.floor(x), g.cols - 2), v = y - i, u = x - j, k = i * g.cols + j
     const read = (a: number[]) => ((a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + g.cols] * (1 - u) + a[k + g.cols + 1] * u) * v) / 10
-    const e = read(g.e), n = read(g.n), speed = Math.hypot(e, n)
-    return speed < STILL_KMH ? null : { bearing: (Math.atan2(e, n) * 180 / Math.PI + 360) % 360, speed }
+    const e = read(g.e), n = read(g.n), speed = Math.hypot(e, n), swirl = g.s ? read(g.s) : 0
+    return speed < STILL_KMH && swirl < SWIRL_KMH ? null : { bearing: (Math.atan2(e, n) * 180 / Math.PI + 360) % 360, speed, swirl }
   }
   let nearest = Infinity, calm = false, x = 0, y = 0, speed = 0, total = 0
   for (const k of known) {
@@ -77,6 +85,20 @@ export function airAt({ grid: g, known }: Field, p: LngLat): Air | null {
   // Slopes that pull opposite ways cancel out halfway between them: no direction there.
   if (calm || !total || Math.hypot(x, y) < total * .2) return null
   return { bearing: (Math.atan2(x, y) * 180 / Math.PI + 360) % 360, speed: speed / total }
+}
+
+/** The eddies in the air at a place on the map and a moment, by how much it swings there:
+ *  [east, north] km/h. Not where each eddy is, which nobody can say: only that it curls
+ *  there, and how much. Rolling cells of `size` across, side by side, that drift and change;
+ *  `x` and `y` in the same measure as `size`. Nothing where the air goes straight. */
+export function eddy({ speed, swirl = 0 }: Air, x: number, y: number, seconds: number, size: number): [number, number] {
+  const u = Math.min(1, Math.max(0, (swirl / Math.max(speed, 1) - .3) / .4))
+  if (!u) return [0, 0]
+  const a = swirl * u * u * (3 - 2 * u), k = 2 * Math.PI / size
+  return [
+    a * (Math.sin(k * y + .5 * seconds) + .5 * Math.sin(k * 1.7 * y - .8 * seconds + 2)),
+    a * (Math.sin(k * x - .6 * seconds + 1) + .5 * Math.sin(k * 1.6 * x + .7 * seconds + 4)),
+  ]
 }
 
 /** The line air from a place follows for `metres`. Where it stands still it goes on the
@@ -122,10 +144,13 @@ export function windPlumes(data: MapData, field: Field, chosen?: string, me?: Ln
     })
   }
   const air = me && airAt(field, me)
-  if (me && air) {
+  const { speed = 0, swirl = 0 } = air ?? {}, swirls = swirl >= SWIRL_KMH && swirl >= SWIRL_SOME * speed
+  // Where it only swirls there is no line to draw: a stand there gets none either.
+  if (me && air && speed >= STILL_KMH && !(swirls && swirl >= SWIRL_ALL * speed)) {
     // How far and how wide the server only works out at stands: the nearest one's will do.
     const near = [...plumes].sort((a, b) => distanceM(a.path[0], me) - distanceM(b.path[0], me))[0]
-    const range = near?.range ?? data.scent_range_m, half = near?.half ?? 22.5
+    const range = near?.range ?? data.scent_range_m, usual = near?.half ?? 22.5
+    const half = swirls ? Math.max(usual, Math.min(WIDEST_DEG, Math.atan2(swirl, speed) * 180 / Math.PI)) : usual
     plumes.push({ id: 'me', path: follow(field, me, air.bearing, plumeWidth(range, half).length), status: 'me', speed: air.speed, range, half, chosen: true })
   }
   return plumes

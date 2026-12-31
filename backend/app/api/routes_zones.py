@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import geo
+from app import geo, relief
 from app.api.deps import get_current_admin, get_current_user
 from app.core.db import get_db
 from app.core.logging import get_logger
@@ -225,6 +225,8 @@ def map_tonight(_: User = Depends(get_current_user), db: Session = Depends(get_d
         },
         # The air over the whole estate, for the map to move: None with no hill shape.
         "wind_field": thermal.wind_field(db, **tonight_air),
+        # The LiDAR map, once it is drawn (app.relief).
+        "relief": relief.info(db),
         "zones": zones,
         "stands": stands,
         "safe_ground": bedding.safe_ground(

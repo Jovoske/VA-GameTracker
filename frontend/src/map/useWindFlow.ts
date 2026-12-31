@@ -3,11 +3,12 @@ import { useEffect, useRef } from 'react'
 import { useReducedMotion } from '../hooks'
 import { windToken } from './geometry'
 import { token } from './layers'
-import { airAt, between, hasAir, type Field, type Plume } from './windField'
+import { airAt, between, eddy, hasAir, type Air, type Field, type Plume } from './windField'
 
 /**
  * The wind, moving: streaks drift over the ground the way the air goes, round the hills
- * and down the valleys, and the scent of each stand (and yours) billows out along it.
+ * and down the valleys, and curl where it swirls; the scent of each stand (and yours)
+ * billows out along it.
  *
  * Drawn on a canvas of its own between the map and the pins, not as a map layer: a
  * moving layer would have MapLibre draw the whole map again thirty times a second,
@@ -36,6 +37,9 @@ const TRAIL = Math.round(TAIL_S / TRAIL_S)
 const HEAD_PX = 2.6
 // Below this the estate is a thumbnail, and its wind would be a blot on it.
 const MIN_ZOOM = 10.5
+/** An eddy is this wide on the ground, and never too small on the screen to be seen as one. */
+const EDDY_M = 130
+const EDDY_PX = 74
 /** Another time chosen: the plumes swing round to it, and the streaks lean into it. */
 const TURN_S = .55
 const rad = (d: number) => d * Math.PI / 180
@@ -161,7 +165,7 @@ class WindFlow {
       if (this.still && Math.abs(v.zoom - s.zoom) > .1) return false
       s.age += dt; s.since += dt
       if (s.since >= TRAIL_S) { s.since = 0; s.trail.unshift(s.x, s.y); s.trail.length = Math.min(s.trail.length, TRAIL * 2) }
-      this.drift(s, dt / v.world)
+      this.drift(s, dt, v.world)
       // Zoomed well in or out since: they would bunch up or thin out, so they fade.
       if (Math.abs(v.zoom - s.zoom) > .8) s.life = Math.min(s.life, s.age + .4)
       const [px, py] = toScreen(v, s.x, s.y)
@@ -180,29 +184,44 @@ class WindFlow {
         age: this.still ? life / 2 : opening ? Math.random() * life : 0,
         bearing: air.bearing + stray, v: pxPerSecond(air.speed) * pace,
       }
+      this.swing(s, air, v.world, at.lat)
       // Those have a tail already: back up the wind, the way they came.
       if (s.age) {
         const back = { ...s }
-        for (let k = 0; k < TRAIL && (this.still || (k + 1) * TRAIL_S <= s.age); k++) { this.drift(back, -TRAIL_S / v.world); s.trail.push(back.x, back.y) }
+        for (let k = 0; k < TRAIL && (this.still || (k + 1) * TRAIL_S <= s.age); k++) { this.drift(back, -TRAIL_S, v.world); s.trail.push(back.x, back.y) }
       }
       this.streaks.push(s)
     }
     this.count()
   }
-  /** A streak carried on (or back) by the air where it is; `per` is seconds a world. */
-  private drift(s: Streak, per: number) {
+  /** The way a streak goes in air that swirls: the air's own, and the eddy's where it is. */
+  private swing(s: Streak, air: Air, world: number, lat: number) {
+    if (!air.swirl) return
+    const metres = 40_075_017 * Math.cos(rad(lat)), size = Math.max(EDDY_M / metres, EDDY_PX / world)
+    const [e, n] = eddy(air, s.x, -s.y, this.clock, size), r = rad(s.bearing), east = Math.sin(r) * air.speed + e, north = Math.cos(r) * air.speed + n
+    if (!e && !n) return
+    s.bearing = Math.atan2(east, north) * 180 / Math.PI; s.v = pxPerSecond(Math.hypot(east, north)) * s.pace
+  }
+  /** A streak carried on (or back) by the air where it is for so many seconds, on a world
+   *  this many pixels wide. */
+  private drift(s: Streak, seconds: number, world: number) {
     if (this.field.grid) {
       const at = new MercatorCoordinate(s.x, s.y).toLngLat(), air = airAt(this.field, [at.lng, at.lat])
       if (air) {
+        const was = s.bearing, fast = s.v
+        s.bearing = air.bearing + s.stray; s.v = pxPerSecond(air.speed) * s.pace
+        this.swing(s, air, world, at.lat)
         // Just after a change it comes round over a few frames, rather than snap to it.
-        const k = this.clock - this.turned < TURN_S ? .22 : 1, turn = ((air.bearing + s.stray - s.bearing) % 360 + 540) % 360 - 180
-        s.bearing += turn * k; s.v += (pxPerSecond(air.speed) * s.pace - s.v) * k
+        if (this.clock - this.turned < TURN_S) {
+          const turn = ((s.bearing - was) % 360 + 540) % 360 - 180
+          s.bearing = was + turn * .22; s.v = fast + (s.v - fast) * .22
+        }
       }
       // It has run into air too light to call: it goes no further than it must.
       else s.life = Math.min(s.life, Math.max(s.age, 0) + .5)
     }
-    const r = rad(s.bearing)
-    s.x += Math.sin(r) * s.v * per; s.y -= Math.cos(r) * s.v * per
+    const r = rad(s.bearing), far = s.v * seconds / world
+    s.x += Math.sin(r) * far; s.y -= Math.cos(r) * far
   }
   private count() { this.canvas.dataset.streaks = this.streaks.length ? 'on' : 'off' }
 

@@ -59,6 +59,7 @@ WIND = {
     "clean": "plan.wind.clean",
     "scent_carries": "plan.wind.wrong",
     "too_light": "plan.wind.too_light",
+    "swirls": "plan.wind.swirls",
     "no_wind_data": "plan.wind.no_forecast",
 }
 _LOCK = zlib.crc32(b"gamesense.notify.plan") & 0x7FFFFFFF

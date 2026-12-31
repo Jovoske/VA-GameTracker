@@ -3,9 +3,9 @@ import { CloudCheckIcon } from '@phosphor-icons/react/dist/csr/CloudCheck'
 import { useEffect, useState } from 'react'
 import { ageLabel, api, getFresh, noAnswer, type Failure } from '../api'
 import { fmtNumber, t } from '../i18n'
-import { baseLabel, type BaseId } from './basemaps'
+import { baseLabel, type BaseId, type Relief } from './basemaps'
 import type { Camera } from './geometry'
-import { plan, readSaved, removeSaved, sameBox, SAVABLE, sizeLabel, startDownload, stopDownload, storedCount, useDownload, type Box, type EstateBox, type Progress, type Saved } from './offline'
+import { plan, readSaved, removeSaved, sameBox, savable, sizeLabel, startDownload, stopDownload, storedCount, useDownload, type Box, type EstateBox, type Progress, type Saved } from './offline'
 import { InlineError } from './PlaceSheet'
 
 const km = (box: EstateBox) => `${fmtNumber(box.box_km[0])} × ${fmtNumber(box.box_km[1])} km`
@@ -32,11 +32,13 @@ export function progressWords(p: Progress): string {
  * the map while this sheet is open. The download itself runs in offline.ts: closing
  * this sheet leaves it running, and the map shows how far it has got.
  */
-export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
+export default function OfflinePanel({ admin, cameras, base, relief, viewBox, onBox }: {
   admin: boolean
   cameras: Camera[]
   /** The map type chosen now: saved as it is, when it can be. */
   base: BaseId
+  /** The estate's LiDAR map, once the server has drawn it. */
+  relief: Relief | null
   /** The ground the map shows above the sheet, for "Use this view as the estate". */
   viewBox: () => Box | null
   /** The estate's box, to draw while this sheet is open. */
@@ -48,7 +50,7 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
   const [saved, setSaved] = useState<Saved | null | undefined>(undefined)
   // Things in the store with no note of them: a download killed before its first note.
   const [leftovers, setLeftovers] = useState(0)
-  const [choice, setChoice] = useState<BaseId>(SAVABLE.includes(base) ? base : 'aerial')
+  const [choice, setChoice] = useState<BaseId>(savable(relief).includes(base) ? base : 'aerial')
   // Set once the map type to save follows what is saved, or the hunter picked one.
   const [chosen, setChosen] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -69,7 +71,7 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
     Promise.all([readSaved(), storedCount()]).then(([s, n]) => {
       if (!live) return
       setSaved(s); setLeftovers(s ? 0 : n)
-      if (s && SAVABLE.includes(s.base) && !chosen) { setChoice(s.base); setChosen(true) }
+      if (s && savable(relief).includes(s.base) && !chosen) { setChoice(s.base); setChosen(true) }
     })
     return () => { live = false }
   }, [job.version]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,11 +80,11 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
 
   const progress = job.progress
   const busy = !!progress
-  const p = box ? plan(box, choice) : null
+  const p = box ? plan(box, choice, relief) : null
   function run() {
     if (!box || busy) return
     setRemoved(false)
-    startDownload({ base: choice, box, cameras })
+    startDownload({ base: choice, box, cameras, relief })
   }
   async function remove() {
     await removeSaved().catch(() => {})
@@ -131,7 +133,7 @@ export default function OfflinePanel({ admin, cameras, base, viewBox, onBox }: {
 
     {/* Two savable map types: say which. Esri's world imagery can't be kept. */}
     <div className="msheet-segments msheet-segments--two" role="radiogroup" aria-label={t('offline.typeToSave')}>
-      {SAVABLE.map(b => <button key={b} type="button" role="radio" aria-checked={(busy ? job.base : choice) === b} disabled={busy} onClick={() => { setChoice(b); setChosen(true) }}>{baseLabel(b)}</button>)}
+      {savable(relief).map(b => <button key={b} type="button" role="radio" aria-checked={(busy ? job.base : choice) === b} disabled={busy} onClick={() => { setChoice(b); setChosen(true) }}>{baseLabel(b)}</button>)}
     </div>
     {base === 'world' && <p className="msheet-note">{t('offline.worldNo', { base: baseLabel('world') })}</p>}
 

@@ -26,6 +26,7 @@ own sequence of visits (activity.usual_paths).
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from functools import lru_cache
 
@@ -62,7 +63,8 @@ def _zone_point(z: Zone) -> tuple[float, float] | None:
     return geo.centroid(z.polygon)
 
 
-def scent_geometry(speed_kmh: float, source: str, confidence: str | None = None) -> dict:
+def scent_geometry(speed_kmh: float, source: str, confidence: str | None = None,
+                   swirl_kmh: float = 0.0) -> dict:
     """How far and how wide the plume reaches, given the air that is moving it.
 
     A fixed cone was drawn the same in a gale and a drift, which flattered both. Two
@@ -72,7 +74,8 @@ def scent_geometry(speed_kmh: float, source: str, confidence: str | None = None)
       below the point a deer reacts to.
     - **Width grows with uncertainty.** A steady strong wind holds a tight line;
       light air wanders, and drainage meanders with the ground it is running over,
-      so both deserve a wider cone than a confident forecast does.
+      so both deserve a wider cone than a confident forecast does. Where it swirls
+      (`swirl_kmh`, how much it swings behind a ridge) the cone takes in the swings.
 
     Returned to the client as well as used for the hit test, so the shape drawn on
     the map is exactly the shape that was tested — a cone that looked narrower than
@@ -89,7 +92,10 @@ def scent_geometry(speed_kmh: float, source: str, confidence: str | None = None)
         half = 28.0
     if confidence == "low":
         half += 8.0          # dusk reversal, or a regime still turning over
-    return {"range_m": round(range_m), "half_deg": round(min(half, 45.0), 1)}
+    half = min(half, 45.0)
+    if swirl_kmh > 0:
+        half = max(half, min(60.0, math.degrees(math.atan2(swirl_kmh, max(speed_kmh, 0.1)))))
+    return {"range_m": round(range_m), "half_deg": round(half, 1)}
 
 
 def scent_hits_zone(
@@ -176,6 +182,11 @@ def stand_wind_report(
                "wind_speed_kmh": wind_speed_kmh, "cloud_pct": cloud_pct}
     reg = thermal.regime(db, lat=lat, lon=lon, **tonight)
     source = reg["source"]
+    if source == "unknown" and reg.get("swirls"):
+        return {
+            "status": "swirls", "source": "unknown",
+            "text": t("bedding.swirls", dir=compass(wind_dir_deg), speed=round(wind_speed_kmh)),
+        }
     if source == "unknown":
         return {
             "status": "too_light",
@@ -189,7 +200,8 @@ def stand_wind_report(
     eff_dir = float(reg["wind_dir_deg"])
     eff_speed = float(reg["wind_speed_kmh"])
     scent_bearing = (eff_dir + 180.0) % 360.0
-    geom = scent_geometry(eff_speed, source, reg.get("confidence"))
+    swirl = float(reg.get("swirl_kmh") or 0.0)
+    geom = scent_geometry(eff_speed, source, reg.get("confidence"), swirl)
 
     air = thermal.estate_air(db, **tonight)
     hits, path = [], None
@@ -231,8 +243,10 @@ def stand_wind_report(
     # A drainage call is only as good as the conditions holding; dusk is when it turns.
     caveat = ""
     if source != "synoptic":
-        caveat = (t("bedding.caveat.dusk") if reg.get("confidence") == "low"
+        caveat = (t("bedding.caveat.dusk") if reg.get("confidence") == "low" and not swirl
                   else t("bedding.caveat.dem"))
+    if swirl:
+        caveat = t("bedding.caveat.swirls")
 
     if hits:
         first = hits[0]
@@ -250,7 +264,7 @@ def stand_wind_report(
             "half_deg": geom["half_deg"],
             "slope": reg.get("slope"),
             "path": path,
-            "hit_zones": hits,
+            "hit_zones": hits, **({"swirls": True} if swirl else {}),
             "text": (
                 t("bedding.carries.thermal", lead=lead, caveat=caveat,
                   where=where or t("bedding.into_near", zone=first["zone"],
@@ -258,7 +272,7 @@ def stand_wind_report(
                 if source != "synoptic"
                 else t("bedding.carries.wind", lead=lead, dir=compass(scent_bearing),
                        where=where or t("bedding.into_far", zone=first["zone"],
-                                        m=first["distance_m"]))
+                                        m=first["distance_m"])) + caveat
             ),
         }
     nearest = min(
@@ -274,11 +288,12 @@ def stand_wind_report(
         "half_deg": geom["half_deg"],
         "slope": reg.get("slope"),
         "path": path,
-        "hit_zones": [],
+        "hit_zones": [], **({"swirls": True} if swirl else {}),
         "text": (
             t("bedding.clean.thermal", lead=lead, m=round(nearest), caveat=caveat)
             if source != "synoptic"
-            else t("bedding.clean.wind", lead=lead, dir=compass(scent_bearing), m=round(nearest))
+            else t("bedding.clean.wind", lead=lead, dir=compass(scent_bearing),
+                   m=round(nearest)) + caveat
         ),
     }
 
@@ -366,15 +381,17 @@ def safe_ground(
         sources = [thermal.SOURCES[k] for k in here["source"]]
         bearings, sure = here["to_deg"], here["sure"]
         speeds = np.round(here["speed_kmh"], 1)
+        swirls = np.where(here["swirls"], np.round(here["swirl_kmh"], 1), 0.0)
     else:
         sources = [probe["source"]] * len(lats)
         bearings = np.full(len(lats), (float(probe["wind_dir_deg"]) + 180.0) % 360.0)
         speeds, sure = np.full(len(lats), float(probe["wind_speed_kmh"])), np.ones(len(lats), bool)
+        swirls = np.zeros(len(lats))
     called = np.array([s != "unknown" for s in sources])
     if not called.any():
         return nothing
-    shapes = [scent_geometry(float(v), s, None if ok or s == "synoptic" else "low")
-              for v, s, ok in zip(speeds, sources, sure, strict=True)]
+    shapes = [scent_geometry(float(v), s, None if ok else "low", float(w))
+              for v, s, ok, w in zip(speeds, sources, sure, swirls, strict=True)]
     ranges = np.array([g["range_m"] for g in shapes], dtype=float)
     halves = np.array([g["half_deg"] for g in shapes])
     # Further off than this is no decision about this bedding.

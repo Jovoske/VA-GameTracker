@@ -203,17 +203,21 @@ def _catch_up(db) -> None:
 
 
 def _ground(db) -> None:
-    """The hill shape every wind call leans on, if it is missing or coarse: tried once a
-    day (terrain.sharpen). Its service being away is no fault of this run."""
+    """The hill shape every wind call leans on, if it is missing or coarse
+    (terrain.sharpen), and the LiDAR map (relief.refresh), if there is none yet or the
+    estate has outgrown it: each tried once a day. Their service being away is no fault of
+    this run."""
+    from app import relief
     from app.terrain import sharpen
 
-    if jobs.lock_lost():
-        return
-    try:
-        sharpen(db, settings.estate_lat, settings.estate_lon)
-    except Exception as exc:
-        db.rollback()
-        log.warning("pipeline.ground_not_loaded", error=one_line(exc))
+    for load in (sharpen, relief.refresh):
+        if jobs.lock_lost():
+            return
+        try:
+            load(db, settings.estate_lat, settings.estate_lon)
+        except Exception as exc:
+            db.rollback()
+            log.warning("pipeline.ground_not_loaded", what=load.__module__, error=one_line(exc))
 
 
 def _run(mode: str, args: list[str], db) -> int:

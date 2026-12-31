@@ -43,7 +43,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  // Base-map tiles are stubbed: this checks the app's map, not whether IGN or Esri answer today.
  // `failing` takes a base down; `failOdd` fails every other column of the aerial tiles.
  const failing=new Set();let failOdd=false,tiles=0;
- await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/,r=>{
+ await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/,r=>{
  tiles++;const u=r.request().url(),kind=/catastro/.test(u)?'catastro':/pnoa/.test(u)?'aerial':/mapa-raster/.test(u)?'topo':'world';
  if(failing.has(kind)||(failOdd&&kind==='aerial'&&+(u.match(/tilecol=(\d+)/)||[])[1]%2===1))return r.fulfill({status:500,body:'down'});
  return r.fulfill({contentType:'image/png',body:tile})});

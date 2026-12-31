@@ -1,5 +1,6 @@
 import { type Key, t } from '../i18n/core'
 import { fmtNumber } from '../i18n/format'
+import type { Relief } from './basemaps'
 
 // A camera as the map has it (GET /map/cameras): its newest photo worth showing,
 // how many photos are new to you, and last night in visits, never in frames.
@@ -38,7 +39,7 @@ export type WindReport = { status: string; text: string; scent_bearing?: number;
   hit_zones?: { zone_id?: string }[] }
 // The verdicts that are a call at a time. "Not on the map yet" and "No bedding drawn
 // yet" are why there is none, and never say "for 20:39" as if they were one.
-const CALLED_AT = new Set(['clean', 'scent_carries', 'too_light', 'no_wind_data'])
+const CALLED_AT = new Set(['clean', 'scent_carries', 'too_light', 'swirls', 'no_wind_data'])
 /** Whether a wind status is a call at a time, so the time it is for may be said. */
 export const isCall = (status: string | null | undefined) => !!status && CALLED_AT.has(status)
 /** When a stand's wind line is for: "for 20:39" or "now"; '' for a line that isn't a call. */
@@ -48,8 +49,9 @@ export const windFor = (w: WindReport, status = w.status) =>
 // server leaves them out, and the sheet then offers Reserve as it always did).
 export type MapStand = { id: string; name: string; lat: number | null; lon: number | null; wind: WindReport; approaches: { zone: string; approach_deg: number; distance_m: number }[]; claimed_tonight?: boolean; claimed_by?: string | null }
 /** The air over the estate (backend thermal.wind_field): rows from the south, each from
- *  the west, in tenths of a km/h eastwards and northwards. 0, 0: too light to call. */
-export type WindGrid = { south: number; west: number; north: number; east: number; rows: number; cols: number; e: number[]; n: number[] }
+ *  the west, in tenths of a km/h eastwards and northwards. 0, 0: too light to call. `s`: how
+ *  much it swings about that way (an older server leaves it out). */
+export type WindGrid = { south: number; west: number; north: number; east: number; rows: number; cols: number; e: number[]; n: number[]; s?: number[] }
 export type MapData = {
   conditions: {
     wind_dir_deg: number | null; wind_speed_kmh: number | null
@@ -60,6 +62,8 @@ export type MapData = {
   airflow: { source: string; wind_dir_deg: number | null; wind_speed_kmh: number | null; text?: string; confidence?: string }
   // Null with no hill shape loaded; an older server leaves it out.
   wind_field?: WindGrid | null
+  // The LiDAR map (basemaps.ts): null until the server has drawn it.
+  relief?: Relief | null
   zones: Zone[]; stands: MapStand[]
   safe_ground: { status: string; cells: { lat: number; lon: number; safe: boolean }[]; note?: string }
   // Always empty now: the likely paths come from GET /map/paths (audit G-25).

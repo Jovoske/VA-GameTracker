@@ -34,7 +34,7 @@ const assert=require('node:assert/strict');
   const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:true,timezoneId:'Europe/Madrid',locale:'en-GB'});
   await page.addInitScript(()=>localStorage.setItem('gs_token','photo-notes-fixture'));
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
+  await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
   await page.route('**/api/**',async route=>{
    const req=route.request(),u=new URL(req.url()),method=req.method();
    if(/\/api\/images\/[^/]+\/thumb$/.test(u.pathname))return route.fulfill({contentType:'image/png',body:tile});

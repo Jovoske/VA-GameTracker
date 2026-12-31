@@ -55,6 +55,9 @@ const tonight = {
   const bytes = Buffer.from(Int8Array.from([0, -127, 5, 40, 0, 1, -2, 127]).buffer).toString('base64')
   const step = { ...steps[12], wind_field: { south: 1, west: 2, north: 3, east: 4, rows: 2, cols: 2, scale: 3, bytes } }, at = mapAt(tonight, evening, step)
   assert.deepEqual(plain(at.wind_field), { south: 1, west: 2, north: 3, east: 4, rows: 2, cols: 2, e: [0, -381, 15, 120], n: [0, 3, -6, 381] })
+  // How much it swings comes the same way, from a server that knows it.
+  const swings = Buffer.from(Int8Array.from([0, 30, 0, 3]).buffer).toString('base64')
+  assert.deepEqual(plain(mapAt(tonight, evening, { ...step, wind_field: { ...step.wind_field, swings } }).wind_field.s), [0, 90, 0, 9])
   assert.equal(at.conditions.wind_at_local, '21:00'); assert.equal(at.conditions.wind_now, false)
   assert.equal(at.stands[0].wind.status, 'scent_carries'); assert.equal(at.zones, tonight.zones)
   assert.deepEqual(plain(at.safe_ground.cells.slice(0, 4).map((c) => c.safe)), [false, false, false, true])
@@ -87,7 +90,7 @@ const tonight = {
     const page = await context.newPage(), net = { down: false, evenings: 0 }
     page.on('pageerror', (e) => errors.push(e.stack || e.message))
     await page.addInitScript((layers) => { localStorage.setItem('gs_token', 'wind-time-fixture'); if (layers) localStorage.setItem('gs_map_layers', JSON.stringify(layers)) }, layers)
-    await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/, (r) => r.fulfill({ contentType: 'image/png', body: tile }))
+    await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/, (r) => r.fulfill({ contentType: 'image/png', body: tile }))
     await page.route('**/api/**', (r) => {
       if (net.down) return r.abort()
       const path = new URL(r.request().url()).pathname

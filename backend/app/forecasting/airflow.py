@@ -108,6 +108,7 @@ class Ground:
     axis_n: np.ndarray = field(repr=False)
     long: np.ndarray = field(repr=False)     # 1 a trench, 0 a bowl with no long way
     _over: dict = field(default_factory=dict, repr=False)
+    _coarser: Ground | None = field(default=None, repr=False)
 
     @classmethod
     def build(cls, south: float, west: float, north: float, east: float,
@@ -166,6 +167,19 @@ class Ground:
         rows, cols = self.z.shape
         return ((np.asarray(lat, float) - self.south) / (self.north - self.south) * (rows - 1),
                 (np.asarray(lon, float) - self.west) / (self.east - self.west) * (cols - 1))
+
+    def coarser(self) -> Ground:
+        """The same land on every other post: an eighth of the work for flow.py, and the
+        same air but for the narrowest gullies."""
+        if self._coarser is None:
+            rows, cols = self.z.shape
+            z = self.z[:rows - (rows + 1) % 2:2, :cols - (cols + 1) % 2:2]
+            (last_r, last_c) = 2 * (z.shape[0] - 1), 2 * (z.shape[1] - 1)
+            self._coarser = Ground.build(
+                self.south, self.west,
+                self.south + (self.north - self.south) * last_r / (rows - 1),
+                self.west + (self.east - self.west) * last_c / (cols - 1), z)
+        return self._coarser
 
     def covers(self, lat, lon) -> np.ndarray:
         fi, fj = self.spot(lat, lon)
@@ -360,6 +374,7 @@ class Air:
     slope: np.ndarray = field(repr=False)     # and what the sun and the cooling make
     heat: np.ndarray = field(repr=False)      # what the ground gives the air, W/m2
     turning: np.ndarray = field(repr=False)   # whether that is still changing over
+    swirl: np.ndarray | None = field(default=None, repr=False)  # how much it swings, km/h
 
     def __post_init__(self) -> None:
         self._both = self.wind + self.slope
@@ -377,6 +392,8 @@ class Air:
             "slope_n": np.where(known, sn, 0.0),
             "warming": known & (g.read(self.heat, lat, lon) > 0),
             "turning": known & (g.read(self.turning, lat, lon) > 0.5),
+            "swirl": (np.where(known, g.read(self.swirl, lat, lon), 0.0)
+                      if self.swirl is not None else np.zeros(np.shape(known))),
             "fall_pct": np.where(known, 100.0 * g.read(g.fall, lat, lon), 0.0),
         }
 
@@ -441,6 +458,19 @@ def _heat(g: Ground, when: datetime, cloud: float) -> np.ndarray:
     return np.where(net > 0, DAY_SHARE * net, NIGHT_SHARE * net)
 
 
+def wind_over(g: Ground, wind_from_deg: float, wind_kmh: float, still: float
+              ) -> tuple[np.ndarray, float]:
+    """The forecast's wind as the shape of the land bends it, [east, north] in km/h, on a
+    night this settled (`still`, 0 to 1); and how much of it there is on level ground."""
+    away = math.radians(wind_from_deg + 180.0)
+    # A light wind is mostly noise by day, and by night it rides over the cold air on the
+    # ground rather than reach it: the lighter, the less it counts.
+    blow = wind_kmh * min(1.0, wind_kmh / LIGHT_KMH) ** (1.0 + 2.0 * still)
+    e0, n0 = blow * math.sin(away), blow * math.cos(away)
+    east, north = still * g.over(LAYER_NIGHT_M) + (1.0 - still) * g.over(LAYER_DAY_M)
+    return e0 * east + n0 * north, blow
+
+
 def air_over(g: Ground, when: datetime, wind_from_deg: float, wind_kmh: float,
              cloud_pct: float | None = None) -> Air:
     """The air over this land at a moment, under a forecast wind and this much cloud."""
@@ -457,12 +487,7 @@ def air_over(g: Ground, when: datetime, wind_from_deg: float, wind_kmh: float,
     # ── the wind over the hills ──
     still = float(np.clip(-heat.mean() / 15.0, 0.0, 1.0))  # a settled night, 0 to 1
     away = math.radians(wind_from_deg + 180.0)
-    # A light wind is mostly noise by day, and by night it rides over the cold air on the
-    # ground rather than reach it: the lighter, the less it counts.
-    blow = wind_kmh * min(1.0, wind_kmh / LIGHT_KMH) ** (1.0 + 2.0 * still)
-    e0, n0 = blow * math.sin(away), blow * math.cos(away)
-    (ee, en), (ne, nn) = still * g.over(LAYER_NIGHT_M) + (1.0 - still) * g.over(LAYER_DAY_M)
-    we, wn = e0 * ee + n0 * ne, e0 * en + n0 * nn
+    (we, wn), _ = wind_over(g, wind_from_deg, wind_kmh, still)
     # Cold air lying in a valley keeps a light wind out of it (its Froude number): what
     # would blow across the valley most, what blows along it hardly.
     held = still * (STABLE_N * g.depth_m / max(0.3, wind_kmh / KMH)) ** 2

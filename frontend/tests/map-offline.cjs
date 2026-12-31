@@ -27,7 +27,7 @@
 // So the picture servers don't resolve in this browser at all; with signal the route
 // answers their pictures before any lookup.
 process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS='1';
-const NO_PICTURE_SERVERS='--host-resolver-rules='+['www.ign.es','server.arcgisonline.com','ovc.catastro.meh.es'].map(h=>`MAP ${h} ~NOTFOUND`).join(', ');
+const NO_PICTURE_SERVERS='--host-resolver-rules='+['www.ign.es','wmts-mapa-lidar.idee.es','server.arcgisonline.com','ovc.catastro.meh.es'].map(h=>`MAP ${h} ~NOTFOUND`).join(', ');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path'),zlib=require('node:zlib');
 const dist=process.env.DIST||path.join(__dirname,'..','dist');
@@ -52,6 +52,9 @@ const latOf=(y,z)=>{const n=Math.PI-2*Math.PI*y/2**z;return 180/Math.PI*Math.ata
 const touches=(t,b)=>lonOf(t.x,t.z)<=b.east&&lonOf(t.x+1,t.z)>=b.west&&latOf(t.y,t.z)>=b.south&&latOf(t.y+1,t.z)<=b.north;
 
 const net={mode:'pass'};
+// The LiDAR map as our server has drawn it: not at all until section 6, whatever the backend
+// under this test has; and what was asked of it.
+const lidar={relief:null,asked:[]};
 // Requests held open on a link that never answers (net.mode 'hang').
 const held=[];
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml'};
@@ -60,6 +63,14 @@ const server=http.createServer((req,res)=>{
  if(net.mode==='drop')return req.socket.destroy();
  if(u.pathname.startsWith('/api/')){
   if(net.mode==='hang'){held.push(res);return}
+  if(lidar.relief&&u.pathname.startsWith('/api/map/relief/')){
+   const [z,x,y]=u.pathname.split('/').slice(-3).map(Number);lidar.asked.push({z,x,y,v:u.searchParams.get('v'),auth:req.headers.authorization});
+   if(!req.headers.authorization||u.searchParams.get('v')!==lidar.relief.version){res.writeHead(404);return res.end()}
+   res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=31536000, immutable'});return res.end(TILE);
+  }
+  if(u.pathname==='/api/map/tonight'){
+   return fetch(API+u.pathname,{headers:{Authorization:req.headers.authorization}}).then(async r=>{const d=await r.json();res.writeHead(r.status,{'Content-Type':'application/json'});res.end(JSON.stringify(r.ok?{...d,relief:lidar.relief}:d))}).catch(()=>{res.writeHead(502);res.end()});
+  }
   const up=http.request(API+u.pathname+u.search,{method:req.method,headers:{...req.headers,host:new URL(API).host}},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res)});
   up.on('error',()=>{res.writeHead(502);res.end()});
   return req.pipe(up);
@@ -88,7 +99,7 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
  const tiles=[];
  // slow.ms: each picture takes this long, so a download can be caught part way.
  const slow={ms:0};
- const stubTiles=ctx=>ctx.route(/ign\.es|arcgisonline|catastro/,async r=>{tiles.push(r.request().url());if(slow.ms)await new Promise(res=>setTimeout(res,slow.ms));return r.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:TILE}).catch(()=>{})});
+ const stubTiles=ctx=>ctx.route(/ign\.es|idee\.es|arcgisonline|catastro/,async r=>{tiles.push(r.request().url());if(slow.ms)await new Promise(res=>setTimeout(res,slow.ms));return r.fulfill({status:200,contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:TILE}).catch(()=>{})});
  // No signal: the backend and the tile servers unreachable, for the page and its worker.
  const signal=async(ctx,on)=>{net.mode=on?'pass':'drop';if(on){await ctx.setOffline(false);await stubTiles(ctx)}else{await ctx.unrouteAll({behavior:'ignoreErrors'});await ctx.setOffline(true)}};
  const context=async(tok)=>{
@@ -271,7 +282,7 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
  {
   const c5=await context(admin);
   await c5.unrouteAll({behavior:'ignoreErrors'});
-  await c5.route(/ign\.es|arcgisonline|catastro/,r=>r.abort('internetdisconnected'));
+  await c5.route(/ign\.es|idee\.es|arcgisonline|catastro/,r=>r.abort('internetdisconnected'));
   const p5=await open(c5);
   await p5.goto(base+'/map');await ready(p5);
   // An estate saved on this phone (its note; none of its pictures are here), wider
@@ -291,7 +302,35 @@ const call=async(tok,p,o={})=>{const r=await fetch(API+'/api'+p,{...o,headers:{'
   net.mode='pass';
   await c5.close();
  }
+
+ // ── 6. The LiDAR map: saved like the others once our server has drawn it, and there
+ //       with no signal, also when a newer drawing has been named since ──
+ {
+  const b=estate.box;lidar.relief={version:'a83ab8b125d9',box:{south:b.south-.02,west:b.west-.02,north:b.north+.02,east:b.east+.02},min_zoom:11,max_zoom:16};
+  const c6=await context(admin);
+  // The country's grey one is away all along: on the estate nobody misses it.
+  await c6.route(/idee\.es/,r=>r.abort('internetdisconnected'));
+  await c6.addInitScript(()=>localStorage.setItem('gs_map_base','lidar'));
+  const p6=await open(c6);
+  await p6.goto(base+'/map');await ready(p6);
+  await p6.reload();await p6.locator('.map-pin').first().waitFor({timeout:20000});
+  await sheet(p6);await status(p6);
+  assert.deepEqual(await p6.locator('.msheet-offline [role=radio]').allInnerTexts(),['Aerial','Topo','LiDAR']);
+  assert.equal(await p6.locator('.msheet-offline [role=radio][aria-checked=true]').innerText(),'LiDAR','the map on the screen is the one offered');
+  lidar.asked.length=0;tiles.length=0;
+  await p6.getByRole('button',{name:'Download the estate for offline'}).click();
+  await p6.waitForFunction(()=>/^Estate map saved on this phone/.test(document.querySelector('.msheet-offline .msheet-status')?.textContent||''),null,{timeout:120000,polling:250});
+  assert.ok(lidar.asked.length>20&&lidar.asked.every(t=>t.auth&&t.v==='a83ab8b125d9'&&t.z>=11&&t.z<=16&&touches(t,b)),`its own squares, of the estate (${lidar.asked.length})`);
+  assert.equal(tiles.filter(u=>/idee|ign\.es/.test(u)).length,0,'and nobody else’s');
+  await signal(c6,false);
+  await p6.goto(base+'/map').catch(()=>{});await p6.locator('.map-pin').first().waitFor({timeout:20000});await p6.waitForTimeout(2500);
+  const there=await painted(p6);assert.ok(there>.95,`with no signal the LiDAR map shows (${Math.round(there*100)}% of the map)`);
+  assert.doesNotMatch(await notices(p6),/didn’t load|needs signal|isn’t saved/);
+  const t=lidar.asked[0],newer=await p6.evaluate(async u=>(await fetch(u)).status,`/api/map/relief/${t.z}/${t.x}/${t.y}?v=b00000000001`);
+  assert.equal(newer,200,'an earlier drawing is still the ground');
+  await signal(c6,true);await c6.close();lidar.relief=null;
+ }
  assert.deepEqual(errors,[]);
- console.log('PASS: the estate saved on a phone (box, zooms 11-18, IGN only, status line with size and age, no double downloads, carries on with the sheet closed, Stop leaves a part that can be finished or removed), the map with no signal (pictures, every pin, camera sheets with photos, an honest age line, "This close needs signal"), a link that never answers (saved camera sheet), an earlier night’s copy without its wind, the admin’s box, remove, no base swapping and no Esri with no signal.');
+ console.log('PASS: the estate saved on a phone (box, zooms 11-18, IGN only, status line with size and age, no double downloads, carries on with the sheet closed, Stop leaves a part that can be finished or removed), the map with no signal (pictures, every pin, camera sheets with photos, an honest age line, "This close needs signal"), a link that never answers (saved camera sheet), an earlier night’s copy without its wind, the admin’s box, remove, no base swapping and no Esri with no signal, and the LiDAR map saved and shown the same way.');
  } finally { held.forEach(r=>{try{r.destroy()}catch{}});await browser.close(); server.close() }
 })().catch(e=>{console.error(e);process.exit(1)});

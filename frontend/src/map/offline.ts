@@ -1,7 +1,7 @@
 import { fmtNumber, t } from '../i18n'
 import { useSyncExternalStore } from 'react'
 import { ESTATE_CACHE, getFresh, getToken } from '../api'
-import { MAX_ZOOM, TILES, type BaseId } from './basemaps'
+import { MAX_ZOOM, reliefUrl, TILES, type BaseId, type Relief } from './basemaps'
 import type { Camera } from './geometry'
 
 /**
@@ -26,11 +26,13 @@ import type { Camera } from './geometry'
  * Map sheet, opening a camera or going to Tonight leaves it running, and the map
  * shows how far it has got. Only Stop stops it.
  *
- * Only IGN's bases are saved. They are free public services, reused with credit,
- * and a few hundred pictures over one estate is what a hunter's phone would ask for
- * by using the map there anyway. Esri's terms don't allow offline copies of its
+ * Only IGN's bases are saved, and the LiDAR map our server draws from its heights (the
+ * estate's own; not the grey picture of the country round it). They are free public
+ * services, reused with credit, and a few hundred pictures over one estate is what a hunter's phone would
+ * ask for by using the map there anyway. Esri's terms don't allow offline copies of its
  * imagery, so "Aerial (world)" isn't offered. Nothing outside the box, and nothing
- * closer than the level a phone uses on a stand (18 for the aerial, the topo's own 17).
+ * closer than the level a phone uses on a stand (18 for the aerial, the topo's own 17, the
+ * LiDAR map's own 16, which is as sharp as another's 17).
  */
 export { ESTATE_CACHE }
 // A key in the store, never a URL the server has: what was saved and when.
@@ -51,15 +53,21 @@ export type Saved = {
   // A download that stopped part way: `tiles` of `planned` map squares are here.
   partial?: boolean; planned?: number
 }
-export type Plan = { base: BaseId; box: Box; minZoom: number; maxZoom: number; tiles: number; bytes: number }
+export type Plan = {
+  base: BaseId; box: Box; minZoom: number; maxZoom: number; tiles: number; bytes: number
+  // The addresses of its pictures, and the ground they cover of the box.
+  address: string; drawn: Box
+}
 export type Progress = { done: number; total: number; bytes: number; stage: 'map' | 'sheets' }
 
-export const SAVABLE: BaseId[] = ['aerial', 'topo']
+/** The bases a phone can keep: the LiDAR map once our server has drawn it. */
+export const savable = (relief: Relief | null | undefined): BaseId[] => relief ? ['aerial', 'topo', 'lidar'] : ['aerial', 'topo']
 // Zoom 11 shows the whole estate and the villages round it; 18 is a stand's tree.
 const MIN_ZOOM = 11
-const TOP_ZOOM: Record<BaseId, number> = { aerial: 18, topo: Math.min(17, MAX_ZOOM.topo), world: 0 }
-// What one picture weighs, about: PNOA's JPEG over scrub and fields, MTN's flatter topo.
-const TILE_BYTES: Record<BaseId, number> = { aerial: 25_000, topo: 15_000, world: 25_000 }
+const TOP_ZOOM: Record<BaseId, number> = { aerial: 18, topo: Math.min(17, MAX_ZOOM.topo), lidar: 16, world: 0 }
+// What one picture weighs, about: PNOA's JPEG over scrub and fields, MTN's flatter topo,
+// the LiDAR map's WebP.
+const TILE_BYTES: Record<BaseId, number> = { aerial: 25_000, topo: 15_000, lidar: 20_000, world: 25_000 }
 // The plan stays under this; a download stops at the hard cap whatever the pictures weigh.
 export const PLAN_BYTES = 60 * 1024 * 1024
 const HARD_CAP_BYTES = 100 * 1024 * 1024
@@ -92,25 +100,31 @@ export function countTiles(box: Box, minZoom: number, maxZoom: number): number {
   }
   return n
 }
-export const tileUrl = (base: BaseId, z: number, x: number, y: number) =>
-  TILES[base].replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
+const tileUrl = (address: string, z: number, x: number, y: number) =>
+  address.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
 
 /** The zooms to save for `box`: from the estate's overview in as close as the budget allows. */
-export function plan(box: Box, base: BaseId): Plan {
+export function plan(box: Box, base: BaseId, relief?: Relief | null): Plan {
+  const ours = base === 'lidar' ? relief : null
+  // The LiDAR map ends where it was drawn: past that there is no picture to ask for.
+  const drawn = !ours ? box : {
+    south: Math.max(box.south, ours.box.south), west: Math.max(box.west, ours.box.west),
+    north: Math.min(box.north, ours.box.north), east: Math.min(box.east, ours.box.east),
+  }
   let maxZoom = MIN_ZOOM
   for (let z = MIN_ZOOM; z <= TOP_ZOOM[base]; z++) {
-    const n = countTiles(box, MIN_ZOOM, z)
+    const n = countTiles(drawn, MIN_ZOOM, z)
     if (n > MAX_TILES || n * TILE_BYTES[base] > PLAN_BYTES) break
     maxZoom = z
   }
-  const tiles = countTiles(box, MIN_ZOOM, maxZoom)
-  return { base, box, minZoom: MIN_ZOOM, maxZoom, tiles, bytes: tiles * TILE_BYTES[base] }
+  const tiles = countTiles(drawn, MIN_ZOOM, maxZoom)
+  return { base, box, minZoom: MIN_ZOOM, maxZoom, tiles, bytes: tiles * TILE_BYTES[base], address: ours ? reliefUrl(ours) : TILES[base], drawn }
 }
 
 function* tilesOf(p: Plan) {
   for (let z = p.minZoom; z <= p.maxZoom; z++) {
-    const r = tileRange(p.box, z)
-    for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++) yield tileUrl(p.base, z, x, y)
+    const r = tileRange(p.drawn, z)
+    for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++) yield tileUrl(p.address, z, x, y)
   }
 }
 
@@ -198,8 +212,10 @@ async function fetchTile(url: string, signal: AbortSignal): Promise<Blob | null>
     signal.addEventListener('abort', stop, { once: true })
     const timer = setTimeout(stop, TILE_TIMEOUT_MS)
     try {
-      // 'reload': past the saved copy (the service worker's) to the network.
-      const res = await fetch(url, { mode: 'cors', cache: 'reload', signal: ctl.signal })
+      // 'reload': past the saved copy (the service worker's) to the network. Our own
+      // server's come with the sign-in.
+      const token = url.startsWith('/') ? getToken() : null
+      const res = await fetch(url, { mode: 'cors', cache: 'reload', signal: ctl.signal, headers: token ? { Authorization: `Bearer ${token}` } : {} })
       const blob = res.ok ? await res.blob() : null
       // A tile service's error is a small XML page, not a picture.
       if (blob && blob.type.startsWith('image/')) return blob
@@ -252,12 +268,12 @@ export const marksPath = (cameraId: string) => `/photos/highlights?${new URLSear
  * unless a whole save from before is still there: that stays what the note says
  * until this one is whole, as nothing of it has been removed.
  */
-export async function download({ base, box, cameras, signal, onProgress }: {
-  base: BaseId; box: Box; cameras: Camera[]; signal: AbortSignal; onProgress: (p: Progress) => void
+export async function download({ base, box, cameras, relief, signal, onProgress }: {
+  base: BaseId; box: Box; cameras: Camera[]; relief?: Relief | null; signal: AbortSignal; onProgress: (p: Progress) => void
 }): Promise<Saved> {
   if (!hasStore()) throw new Error(t('offline.noStore'))
-  if (!SAVABLE.includes(base)) throw new Error(t('offline.cantSaveType'))
-  const p = plan(box, base)
+  if (!savable(relief).includes(base)) throw new Error(t('offline.cantSaveType'))
+  const p = plan(box, base, relief)
   const short = await roomFor(p.bytes)
   if (short) throw new Error(short)
   // Ask the phone not to clear it when it runs short of room. It may say no.
@@ -380,11 +396,11 @@ export function useDownload(): Job {
 }
 
 /** Start saving the estate, unless a download is already under way. */
-export function startDownload(args: { base: BaseId; box: Box; cameras: Camera[] }): void {
+export function startDownload(args: { base: BaseId; box: Box; cameras: Camera[]; relief?: Relief | null }): void {
   if (jobCtl) return
   const ctl = new AbortController()
   jobCtl = ctl
-  setJob({ progress: { done: 0, total: plan(args.box, args.base).tiles, bytes: 0, stage: 'map' }, base: args.base, outcome: null })
+  setJob({ progress: { done: 0, total: plan(args.box, args.base, args.relief).tiles, bytes: 0, stage: 'map' }, base: args.base, outcome: null })
   download({ ...args, signal: ctl.signal, onProgress: progress => { if (jobCtl === ctl) setJob({ progress }) } })
     .then(s => setJob({ outcome: { ok: true, text: s.missing ? t('offline.savedGaps') : t('offline.saved') } }))
     .catch((e: Error) => setJob({ outcome: e.name === 'AbortError'

@@ -31,7 +31,7 @@ const assert=require('node:assert/strict');
  const afternoon=Date.parse(hourAt(nights[0],16)),lateEvening=Date.parse(hourAt(nights[0],21))+30*60e3;
  const weekFor=(id,name,right)=>({stand_id:id,stand:name,status:'ok',line:`Right wind for ${name}: tonight 19–21 h, Thu`,right_tonight:'19–21 h',right_days:['Thu'],
   tonight:{status:'clean',text:`Wind N 12 km/h, clean for ${name}.`,at_local:'20:39',now:false},
-  evenings:nights.map((n,i)=>({night:n,right:[],right_evening:i===3,hours:hours.map(h=>({hour:h,at:hourAt(n,h),at_local:`${String(h%24).padStart(2,'0')}:00`,status:(i===0&&right.includes(h))||(i===3&&h>=20&&h<=21)?'clean':h===23?'too_light':'scent_carries',wind_dir_deg:h*20%360,wind_speed_kmh:12}))}))});
+  evenings:nights.map((n,i)=>({night:n,right:[],right_evening:i===3,hours:hours.map(h=>({hour:h,at:hourAt(n,h),at_local:`${String(h%24).padStart(2,'0')}:00`,status:(i===0&&right.includes(h))||(i===3&&h>=20&&h<=21)?'clean':h===23?'too_light':h===22?'swirls':'scent_carries',wind_dir_deg:h*20%360,wind_speed_kmh:12}))}))});
  const week={evenings:nights.map((n,i)=>({night:n,day:i===0?'Tonight':['Mon','Tue','Wed','Thu','Fri','Sat'][i-1],tonight:i===0,sunset_local:'19:54'})),hours,
   stands:[weekFor('s1','Charca',[19,20,21]),weekFor('s2','Solana',[])],forecast_fetched_at:iso(Date.now()-600e3),forecast_stale:false,sunset_local:'19:54'};
  const stands=[{id:'s1',name:'Charca',lat:39.09,lon:-1.36,claimed_tonight:false,claimed_by:null},{id:'s2',name:'Solana',lat:39.091,lon:-1.361,claimed_tonight:false,claimed_by:null}];
@@ -50,7 +50,7 @@ const assert=require('node:assert/strict');
   if(at)await page.clock.setFixedTime(new Date(at));
   if(token)await page.addInitScript(t=>{if(!sessionStorage.getItem('seeded')){localStorage.setItem('gs_token',t);sessionStorage.setItem('seeded','1')}},token);
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route(/ign\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
+  await page.route(/ign\.es|idee\.es|catastro\.meh\.es|arcgisonline/,r=>r.fulfill({contentType:'image/png',body:tile}));
   await page.route('**/api/**',async route=>{
    const req=route.request(),u=new URL(req.url()),method=req.method(),path=u.pathname;
    if(delays[path])await sleep(delays[path]);

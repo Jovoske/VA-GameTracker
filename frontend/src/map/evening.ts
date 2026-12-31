@@ -9,8 +9,9 @@ import { t } from '../i18n/core'
  * made up between two of them. The moment the rest of the app judges for (the sit, 45
  * minutes after sunset, or now once it is dark) is on it too, as tonight's map has it.
  */
-/** thermal.wind_field as the evening packs it: signed bytes, the eastward ones first, times `scale`. */
-type PackedGrid = Omit<WindGrid, 'e' | 'n'> & { scale: number; bytes: string }
+/** thermal.wind_field as the evening packs it: signed bytes, the eastward ones first, times
+ *  `scale`; `swings` (how much it swings) the same way, left out by an older server. */
+type PackedGrid = Omit<WindGrid, 'e' | 'n' | 's'> & { scale: number; bytes: string; swings?: string }
 export type EveningStep = {
   at: string; at_local: string
   wind_dir_deg: number; wind_speed_kmh: number
@@ -45,8 +46,10 @@ export const nearest = (moments: { at: number }[], at: number) =>
 
 function unpack(g: PackedGrid | null): WindGrid | null {
   if (!g) return null
-  const all = Int8Array.from(atob(g.bytes), c => c.charCodeAt(0)), half = all.length / 2, { scale, bytes: _, ...box } = g
-  return { ...box, e: Array.from(all.subarray(0, half), v => v * scale), n: Array.from(all.subarray(half), v => v * scale) }
+  const { scale, bytes, swings, ...box } = g
+  const read = (packed: string) => Array.from(Int8Array.from(atob(packed), c => c.charCodeAt(0)), v => v * scale)
+  const both = read(bytes), half = both.length / 2
+  return { ...box, e: both.slice(0, half), n: both.slice(half), ...(swings && { s: read(swings) }) }
 }
 /** Tonight's map as it is at a step: the same ground, that moment's wind. */
 export function mapAt(data: MapData, evening: Evening, step: EveningStep): MapData {

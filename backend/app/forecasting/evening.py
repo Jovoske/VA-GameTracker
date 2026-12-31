@@ -32,7 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.enrichment.weather import forecast_hours
+from app.enrichment.weather import between, forecast_hours
 from app.forecasting import bedding, thermal
 from app.forecasting.conditions import clock, release, sunrise_after, sunset_of, wind_verdict
 from app.forecasting.exposure import current_night
@@ -66,39 +66,19 @@ def moments(now: datetime) -> list[datetime]:
     return [start + k * STEP for k in range(int((end - start) / STEP) + 1)]
 
 
-def _weather(hours: dict, at: datetime) -> dict | None:
-    """The forecast at a moment: its own hour, or halfway between two. None without one."""
-    s = int(at.timestamp())
-    near = [hours.get(s)] if s % 3600 == 0 else [hours.get(s - s % 3600),
-                                                 hours.get(s - s % 3600 + 3600)]
-    if any(w is None or w.get("wind_dir_deg") is None or w.get("wind_speed_kmh") is None
-           for w in near):
-        return None
-    clouds = [w["cloud_cover_pct"] for w in near if w.get("cloud_cover_pct") is not None]
-    cloud = sum(clouds) / len(clouds) if clouds else None
-    if len(near) == 1:
-        return {"wind_dir_deg": near[0]["wind_dir_deg"],
-                "wind_speed_kmh": near[0]["wind_speed_kmh"], "cloud_cover_pct": cloud}
-    # As arrows, not as numbers: halfway between 350 and 10 degrees is north. The speed is
-    # the hours' own, or a wind that turns round would be read as one that drops.
-    e, n = (sum(w["wind_speed_kmh"] * f(math.radians(w["wind_dir_deg"])) for w in near)
-            for f in (math.sin, math.cos))
-    turned = math.degrees(math.atan2(e, n)) % 360.0 if math.hypot(e, n) > 1e-6 else None
-    return {"wind_dir_deg": near[0]["wind_dir_deg"] if turned is None else round(turned, 1),
-            "wind_speed_kmh": round(sum(w["wind_speed_kmh"] for w in near) / 2, 1),
-            "cloud_cover_pct": cloud}
-
-
 def _packed(field: dict | None) -> dict | None:
     """A step's wind field (thermal.wind_field) in a tenth of the room: a byte for each
-    number, the eastward ones first, times `scale`. On a calm evening that is exactly what
-    it was; the harder it blows, the coarser, and by less than anybody could feel."""
+    number, the eastward ones first, times `scale`; `swings`, how much it swings, the same
+    way. The harder it blows, the coarser, and by less than anybody could feel."""
     if field is None:
         return None
-    numbers = np.array([field["e"], field["n"]])
-    scale = max(1, math.ceil(np.abs(numbers).max() / 127))
-    return {**{k: v for k, v in field.items() if k not in ("e", "n")}, "scale": scale,
-            "bytes": base64.b64encode(np.rint(numbers / scale).astype(np.int8).tobytes()).decode()}
+    numbers = np.array([field["e"], field["n"], field["s"]])
+    # To the fifth of a km/h: finer is only noise, and noise is heavy to send.
+    scale = max(2, math.ceil(np.abs(numbers).max() / 127))
+    small = np.rint(numbers / scale).astype(np.int8)
+    return {**{k: v for k, v in field.items() if k not in ("e", "n", "s")}, "scale": scale,
+            "bytes": base64.b64encode(small[:2].tobytes()).decode(),
+            "swings": base64.b64encode(small[2].tobytes()).decode()}
 
 
 def _step(db: Session, stands: list[Stand], squares: list, at: datetime, w: dict,
@@ -143,7 +123,7 @@ def evening(db: Session, *, now: datetime | None = None) -> bytes:
     squares = bedding.squares(db)
     sunset, sunrise = sunset_of(night), sunrise_after(night)
     steps = [_step(db, stands, squares, at, w, now) for at in whole
-             if (w := _weather(forecast["hours"], at))]
+             if (w := between(forecast["hours"], at))]
     made = gzip.compress(json.dumps({
         "night": night.isoformat(),
         "sunset": sunset.isoformat() if sunset else None,

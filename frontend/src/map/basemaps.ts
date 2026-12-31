@@ -1,4 +1,5 @@
-import type { Map, StyleSpecification } from 'maplibre-gl'
+import type { Map, RequestParameters, StyleSpecification } from 'maplibre-gl'
+import { getToken } from '../api'
 import { type Key, t } from '../i18n'
 import type { Layers } from './layers'
 
@@ -8,17 +9,21 @@ import type { Layers } from './layers'
  * Spain publishes better ground than any world imagery: IGN's PNOA orthophotos are
  * sharper over the estate than Esri's, the MTN topo shows tracks, streams and contour
  * lines, and Catastro draws every property line. All three are free public tile
- * services. Esri stays as "Aerial (world)" because it is also what the map falls back
- * to when the Spanish servers don't answer.
+ * services. The LiDAR map is the bare ground as a laser measured it, without the trees:
+ * the estate's is drawn by our own server from the IGN's 2 m heights (backend
+ * app/relief.py), and round it lies the IGN's own grey picture of the whole country. Esri
+ * stays as "Aerial (world)" because it is also what the map falls back to when the Spanish
+ * servers don't answer.
  *
  * Every base lives in the one style from the start and a choice only flips layer
  * visibility. Nothing here ever calls setStyle: that is what used to wipe the bedding
  * and wind layers (B-01). A hidden raster layer requests no tiles.
  */
-export type BaseId = 'aerial' | 'topo' | 'world'
+export type BaseId = 'aerial' | 'topo' | 'lidar' | 'world'
 export const BASES: { id: BaseId; label: Key; source: string }[] = [
   { id: 'aerial', label: 'base.aerial', source: 'base-aerial' },
   { id: 'topo', label: 'base.topo', source: 'base-topo' },
+  { id: 'lidar', label: 'base.lidar', source: 'base-lidar' },
   { id: 'world', label: 'base.world', source: 'base-world' },
 ]
 export const baseSource = (id: BaseId) => BASES.find(b => b.id === id)!.source
@@ -30,19 +35,20 @@ export const CATASTRO_MINZOOM = 15
 // Camera photos show from this zoom in; further out each camera is its plain mark.
 export const CALLOUT_ZOOM = 13
 
-const WMTS = (service: string, layer: string, format: string) =>
-  `https://www.ign.es/wmts/${service}?service=WMTS&request=GetTile&version=1.0.0&layer=${layer}&style=default&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=${format}`
+const WMTS = (service: string, layer: string, format: string, host = 'https://www.ign.es/wmts/') =>
+  `${host}${service}?service=WMTS&request=GetTile&version=1.0.0&layer=${layer}&style=default&tilematrixset=GoogleMapsCompatible&tilematrix={z}&tilerow={y}&tilecol={x}&format=${format}`
 
 // The picture each base asks for, {z}/{x}/{y} filled in by MapLibre, or by
 // offline.ts for the copy a phone keeps (the saved key must be the same URL).
 export const TILES: Record<BaseId, string> = {
   aerial: WMTS('pnoa-ma', 'OI.OrthoimageCoverage', 'image/jpeg'),
   topo: WMTS('mapa-raster', 'MTN', 'image/jpeg'),
+  lidar: WMTS('lidar', 'EL.GridCoverageDSM', 'image/png', 'https://wmts-mapa-lidar.idee.es/'),
   world: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
 }
 // maxzoom is the deepest level each service really has. Past it MapLibre stretches
 // the last tiles instead of asking for ones that don't exist (B-24).
-export const MAX_ZOOM: Record<BaseId, number> = { aerial: 19, topo: 17, world: 19 }
+export const MAX_ZOOM: Record<BaseId, number> = { aerial: 19, topo: 17, lidar: 17, world: 19 }
 
 export function mapStyle(prefs: Pick<MapPrefs, 'base' | 'catastro'>): StyleSpecification {
   const visible = (on: boolean) => ({ visibility: on ? 'visible' as const : 'none' as const })
@@ -51,6 +57,7 @@ export function mapStyle(prefs: Pick<MapPrefs, 'base' | 'catastro'>): StyleSpeci
     sources: {
       'base-aerial': { type: 'raster', tiles: [TILES.aerial], tileSize: 256, maxzoom: MAX_ZOOM.aerial, attribution: '© IGN-PNOA' },
       'base-topo': { type: 'raster', tiles: [TILES.topo], tileSize: 256, maxzoom: MAX_ZOOM.topo, attribution: '© IGN' },
+      'base-lidar': { type: 'raster', tiles: [TILES.lidar], tileSize: 256, maxzoom: MAX_ZOOM.lidar, attribution: '© IGN PNOA-LiDAR' },
       'base-world': { type: 'raster', tiles: [TILES.world], tileSize: 256, maxzoom: MAX_ZOOM.world, attribution: 'Imagery © Esri' },
       [CATASTRO]: { type: 'raster', tiles: ['https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Catastro&STYLES=&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE'], tileSize: 256, minzoom: CATASTRO_MINZOOM, maxzoom: 20, attribution: '© Dirección General del Catastro' },
     },
@@ -58,6 +65,8 @@ export function mapStyle(prefs: Pick<MapPrefs, 'base' | 'catastro'>): StyleSpeci
       // Dimmed and desaturated: this is read at dusk, next to a dark UI.
       { id: 'base-aerial', type: 'raster', source: 'base-aerial', layout: visible(prefs.base === 'aerial'), paint: { 'raster-saturation': -.3, 'raster-brightness-max': .85 } },
       { id: 'base-topo', type: 'raster', source: 'base-topo', layout: visible(prefs.base === 'topo'), paint: { 'raster-saturation': -.15, 'raster-brightness-max': .78 } },
+      // Paler and flatter than the estate's own, which lies on it.
+      { id: 'base-lidar', type: 'raster', source: 'base-lidar', layout: visible(prefs.base === 'lidar'), paint: { 'raster-contrast': -.25, 'raster-brightness-max': .4 } },
       { id: 'base-world', type: 'raster', source: 'base-world', layout: visible(prefs.base === 'world'), paint: { 'raster-saturation': -.35, 'raster-brightness-max': .85 } },
       { id: CATASTRO, type: 'raster', source: CATASTRO, layout: visible(prefs.catastro), paint: { 'raster-opacity': .7 } },
     ],
@@ -66,7 +75,42 @@ export function mapStyle(prefs: Pick<MapPrefs, 'base' | 'catastro'>): StyleSpeci
 
 export function showBase(map: Map, id: BaseId) {
   for (const b of BASES) if (map.getLayer(b.source)) map.setLayoutProperty(b.source, 'visibility', b.id === id ? 'visible' : 'none')
+  if (map.getLayer(RELIEF)) map.setLayoutProperty(RELIEF, 'visibility', id === 'lidar' ? 'visible' : 'none')
 }
+
+// ── the estate's LiDAR map ──
+
+/** The one our server has drawn (GET /map/tonight), or null until it has. */
+export type Relief = { version: string; box: { south: number; west: number; north: number; east: number }; min_zoom: number; max_zoom: number }
+export const RELIEF = 'relief'
+const RELIEF_PATH = '/api/map/relief/'
+export const reliefUrl = (r: Relief) => `${RELIEF_PATH}{z}/{x}/{y}?v=${r.version}`
+
+/** Our server's pictures come with the sign-in; everybody else's without. */
+export const tileRequest = (url: string): RequestParameters => {
+  const token = getToken()
+  return token && url.startsWith(location.origin + RELIEF_PATH) ? { url, headers: { Authorization: `Bearer ${token}` } } : { url }
+}
+
+/** Put the estate's LiDAR map on the map, over the country's: the newest drawing, once. */
+export function addRelief(map: Map, relief: Relief | null | undefined, shown: boolean) {
+  const tiles = relief && location.origin + reliefUrl(relief)
+  const had = map.getSource(RELIEF) as { tiles?: string[] } | undefined
+  if (!relief || !tiles || had?.tiles?.[0] === tiles) return
+  if (had) { map.removeLayer(RELIEF); map.removeSource(RELIEF) }
+  const { south, west, north, east } = relief.box
+  // 512 pixels to a square of 256: as sharp as the phone's screen.
+  map.addSource(RELIEF, { type: 'raster', tiles: [tiles], tileSize: 256, minzoom: relief.min_zoom, maxzoom: relief.max_zoom, bounds: [west, south, east, north] })
+  map.addLayer({ id: RELIEF, type: 'raster', source: RELIEF, layout: { visibility: shown ? 'visible' : 'none' }, paint: { 'raster-brightness-max': .9 } }, 'base-world')
+}
+
+/** Whether the estate's own LiDAR map is on this map, in the middle of what it shows. */
+export function onRelief(map: Map): boolean {
+  const b = (map.getSource(RELIEF) as { bounds?: [number, number, number, number] } | undefined)?.bounds
+  const { lng, lat } = map.getCenter()
+  return !!b && lng > b[0] && lng < b[2] && lat > b[1] && lat < b[3]
+}
+
 /**
  * Ask again for the base tiles that failed, keeping the ones that loaded.
  *
@@ -79,8 +123,9 @@ export function showBase(map: Map, id: BaseId) {
 export function retryBase(map: Map, id: BaseId, stillShown: () => boolean) {
   const layer = baseSource(id)
   if (!map.getLayer(layer)) return
-  map.setLayoutProperty(layer, 'visibility', 'none')
-  map.once('render', () => { if (map.getLayer(layer) && stillShown()) map.setLayoutProperty(layer, 'visibility', 'visible') })
+  const layers = [layer, ...(id === 'lidar' && map.getLayer(RELIEF) ? [RELIEF] : [])]
+  for (const l of layers) map.setLayoutProperty(l, 'visibility', 'none')
+  map.once('render', () => { if (stillShown()) for (const l of layers) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', 'visible') })
 }
 export function showCatastro(map: Map, on: boolean) {
   if (map.getLayer(CATASTRO)) map.setLayoutProperty(CATASTRO, 'visibility', on ? 'visible' : 'none')

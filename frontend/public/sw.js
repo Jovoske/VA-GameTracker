@@ -57,6 +57,8 @@ const SAVED_TILES = ['https://www.ign.es/wmts/']
 // Same-site answers a saved estate may hold: the camera sheets (photo strip, marked
 // photos), the likely paths, the estate's box, and small photos.
 const SAVED_API = ['/api/photos', '/api/photos/highlights', '/api/map/paths', '/api/estate']
+// The estate's LiDAR map, drawn by our own server: `v` in its address is the drawing.
+const RELIEF = '/api/map/relief/'
 const THUMB = /^\/api\/images\/[^/]+\/thumb$/
 const PHOTO = /^\/api\/images\/[^/]+\/file$/
 // Photos opened on this phone, by address without the pass; the newest kept.
@@ -194,6 +196,18 @@ async function savedTile(req) {
   return fetch(req)
 }
 
+/** A square of the LiDAR map: the saved one, the network's, and with no signal the saved
+ *  one of an earlier drawing, which is still the ground. */
+async function savedRelief(req) {
+  try {
+    return await savedTile(req)
+  } catch (err) {
+    const hit = await caches.match(req.url, { cacheName: ESTATE_CACHE, ignoreSearch: true })
+    if (hit && !(req.signal && req.signal.aborted)) return hit
+    throw err
+  }
+}
+
 /** A photo, or its small copy: the copy on the phone first (a photo never changes),
  *  looked up without the photo pass, which changes; else the network, keeping what
  *  comes for next time. A refusal (an old pass) is passed on, never kept: the page
@@ -318,6 +332,7 @@ self.addEventListener('fetch', (e) => {
 
   if (url.pathname.startsWith('/api/')) {
     if (isCacheableApi(url)) e.respondWith(apiWithFallback(req))
+    else if (url.pathname.startsWith(RELIEF)) e.respondWith(savedRelief(req))
     else if ((THUMB.test(url.pathname) || PHOTO.test(url.pathname)) && !url.searchParams.has('download')) e.respondWith(savedPhoto(req, url))
     else if (SAVED_API.includes(url.pathname)) e.respondWith(savedApi(req))
     return // other API calls pass through untouched

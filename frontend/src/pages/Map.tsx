@@ -14,7 +14,7 @@ import { useRefetchOnReturn } from '../hooks'
 import { type Key, fmtList, fmtTime, t, useLang } from '../i18n'
 import { isView, type View } from '../map/activity'
 import { ActivityBar, ActivityCard } from '../map/ActivityPanel'
-import { BASE_SOURCES, CALLOUT_ZOOM, CATASTRO, baseLabel, baseSource, mapStyle, readPrefs, retryBase, showBase, showCatastro, writePrefs, type BaseId, type MapPrefs } from '../map/basemaps'
+import { addRelief, BASE_SOURCES, CALLOUT_ZOOM, CATASTRO, baseLabel, baseSource, mapStyle, onRelief, readPrefs, RELIEF, retryBase, showBase, showCatastro, tileRequest, writePrefs, type BaseId, type MapPrefs } from '../map/basemaps'
 import BottomSheet, { type Snap } from '../map/BottomSheet'
 import { CameraBody, CameraHeader } from '../map/CameraSheet'
 import CrosshairEditor, { Crosshair, useMapCenter, type Editing } from '../map/CrosshairEditor'
@@ -273,7 +273,7 @@ export default function MapPage() {
     const start = data && roomy ? estateBounds(data, cameras) : null
     const opening = start ? { bounds: start, fitBoundsOptions: { padding: 72, maxZoom: 16 } } : { center: ESTATE_CENTER, zoom: 14 }
     try {
-      instance = new maplibregl.Map({ container: mapEl.current, style: mapStyle(prefs), ...opening, maxZoom: 20, maxPitch: 0, bearingSnap: 12, attributionControl: false, locale: mapWords() })
+      instance = new maplibregl.Map({ container: mapEl.current, style: mapStyle(prefs), ...opening, maxZoom: 20, maxPitch: 0, bearingSnap: 12, attributionControl: false, transformRequest: tileRequest, locale: mapWords() })
     } catch { setFatal(t('mapPage.fatal')); return }
     map.current = instance
     // Browser checks read the live map in development builds only.
@@ -303,9 +303,11 @@ export default function MapPage() {
     }
     // Only the base picture raises the banner, and only its own tiles. A failed
     // property-lines tile is reported next to its switch instead (B-01).
+    // The LiDAR map is two pictures, the estate's own on the country's, told of as one:
+    // where the estate's covers the view, the country's behind it doesn't matter.
     instance.on('error', (e: maplibregl.ErrorEvent & { sourceId?: string }) => {
-      const source = e.sourceId, t = tiles.current
-      if (!source) return
+      const source = e.sourceId === RELIEF ? baseSource('lidar') : e.sourceId, t = tiles.current
+      if (!source || (e.sourceId === baseSource('lidar') && onRelief(instance))) return
       t.fails[source] = (t.fails[source] ?? 0) + 1
       if (source === CATASTRO) { if (t.fails[source] >= 2) setCatastroErr(true); return }
       if (!BASE_SOURCES.includes(source) || source !== baseSource(activeBaseRef.current)) return
@@ -318,10 +320,10 @@ export default function MapPage() {
     })
     instance.on('sourcedata', (e: maplibregl.MapSourceDataEvent) => {
       if (!e.tile || !e.sourceId) return
-      const t = tiles.current
-      t.loaded[e.sourceId] = (t.loaded[e.sourceId] ?? 0) + 1
-      if (e.sourceId === CATASTRO) setCatastroErr(false)
-      if (e.sourceId === baseSource(activeBaseRef.current)) { t.okSinceErr++; tried.current.clear() }
+      const t = tiles.current, source = e.sourceId === RELIEF ? baseSource('lidar') : e.sourceId
+      t.loaded[source] = (t.loaded[source] ?? 0) + 1
+      if (source === CATASTRO) setCatastroErr(false)
+      if (source === baseSource(activeBaseRef.current)) { t.okSinceErr++; tried.current.clear() }
     })
     // Every tile asked for has answered or failed. Failed tiles report at once and good
     // ones only once decoded, so this is the first moment "none got through" is true.
@@ -414,6 +416,8 @@ export default function MapPage() {
   // Base picture and property lines follow the choice without rebuilding the style.
   useEffect(() => { setActiveBase(prefs.base); setFallbackFrom(null); setTileErr(false); tiles.current = freshTiles(); tried.current.clear() }, [prefs.base])
   useEffect(() => { if (ready && map.current) showBase(map.current, activeBase) }, [ready, activeBase])
+  const relief = data?.relief ?? null
+  useEffect(() => { if (ready && map.current) addRelief(map.current, relief, activeBaseRef.current === 'lidar') }, [ready, relief])
   useEffect(() => { if (ready && map.current) showCatastro(map.current, prefs.catastro); if (!prefs.catastro) setCatastroErr(false) }, [ready, prefs.catastro])
 
   /** Try again: ask for the picture's tiles again and nothing else. The style, the drawn layers and `ready` are left alone (B-01, I-11). */
@@ -1035,7 +1039,7 @@ export default function MapPage() {
             unplaced={[...unplaced, ...far.map(f => ({ kind: 'camera' as const, id: f.camera.id, name: f.camera.name, km: f.km }))]}
             terrain={{ needed: !!data && !data.terrain_loaded, outside: data?.terrain_outside ?? [], busy: terrainBusy, err: terrainErr, onLoad: loadTerrain }}
             paths={pathsNote}
-            offline={{ cameras, viewBox, onBox: setEstateBox }} />}
+            offline={{ cameras, relief, viewBox, onBox: setEstateBox }} />}
           {sheet === 'pick' && <PickBody pins={pick!} onPick={select} />}
           {/* Keyed by what is open: choosing another pin with the sheet up starts its forms
               afresh, so a Rename draft typed for one stand can't be saved onto the next. */}

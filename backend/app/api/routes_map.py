@@ -23,9 +23,11 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
+from app import relief
 from app.api.deps import get_current_user
 from app.api.routes_stands import tonight
 from app.core.db import get_db
@@ -394,3 +396,15 @@ def map_replay(user: CurrentUser, db: DB, night: date) -> dict:
     if not REPLAY_FIRST <= night <= tonight():
         raise HTTPException(422, t("map.no_replay"))
     return replay(db, cameras=_estate_cameras(db, user), night=night)
+
+
+@router.get("/relief/{zoom}/{x}/{y}")
+def relief_picture(zoom: int, x: int, y: int, _: CurrentUser,
+                   v: Annotated[str, Query(pattern="^[0-9a-f]{12}$")]) -> FileResponse:
+    """One square of the LiDAR map (app.relief), `v` the drawing's version: it never
+    changes, so a phone keeps it. Past the estate there is none."""
+    path = relief.picture(v, zoom, x, y)
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/webp",
+                        headers={"Cache-Control": "private, max-age=31536000, immutable"})

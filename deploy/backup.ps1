@@ -124,9 +124,10 @@ Get-ChildItem "$Target\db" -Filter 'gamesense-*.dump' |
 
 # ---- 2. the photos --------------------------------------------------------------------------
 
-# What is not a photo of its own: thumbnails (made again from the photos) and a
-# download still being written (the fetch's *.tmp, the camera receiver's .ftp-*).
-$notPhoto = '^thumbs[\\/]|\.tmp$|(^|[\\/])\.ftp-[^\\/]*$'
+# What is not a photo of its own: thumbnails (made again from the photos), the LiDAR map
+# (drawn again from the IGN's heights) and a download still being written (the fetch's
+# *.tmp, the camera receiver's .ftp-*).
+$notPhoto = '^(thumbs|relief)[\\/]|\.tmp$|(^|[\\/])\.ftp-[^\\/]*$'
 # Every photo under $Dir, by its path below it. Throws when the folder can't be read.
 function Get-Photos([string]$Dir) {
     $base = (Get-Item -LiteralPath $Dir -Force -EA Stop).FullName.TrimEnd('\', '/')
@@ -147,7 +148,7 @@ try {
     Finish "The photo folder $media can't be read ($($_.Exception.Message)), so no photos were backed up."
 }
 # /E every folder; no /MIR: a photo gone from the server stays in the backup.
-robocopy $media "$Target\media" /E /XD (Join-Path $media 'thumbs') /XF *.tmp .ftp-* /R:2 /W:5 /NP /NFL /NDL /NJH /NJS *> "$logs\backup-media.log"
+robocopy $media "$Target\media" /E /XD (Join-Path $media 'thumbs') (Join-Path $media 'relief') /XF *.tmp .ftp-* /R:2 /W:5 /NP /NFL /NDL /NJH /NJS *> "$logs\backup-media.log"
 $copied = $LASTEXITCODE
 if ($copied -ge 8) { Finish "Some photos couldn't be copied (see backup-media.log)." }
 $inBackup = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)

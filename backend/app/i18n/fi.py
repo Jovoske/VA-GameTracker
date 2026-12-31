@@ -276,6 +276,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Kylmä ilma makaa tässä tuulen alla ja valuu alarinteeseen suuntaan {dir} noin {speed} "
         "km/h. Hajusi kulkee sen mukana."
     ),
+    "thermal.swirls": (
+        "Tuuli murtuu harjanteen yli ja pyörteilee tässä sen takana. Sillä ei ole yhtä "
+        "suuntaa, johon luottaa."
+    ),
     "thermal.estate.downhill": (
         "Ennuste on tyyni, joten maasto ratkaisee. Kylmä ilma valuu rinteitä alas ja laaksoja "
         "pitkin, joka passilla eri suuntaan. Napauta passia, niin näet, minne sen haju kulkee."
@@ -289,6 +293,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Tyyntä ja aurinkoista, joten lämmin ilma nousee auringon puoleisia rinteitä ylös. "
         "Virtaus on heikko ja kääntyy alas, kun aurinko poistuu rinteeltä. Napauta passia, niin"
         " näet, minne sen haju kulkee."
+    ),
+    "thermal.estate.swirls": (
+        "Tuuli murtuu jyrkimpien harjanteiden yli ja pyörteilee niiden takana: siellä viirut "
+        "kiertyvät. Sellaisella passilla hajulla ei ole puhdasta suuntaa."
     ),
     "thermal.estate.undecided": (
         "Tuuli on heikko, ja suurimmassa osassa aluetta se ja rinteet ovat suunnilleen yhtä "
@@ -304,6 +312,10 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "neuvo."
     ),
     "bedding.too_light": "Tuuli {dir} {speed} km/h — liian heikko arvioitavaksi. {why}",
+    "bedding.swirls": (
+        "Tuuli {dir} {speed} km/h murtuu harjanteen yli ja pyörteilee tässä sen takana. Hajusi "
+        "voi kulkea minne tahansa."
+    ),
     "bedding.thermals_decide": "Termiikki ratkaisee tämän; tarkista se autolla.",
     "bedding.lead.katabatic": (
         "Ennuste tyyni, joten rinne ratkaisee — kylmä ilma valuu suuntaan {dir} noin {speed} "
@@ -320,6 +332,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.lead.bent": "Tuuli tässä {dir} {speed} km/h, maaston muokkaamana (ennuste {forecast})",
     "bedding.caveat.dusk": " Se kääntyy hämärissä, joten tarkista paikan päällä.",
     "bedding.caveat.dem": " Maastomalli näkee rinteen, ei sinun notkoasi.",
+    "bedding.caveat.swirls": " Harjanteen takana se pyörteilee, joten varaudu suunnan vaihteluun.",
     "bedding.into_own": "makuupaikalle {zone}, jonka sisällä passisi on",
     "bedding.into_near": "makuupaikalle {zone} {m} m päähän",
     "bedding.into_far": "makuupaikalle {zone}, {m} m päähän",
@@ -647,6 +660,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "plan.wind.clean": "tuuli sopiva",
     "plan.wind.wrong": "tuuli väärä",
     "plan.wind.too_light": "tuuli liian heikko arvioitavaksi",
+    "plan.wind.swirls": "tuuli pyörteilee siellä",
     "plan.wind.no_forecast": "ei tuuliennustetta",
     "plan.no_plan": "Ei suunnitelmaa täksi illaksi",
     "plan.sunset": "auringonlasku {time}",
