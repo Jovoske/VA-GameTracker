@@ -1,7 +1,8 @@
 """The air over the ground: what the forecast's one wind becomes in these valleys.
 
-The forecast is one wind for some kilometres. On the ground four things bend it, and
-they are worked out here for every spot of the estate at once, at a given moment:
+The forecast is one wind for some kilometres, 10 m up over open ground. Down here five
+things change it, and they are worked out for every spot of the estate at once, at a given
+moment:
 
 - **The shape of the land.** Air squeezes over a crest and round a hill, and slows in
   the wide of a valley. Solved as a layer of air that may not pile up anywhere (what
@@ -15,14 +16,18 @@ they are worked out here for every spot of the estate at once, at a given moment
   this fades out.
 - **The valleys.** Cold air lying in one keeps a light wind off its floor. What gets in
   goes along it rather than across. A strong wind sweeps both away.
+- **What grows on it** (`near_ground`). All of this is the air at SCENT_M, where a hunter
+  sits and an animal smells. Grass leaves seven tenths of the forecast's wind down there,
+  brush half, a pine wood a fifth or less. So the slopes' own air, which is made on the
+  ground, wins far more often there than ten metres up.
 
 The slope wind's speed is the balance of the push down the slope against drag (Mahrt
 1982, in the form of the CALMET model, with CALMET's numbers).
 
 It is a tendency, not a measurement. Nobody has held this against an instrument on the
-estate, the ground is known to 25 m or so and trees not at all: what a gully does the
-last few metres is still read with a puff of powder. Everything built on this keeps
-its width for that (bedding.scent_geometry).
+estate, the ground is known to 25 m or so and the trees as they stood when they were last
+measured (app/cover.py): what a gully does the last few metres is still read with a puff
+of powder. Everything built on this keeps its width for that (bedding.scent_geometry).
 
 Pure numpy, and no database: thermal.py asks for the estate's air and puts it in words.
 """
@@ -67,6 +72,37 @@ STABLE_N = 0.025       # how hard a still night's layers resist being stirred, 1
 VALLEY_REACH_M = 600.0 # a valley is ground with higher ground this near on both sides
 LIGHT_KMH = 8.0        # under this a forecast's wind hardly reaches the ground
 
+# ── how much of it is left near the ground ──
+SCENT_M = 2.0          # where somebody sits, and where an animal has its nose
+FORECAST_M = 10.0      # the forecast's height,
+OPEN_ROUGH_M = 0.03    # over the short grass its wind is for
+BLEND_M = 60.0         # up here the wind no longer knows what it blows over
+WOOD = 0.25            # from this share of tall cover it is a wood, not trees in the open
+LEAST_LEFT = 0.1
+# With nobody to say what grows there: brush and the odd tree.
+UNKNOWN_COVER = (0.05, 4.0, 0.7)
+
+
+def near_ground(tall, high, low):
+    """How much of the forecast's wind is left at SCENT_M, 0 to 1, where this share of the
+    ground has something `high` metres tall on it and the rest `low` metres.
+
+    In the open, the way wind grows with height over ground this rough (the log law), from
+    BLEND_M down. In a wood, the measured rule of the wildfire models (Albini and Baughman
+    1979; Andrews 2012), which know the wind at eye level under trees better than anybody.
+    Between a few trees and a wood, between the two."""
+    h = np.minimum(low, 1.4)
+    rough = np.maximum(OPEN_ROUGH_M, 0.13 * h)
+    aloft = math.log(BLEND_M / OPEN_ROUGH_M) / math.log(FORECAST_M / OPEN_ROUGH_M)
+    open_ = aloft * np.log((SCENT_M - 0.65 * h) / rough) / np.log((BLEND_M - 0.65 * h) / rough)
+    feet = np.maximum(high, 3.0) / 0.3048
+    # The crowns fill about a fifth of the room under their tops, times their share of it.
+    filled = 0.2 * np.maximum(tall, WOOD)
+    wood = 0.87 * 0.555 / (np.sqrt(filled * feet)
+                           * np.log((20.0 + 0.36 * feet) / (0.13 * feet)))
+    into = np.minimum(1.0, np.asarray(tall) / WOOD)
+    return np.clip(open_ * (1.0 - into) + np.minimum(wood, open_) * into, LEAST_LEFT, 1.0)
+
 
 def _blur(a: np.ndarray, sigma: float, land: bool = False) -> np.ndarray:
     """A soft average, `sigma` in cells. Past the edge the values stay as they were there;
@@ -107,12 +143,26 @@ class Ground:
     axis_e: np.ndarray = field(repr=False)   # which way that valley runs, unit length
     axis_n: np.ndarray = field(repr=False)
     long: np.ndarray = field(repr=False)     # 1 a trench, 0 a bowl with no long way
+    cover: np.ndarray | None = field(default=None, repr=False)  # cover.read: what grows there
+    left: np.ndarray = field(init=False, repr=False)   # of the forecast's wind, near_ground
+    woods: np.ndarray = field(init=False, repr=False)  # 1 a closed wood, 0 no trees
     _over: dict = field(default_factory=dict, repr=False)
     _coarser: Ground | None = field(default=None, repr=False)
 
+    def __post_init__(self) -> None:
+        if self.cover is None:
+            tall, high, low = (np.full(self.z.shape, v) for v in UNKNOWN_COVER)
+        else:
+            # The wind takes a hundred metres or so to get used to what it blows into.
+            wide = 60.0 / ((self.dx + self.dy) / 2)
+            tall, low = _blur(self.cover[0], wide), _blur(self.cover[2], wide)
+            high = _blur(self.cover[0] * self.cover[1], wide) / np.maximum(tall, 1e-3)
+        self.left = near_ground(tall, high, low)
+        self.woods = np.minimum(1.0, tall / (2 * WOOD))
+
     @classmethod
     def build(cls, south: float, west: float, north: float, east: float,
-              elevations: np.ndarray) -> Ground:
+              elevations: np.ndarray, cover: np.ndarray | None = None) -> Ground:
         z0 = np.asarray(elevations, dtype=float)
         rows, cols = z0.shape
         dy = (north - south) / (rows - 1) * M_PER_DEG
@@ -158,7 +208,7 @@ class Ground:
             np.sin(np.arctan(_blur(fall, 50.0 / cell))) * np.minimum(1.0, size / 0.6),
             np.minimum(LONGEST_M, _blur(above.reshape(rows, cols), 50.0 / cell)),
             np.minimum(LONGEST_M, below.reshape(rows, cols)),
-            *_valleys(z, dx, dy),
+            *_valleys(z, dx, dy), cover,
         )
 
     # ── places ──
@@ -173,12 +223,14 @@ class Ground:
         same air but for the narrowest gullies."""
         if self._coarser is None:
             rows, cols = self.z.shape
-            z = self.z[:rows - (rows + 1) % 2:2, :cols - (cols + 1) % 2:2]
+            every = np.s_[..., :rows - (rows + 1) % 2:2, :cols - (cols + 1) % 2:2]
+            z = self.z[every]
             (last_r, last_c) = 2 * (z.shape[0] - 1), 2 * (z.shape[1] - 1)
             self._coarser = Ground.build(
                 self.south, self.west,
                 self.south + (self.north - self.south) * last_r / (rows - 1),
-                self.west + (self.east - self.west) * last_c / (cols - 1), z)
+                self.west + (self.east - self.west) * last_c / (cols - 1), z,
+                self.cover[every] if self.cover is not None else None)
         return self._coarser
 
     def covers(self, lat, lon) -> np.ndarray:
@@ -365,8 +417,9 @@ def _squeeze(z: np.ndarray, dx: float, dy: float, layer_m: float) -> np.ndarray:
 
 @dataclass(eq=False)
 class Air:
-    """The air over a Ground at one moment, in km/h, by where it goes TO. Past the edge
-    of that ground it is the forecast's one wind, as it would be with no ground known."""
+    """The air over a Ground at one moment, SCENT_M up, in km/h, by where it goes TO. Past
+    the edge of that ground it is the forecast's one wind, as it would be with no ground
+    known."""
 
     ground: Ground
     forecast: tuple[float, float]             # its wind, eastwards and northwards
@@ -390,6 +443,7 @@ class Air:
             "wind_n": np.where(known, wn, self.forecast[1]),
             "slope_e": np.where(known, se, 0.0),
             "slope_n": np.where(known, sn, 0.0),
+            "left": np.where(known, g.read(g.left, lat, lon), 1.0),
             "warming": known & (g.read(self.heat, lat, lon) > 0),
             "turning": known & (g.read(self.turning, lat, lon) > 0.5),
             "swirl": (np.where(known, g.read(self.swirl, lat, lon), 0.0)
@@ -461,7 +515,8 @@ def _heat(g: Ground, when: datetime, cloud: float) -> np.ndarray:
 def wind_over(g: Ground, wind_from_deg: float, wind_kmh: float, still: float
               ) -> tuple[np.ndarray, float]:
     """The forecast's wind as the shape of the land bends it, [east, north] in km/h, on a
-    night this settled (`still`, 0 to 1); and how much of it there is on level ground."""
+    night this settled (`still`, 0 to 1); and how much of it there is on level ground. Still
+    ten metres up: `Ground.left` is what comes down."""
     away = math.radians(wind_from_deg + 180.0)
     # A light wind is mostly noise by day, and by night it rides over the cold air on the
     # ground rather than reach it: the lighter, the less it counts.
@@ -503,7 +558,10 @@ def air_over(g: Ground, when: datetime, wind_from_deg: float, wind_kmh: float,
     speed = KMH * full * np.sqrt(1.0 - np.exp(-drag / (DEPTH * np.maximum(g.fall, 1e-3))))
     clear, shut = CLOUD_FADE
     speed = speed * min(1.0, max(0.0, (shut - 100.0 * cloud) / (shut - clear)))
-    speed = speed * np.exp(-((np.hypot(we, wn) / KMH / MIXED_OUT_MS) ** 2))
+    # The wind above a wood reaches less of the way down; its trunks slow the slope's too.
+    speed = speed * np.exp(-((np.hypot(we, wn) / KMH / MIXED_OUT_MS
+                              * (1.0 - 0.5 * g.woods)) ** 2)) / np.sqrt(1.0 + 2.0 * g.woods)
+    we, wn = we * g.left, wn * g.left
     way = np.where(down, 1.0, -1.0) * speed
     se, sn = way * g.drain_e, way * g.drain_n
     # Kept for as long as anybody asks about this moment, so half the size.

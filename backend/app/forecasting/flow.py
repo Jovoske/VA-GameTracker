@@ -27,8 +27,11 @@ A shallow-water model with heat, in the line of the drainage models of the liter
 cold air), with the third dimension left out: no towers of warm air, no gusts one by one.
 How much the air swings about its mean is given with it (`swirl`), and where that is as
 much as the wind itself there is no direction to be had. A tendency, not a measurement,
-as in airflow.py. On flat ground a wind that is not a light one is the forecast's to the
-letter.
+as in airflow.py.
+
+All of it is the air a hunter sits in, SCENT_M up. The forecast's wind is let down to there
+by what grows on the land (`Ground.left`): on flat ground a wind that is not a light one is
+the forecast's, times that. What stirs the cold air away is the whole of the wind above it.
 """
 from __future__ import annotations
 
@@ -60,7 +63,9 @@ FALLS = 0.5             # K an hour, how fast the air above cools after the afte
 # ── the layer of air on it ──
 DEEP, SHALLOW, THINNEST = 25.0, 10.0, 6.0  # m: well stirred; cold and just forming; least
 COMES_IN = 20.0         # m, the most that runs in over the edge of the land we know
-DRAG = 0.04             # of brush and pines on the air among them
+DRAG = 0.04             # of grass and brush on the air among them
+WOODS_DRAG = 2.0        # and this much more of it among the trunks of a closed wood,
+WOODS_ROOF = 0.5        # whose crowns keep this share of the stirring above them out
 STIR, STIR_SUN, STIR_LEAST = 0.015, 0.035, 3e-4  # exchange with the air above
 STIR_LEE = 0.02
 HOLDS_OFF = 5.0         # how well cold air keeps the wind above from doing that
@@ -343,6 +348,8 @@ class Layer:
         _margin(self.air)
         fall = 1.0 + g.up_e ** 2 + g.up_n ** 2
         self.up_e, self.up_n = (g.up_e / fall).astype(F), (g.up_n / fall).astype(F)
+        self.drag = (DRAG * (1.0 + WOODS_DRAG * g.woods)).astype(F)
+        self.reached = (1.0 - WOODS_ROOF * g.woods).astype(F)
         # The same over level ground, which the forecast's wind is for.
         self.level_k, self.level_m = 0.0, DEEP
 
@@ -352,16 +359,19 @@ class Layer:
         twin.air = self.air.copy()
         return twin
 
-    def drive(self, wind: np.ndarray, blows: float, heat: np.ndarray, level_heat: float,
-              behind: np.ndarray) -> None:
-        """What pushes it for the next few minutes (m/s and K m/s)."""
-        self.wind, self.blows = wind.astype(F), blows
+    def drive(self, above: np.ndarray, left: np.ndarray, blows: float, heat: np.ndarray,
+              level_heat: float, behind: np.ndarray) -> None:
+        """What pushes it for the next few minutes (m/s and K m/s): the wind `above`, and
+        how much of it is `left` down here."""
+        self.above, self.blows = above.astype(F), blows
+        self.wind = (above * left).astype(F)
         self.size = np.sqrt((self.wind ** 2).sum(0))
+        self.over = np.sqrt((self.above ** 2).sum(0))
         self.heat, self.level_heat = heat, level_heat
         # Sun-warmed air rises in bubbles that stir the whole of it (Deardorff 1970).
         self.bubbles = np.cbrt(BUOY * RISES * np.maximum(heat, 0.0))
         self.level_bubbles = (BUOY * RISES * max(level_heat, 0.0)) ** (1 / 3)
-        self.lee = (STIR_LEE * behind * self.size).astype(F)
+        self.lee = (STIR_LEE * behind * self.over).astype(F)
         self._stirs()
 
     def _stirs(self) -> None:
@@ -369,20 +379,27 @@ class Layer:
         harder it blows, the less it can. The gentle, long-tailed form weather models use:
         a sharper one (Louis 1979) has a valley flip from all to nothing on a hair."""
         e, n, deep, warm = self.air[(slice(None), *IN)]
-        apart = np.sqrt((self.wind[0] - e) ** 2 + (self.wind[1] - n) ** 2)
+        apart = np.sqrt((self.above[0] - e) ** 2 + (self.above[1] - n) ** 2) * self.reached
+        over = self.over * self.reached
         cold = np.maximum(-BUOY * warm, 0.0)
         holds = 1.0 / (1.0 + HOLDS_OFF * cold * deep
-                       / (np.maximum(apart, 0.6 * self.size) ** 2 + 0.05))
+                       / (np.maximum(apart, 0.6 * over) ** 2 + 0.05))
         level = 1.0 / (1.0 + HOLDS_OFF * max(-BUOY * self.level_k, 0.0) * self.level_m
                        / ((0.6 * self.blows) ** 2 + 0.05))
         # The forecast knows how still the night is over level ground: only what is
         # stiller than that keeps its wind out.
         self.lets = np.minimum(1.0, 1.15 * holds / level)
-        self.stir = (STIR * np.maximum(apart, 0.35 * self.size) * holds
+        self.stir = (STIR * np.maximum(apart, 0.35 * over) * holds
                      + STIR_SUN * self.bubbles + STIR_LEAST + self.lee * holds)
         self.level_stir = (STIR * 0.35 * self.blows * level + STIR_SUN * self.level_bubbles
                            + STIR_LEAST)
         self.steady = _padded(self.lets * self.wind)
+
+    def felt(self) -> np.ndarray:
+        """How fast the air goes that takes the ground's warmth, as fast as it would ten
+        metres up over the open: what that exchange is measured by (m/s)."""
+        e, n = self.air[(slice(0, 2), *IN)] + self.lets * (self.above - self.wind)
+        return np.hypot(e, n)
 
     def stride(self) -> float:
         """The longest step it can be taken by, s: nothing may cross more than half the
@@ -457,8 +474,8 @@ class Layer:
               + deep * (push[2:-2, 3:-1] - push[2:-2, 1:-3]) / (4 * dx))
         pn = (lift * self.up_n + sinks * (air[2, 3:-1, 2:-2] - air[2, 1:-3, 2:-2]) / (2 * dy)
               + deep * (push[3:-1, 2:-2] - push[1:-3, 2:-2]) / (4 * dy))
-        slows = (DRAG * speed + self.stir + takes_in) / deep
-        pulls = (DRAG * self.size * self.lets + self.stir) / deep
+        slows = (self.drag * speed + self.stir + takes_in) / deep
+        pulls = (self.drag * self.size * self.lets + self.stir) / deep
         for k, p, differs in ((0, pe, differs_e), (1, pn, differs_n)):
             u = air[k][IN]
             turn = gone[k] - differs * spreads
@@ -489,11 +506,11 @@ class Evening:
             heat = warmth.step(min(WARM_STEP, self.start - at), w, none,
                                np.full_like(none, max(0.3, w["wind_kmh"] / KMH)))
             at += WARM_STEP
-        wind, *_ = self._wind(self.skies.at(self.start), 0.0)
-        self._kept[self.start] = (Layer(self.g, wind), warmth, heat)
+        above, *_ = self._wind(self.skies.at(self.start), 0.0)
+        self._kept[self.start] = (Layer(self.g, above * self.g.left), warmth, heat)
 
     def _wind(self, w: dict, still: float) -> tuple[np.ndarray, np.ndarray, float]:
-        """The wind above as the land bends it and lets go of it, m/s."""
+        """The wind above as the land bends it and lets go of it, m/s, ten metres up."""
         wind, blows = wind_over(self.g, w["wind_from"], w["wind_kmh"], still)
         # Over a long ridge all of it has to go over the top; no crest doubles a wind.
         wind = wind * np.minimum(1.0, TOPS * blows / np.maximum(np.hypot(*wind), 1e-6))
@@ -512,12 +529,13 @@ class Evening:
         while at < end - 1:
             w = self.skies.at(at)
             inside = layer.air[(slice(None), *IN)]
-            heat = warmth.step(
-                HEAT_STEP, w, _and_level(inside[3], layer.level_k),
-                _and_level(np.hypot(inside[0], inside[1]), w["wind_kmh"] / KMH))
+            felt = layer.felt() if hasattr(layer, "lets") else np.hypot(inside[0], inside[1])
+            heat = warmth.step(HEAT_STEP, w, _and_level(inside[3], layer.level_k),
+                               _and_level(felt, w["wind_kmh"] / KMH))
             still = min(1.0, max(0.0, -layer.level_k / 1.5))
-            wind, behind, blows = self._wind(w, still)
-            layer.drive(wind, blows, heat[:-1].reshape(shape), float(heat[-1]), behind)
+            above, behind, blows = self._wind(w, still)
+            layer.drive(above, self.g.left, blows, heat[:-1].reshape(shape), float(heat[-1]),
+                        behind)
             left = HEAT_STEP
             while left > 1e-3:
                 longest = layer.stride()
@@ -537,7 +555,8 @@ class Evening:
         swings = np.sqrt(
             np.maximum(0.0, square / count - (mean ** 2).sum(0))  # eddies going by
             + (0.6 * layer.bubbles) ** 2                          # warm air rising by turns
-            + (0.45 * behind * blows) ** 2)                         # the lee's edge
+            # The lee's edge. Gusts come down better than the wind they are part of.
+            + (0.45 * behind * blows) ** 2 * self.g.left)
         self._kept[end] = (layer, warmth, heat)
         self._done[end] = tuple(a.astype(F) for a in (
             wind_part * KMH, (mean - wind_part) * KMH, heat[:-1].reshape(shape) * RHO_CP,

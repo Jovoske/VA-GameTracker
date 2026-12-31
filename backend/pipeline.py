@@ -204,13 +204,13 @@ def _catch_up(db) -> None:
 
 def _ground(db) -> None:
     """The hill shape every wind call leans on, if it is missing or coarse
-    (terrain.sharpen), and the LiDAR map (relief.refresh), if there is none yet or the
-    estate has outgrown it: each tried once a day. Their service being away is no fault of
-    this run."""
-    from app import relief
+    (terrain.sharpen), how high the trees and brush on it stand (cover.refresh), and the
+    LiDAR map (relief.refresh), if there is none yet or the estate has outgrown it: each
+    tried once a day. Their service being away is no fault of this run."""
+    from app import cover, relief
     from app.terrain import sharpen
 
-    for load in (sharpen, relief.refresh):
+    for load in (sharpen, cover.refresh, relief.refresh):
         if jobs.lock_lost():
             return
         try:

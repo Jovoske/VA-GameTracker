@@ -807,7 +807,7 @@ export default function MapPage() {
   const zone = selected?.kind === 'zone' ? data?.zones.find(z => z.id === selected.id) : null
   const air = shown?.airflow
   const from = air?.source !== 'unknown' ? air?.wind_dir_deg : null
-  const speed = air?.wind_speed_kmh
+  const speed = air?.wind_speed_kmh, ground = air?.ground_kmh
   // Nothing loaded is not the same as calm air: never state a verdict without the forecast.
   // On a calm evening each slope has its own air: no one direction for the estate.
   const slopes = from == null && air?.source === 'katabatic' ? t('mapPage.downhill') : from == null && air?.source === 'anabatic' ? t('mapPage.uphill') : null
@@ -941,17 +941,18 @@ export default function MapPage() {
         <div className="map-top">
           {/* Tonight's wind says nothing about where the game was: the views that show that
               turn the wind off, and the map gets the room instead. */}
-          {view === 'cameras' && <WindHud from={from ?? null} speed={data ? speed ?? null : null} bearing={bearing} label={windLabel} word={windWord}
-            scent={from != null ? scentTowards(downwind(from)) : slopes && t('mapPage.ownAir')} open={windOpen} onToggle={() => setWindOpen(v => !v)}>
+          {view === 'cameras' && <WindHud from={from ?? null} speed={data ? speed ?? null : null} ground={data ? ground ?? null : null} bearing={bearing} label={windLabel} word={windWord}
+            scent={from != null ? air?.split ? t('mapPage.notEverywhere') : scentTowards(downwind(from)) : slopes && t('mapPage.ownAir')} open={windOpen} onToggle={() => setWindOpen(v => !v)}>
             {!data && <p>{loading ? t('mapPage.gettingWind') : t('mapPage.windWithMap')}</p>}
             {air?.text && <p>{air.text}</p>}
+            {speed != null && ground != null && <p>{t('mapPage.groundWhy', { forecast: Math.round(speed), ground: Math.round(ground) })}</p>}
             {evening.away && cond?.wind_at_local ? <p>{sitAt?.wind_now ? t('mapPage.slidNow', { time: cond.wind_at_local }) : t('mapPage.slid', { time: cond.wind_at_local, sit: sitAt?.wind_at_local ?? '' })}</p> : cond && (cond.wind_now
               ? <p>{cond.sunset_local && cond.sunset && Date.parse(cond.sunset) <= Date.now() ? t('mapPage.judgedNowSunset', { time: cond.sunset_local }) : t('mapPage.judgedNow')}</p>
               : cond.wind_at_local && <p>{cond.sunset_local ? t('mapPage.judgedForSunset', { time: cond.wind_at_local, sunset: cond.sunset_local }) : t('mapPage.judgedFor', { time: cond.wind_at_local })}</p>)}
             {cond?.forecast_stale && cond.forecast_fetched_at && <p>{t('mapPage.oldForecast', { time: fmtTime(cond.forecast_fetched_at, { timeZone: 'Europe/Madrid' }) })}</p>}
             <p>{t('mapPage.flow')}</p>
             {evening.moments.length > 0 && <p>{t('mapPage.slide')}</p>}
-            {field.grid && <p>{t('mapPage.flowLand')}</p>}
+            {field.grid && <p>{t('mapPage.flowLand')} {t(data?.cover_known ? 'mapPage.flowCover' : 'mapPage.flowBrush')}</p>}
             <p className="map-caveat">{t('mapPage.indication')}</p>
           </WindHud>}
           <div className="map-notices">

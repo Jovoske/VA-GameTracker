@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import geo, relief
+from app import cover, geo, relief
 from app.api.deps import get_current_admin, get_current_user
 from app.core.db import get_db
 from app.core.logging import get_logger
@@ -219,6 +219,9 @@ def map_tonight(_: User = Depends(get_current_user), db: Session = Depends(get_d
             "source": reg["source"],
             "wind_dir_deg": reg.get("wind_dir_deg"),
             "wind_speed_kmh": reg.get("wind_speed_kmh"),
+            # And how much of it there is where people sit (thermal.estate_regime).
+            "ground_kmh": reg.get("ground_kmh"),
+            "split": bool(reg.get("split")),
             "confidence": reg.get("confidence"),
             "slope": reg.get("slope"),
             "text": reg.get("text"),
@@ -265,7 +268,9 @@ def _terrain(db: Session, stands: list[dict]) -> dict:
     outside = [s["name"] for s in stands if grid is not None
                and geo.plausible_position(s["lat"], s["lon"])
                and not covers(grid, s["lat"], s["lon"])]
-    return {"terrain_loaded": grid is not None, "terrain_outside": outside}
+    return {"terrain_loaded": grid is not None, "terrain_outside": outside,
+            # Whether the trees and brush on it were measured, or are taken to be brush.
+            "cover_known": grid is not None and cover.read(grid.cover, grid.steps) is not None}
 
 
 @router.post("/terrain/refresh", status_code=202)

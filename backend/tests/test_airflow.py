@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 
-from app import estate_area, geo, relief, terrain
+from app import cover, estate_area, geo, relief, terrain
 from app.core.config import settings
 from app.forecasting import airflow, bedding, conditions, thermal
 from app.models import AppSetting, Estate, TerrainGrid, Zone
@@ -84,7 +84,9 @@ def test_flat_ground_leaves_the_forecast_alone_and_has_no_air_of_its_own():
     g = ground(lambda e, n: 500)
     blow = here(airflow.air_over(g, NIGHT, 290, 17), 300, -700)
     assert blow["to_deg"] == pytest.approx(110, abs=0.1)
-    assert blow["speed_kmh"] == pytest.approx(17, abs=0.05)
+    # At the height of a seat, in the brush, half of it is left.
+    assert blow["speed_kmh"] == pytest.approx(17 * g.left[50, 50], abs=0.05)
+    assert 0.4 < g.left[50, 50] < 0.6 and blow["carries_kmh"] == pytest.approx(17, abs=0.05)
     calm = here(airflow.air_over(g, NIGHT, 290, 4), 0, 0)
     assert thermal.SOURCES[int(calm["source"])] == "unknown"
 
@@ -161,9 +163,10 @@ def test_drainage_has_settled_at_the_sit_all_year(month):
 
 def test_a_wind_is_faster_over_the_crest_and_slower_in_the_valley():
     crest = airflow.air_over(ground(ridge), NOON, 270, 20)
-    assert here(crest, 0, 0)["speed_kmh"] > 1.15 * 20
+    left = crest.ground.left[50, 50]
+    assert here(crest, 0, 0)["speed_kmh"] > 1.15 * 20 * left
     floor = airflow.air_over(ground(valley), NOON, 270, 20)
-    assert here(floor, 0, 0)["speed_kmh"] < 0.95 * 20
+    assert here(floor, 0, 0)["speed_kmh"] < 0.95 * 20 * left
 
 
 def test_no_air_piles_up_anywhere():
@@ -209,7 +212,7 @@ def test_the_slope_gives_way_to_a_rising_wind_without_a_jump():
     steps = np.hypot(*np.diff(np.array(ways), axis=0).T)
     assert steps.max() < 1.6, "half a km/h more wind never turns the air over"
     assert ways[0][0] < -1, "calm: down the side, to the west"
-    assert ways[-1][0] > 15, "a gale: across, to the east"
+    assert ways[-1][0] > 8, "a gale: across, to the east"
     r = airflow.air_over(g, NIGHT, 270, 30).read(*at(200, 0))
     calm = airflow.air_over(g, NIGHT, 270, 1).read(*at(200, 0))
     assert np.hypot(r["slope_e"], r["slope_n"]) < 0.25 * np.hypot(calm["slope_e"], calm["slope_n"])
@@ -321,31 +324,52 @@ def test_a_light_wind_against_the_slope_is_not_called(db_session, estate):
     _keep(db_session, ground(north_slope))
     lat, lon = at(0, 0)
     said = {}
-    for v in (1.0, 7.3, 12.0):
+    for v in (1.0, 7.9, 12.0):
         against = {**CALM, "wind_dir_deg": 0.0, "wind_speed_kmh": v}  # it blows uphill
         said[v] = thermal.regime(db_session, lat=lat, lon=lon, **against)
     assert [r["source"] for r in said.values()] == ["katabatic", "unknown", "synoptic"]
-    assert "either may win" in said[7.3]["text"]
+    assert "either may win" in said[7.9]["text"]
     # Down the slope with it, the same light wind settles the matter.
     along = thermal.regime(db_session, lat=lat, lon=lon,
-                           **{**CALM, "wind_dir_deg": 180.0, "wind_speed_kmh": 7.3})
+                           **{**CALM, "wind_dir_deg": 180.0, "wind_speed_kmh": 7.9})
     assert along["source"] == "katabatic" and off(along["wind_dir_deg"], 180) < 10
+
+
+@requires_db
+def test_the_headline_has_both_speeds_and_says_where_the_land_goes_its_own_way(
+        db_session, estate):
+    grid = _keep(db_session, ground(lambda e, n: 500))
+    windy = {**CALM, "wind_dir_deg": 270.0, "wind_speed_kmh": 12.0}
+    level = thermal.estate_regime(db_session, lat=LAT, lon=LON, **windy)
+    assert (level["wind_speed_kmh"], level["ground_kmh"]) == (12.0, pytest.approx(6.0, abs=0.1))
+    assert level["source"] == "synoptic" and not level["split"] and level["text"] is None
+    # No hill shape: nothing to say of the ground, and only the forecast's number.
+    db_session.delete(grid)
+    db_session.commit()
+    assert thermal.estate_regime(db_session, lat=LAT, lon=LON, **windy).get("ground_kmh") is None
+    # Ravines side by side, across the wind: on their sides the cold air goes its own way.
+    _keep(db_session, ground(lambda e, n: 500 + 60 * np.cos(2 * np.pi * e / 1000) - 0.02 * n))
+    cut = thermal.estate_regime(db_session, lat=LAT, lon=LON, **windy)
+    assert cut["source"] == "synoptic" and cut["wind_dir_deg"] == 270.0 and cut["split"]
+    assert "goes its own way" in cut["text"] and 0 < cut["ground_kmh"] < 8
 
 
 @requires_db
 def test_a_stand_is_told_when_the_land_changes_the_forecast(db_session, estate):
     _keep(db_session, ground(valley))
     _bedding(db_session, estate, 0, 900)
-    windy = {**CALM, "wind_dir_deg": 230.0, "wind_speed_kmh": 9.0}
+    windy = {**CALM, "wind_dir_deg": 230.0, "wind_speed_kmh": 12.0}
     floor, top = (bedding.stand_wind_report(db_session, stand_name="x", lat=lat, lon=lon, **windy)
                   for lat, lon in (at(0, 0), at(1500, 0)))
     assert floor["source"] == top["source"] == "synoptic"
-    assert "here, as the land leaves it (forecast SW 9)" in floor["text"]
-    # High and open, the wind has less room: the same way, but harder.
-    assert "Wind SW 11 km/h here" in top["text"]
+    # Down there the cold air turns it along the valley. High and open it keeps its way,
+    # and more of it is left.
+    assert "Wind S 6 km/h where you sit (forecast SW 12)" in floor["text"]
+    assert "Wind SW 7 km/h where you sit (forecast SW 12)" in top["text"]
     _keep(db_session, ground(lambda e, n: 500))
     level = bedding.stand_wind_report(db_session, stand_name="x", lat=LAT, lon=LON, **windy)
-    assert level["text"].startswith("Wind SW 9 km/h —")
+    assert level["text"].startswith("Wind SW 6 km/h where you sit (forecast SW 12)")
+    assert level["speed_kmh"] == pytest.approx(6.0, abs=0.1)
 
 
 @requires_db
@@ -514,11 +538,12 @@ def test_the_routine_fetch_brings_the_hill_shape_and_never_fails_for_it(
 
     asked = []
     monkeypatch.setattr(terrain, "sharpen", lambda db, lat, lon: asked.append((lat, lon)))
+    monkeypatch.setattr(cover, "refresh", lambda db, lat, lon: asked.append("cover"))
     monkeypatch.setattr(relief, "refresh", lambda db, lat, lon: asked.append("relief"))
     monkeypatch.setattr("app.ingestion.fetch.run_fetch", lambda db: {})
     monkeypatch.setattr(pipeline, "_catch_up", lambda db: None)
     assert pipeline._run("sync", [], db_session) == 0
-    assert asked == [(settings.estate_lat, settings.estate_lon), "relief"]
+    assert asked == [(settings.estate_lat, settings.estate_lon), "cover", "relief"]
 
     def away(*a):
         raise RuntimeError("no network")
@@ -527,4 +552,4 @@ def test_the_routine_fetch_brings_the_hill_shape_and_never_fails_for_it(
     asked.clear()
     # One going wrong doesn't keep the other from its turn.
     assert pipeline._run("sync", [], db_session) == 0
-    assert asked == ["relief"]
+    assert asked == ["cover", "relief"]

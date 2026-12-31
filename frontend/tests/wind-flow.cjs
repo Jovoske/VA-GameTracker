@@ -63,6 +63,8 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
   assert.equal(airAt(f, [-1.330, 39.095]), null, 'a calm evening says nothing past the hill shape')
   const windy = windField({ ...calm, airflow: { source: 'synoptic', wind_dir_deg: 270, wind_speed_kmh: 14 } }, CENTRE)
   assert.ok(near(airAt(windy, [-1.330, 39.095]).bearing, 90) && Math.abs(airAt(windy, [-1.330, 39.095]).speed - 14) < .01, 'a real wind blows on past it')
+  const low = windField({ ...calm, airflow: { source: 'synoptic', wind_dir_deg: 270, wind_speed_kmh: 14, ground_kmh: 6 } }, CENTRE)
+  assert.ok(Math.abs(airAt(low, [-1.330, 39.095]).speed - 6) < .01, 'as hard as down where people sit')
   // An answer that doesn't add up is not drawn as wind.
   assert.equal(windField({ ...calm, wind_field: { ...LAND, e: [1] } }, CENTRE).grid, null)
   assert.equal(windField({ ...calm, wind_field: null }, CENTRE).grid, null)
@@ -108,6 +110,10 @@ const near = (a, b, by = 1) => Math.abs(((a - b + 540) % 360) - 180) <= by
   const some = windField({ ...d, wind_field: { ...swirls, s: swirls.s.map((s) => s && 45) } }, CENTRE)
   assert.ok(Math.abs(windPlumes(d, some, undefined, [-1.370, 39.095])[1].half - 42) < 1)
   assert.equal(windPlumes(d, some, undefined, [-1.350, 39.095])[1].half, 20)
+  // Less of it counts once the ground is cooling: by day that is the sun's own flutter.
+  const flutter = (wind_at) => { const x = { ...d, conditions: { wind_at, sunset: '2026-12-30T16:52:00Z' }, wind_field: { ...swirls, s: swirls.s.map((v) => v && 36) } }; return windPlumes(x, windField(x, CENTRE), undefined, [-1.370, 39.095])[1].half }
+  assert.equal(flutter('2026-12-30T15:00:00Z'), 20)
+  assert.ok(flutter('2026-12-30T17:37:00Z') > 34)
   // An answer from before the swirls, and one that doesn't add up.
   assert.equal(airAt(windField({ ...d, wind_field: { ...swirls, s: undefined } }, CENTRE), [-1.370, 39.095]).swirl, 0)
   assert.equal(windField({ ...d, wind_field: { ...swirls, s: [1] } }, CENTRE).grid, null)

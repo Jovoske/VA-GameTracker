@@ -59,7 +59,9 @@ export type MapData = {
     wind_at?: string; wind_at_local?: string; wind_now?: boolean; sunset_local?: string | null; sunset?: string | null
     forecast_fetched_at?: string | null; forecast_stale?: boolean
   }
-  airflow: { source: string; wind_dir_deg: number | null; wind_speed_kmh: number | null; text?: string; confidence?: string }
+  // `wind_speed_kmh` is the forecast's, 10 m up. `ground_kmh` is what there is of it where
+  // people sit, with a hill shape; `split` is when a good part of the land goes another way.
+  airflow: { source: string; wind_dir_deg: number | null; wind_speed_kmh: number | null; ground_kmh?: number | null; split?: boolean; text?: string; confidence?: string }
   // Null with no hill shape loaded; an older server leaves it out.
   wind_field?: WindGrid | null
   // The LiDAR map (basemaps.ts): null until the server has drawn it.
@@ -69,6 +71,8 @@ export type MapData = {
   // Always empty now: the likely paths come from GET /map/paths (audit G-25).
   routes: unknown[]
   scent_range_m: number; terrain_loaded: boolean
+  // Whether the trees on the hill shape were measured, or all of it counts as brush.
+  cover_known?: boolean
   // Placed stands the hill shape doesn't reach (an older server leaves it out).
   terrain_outside?: string[]
 }

@@ -257,6 +257,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Calm and sunny, so warm air drifts up the slopes in the sun. It is weak, and turns "
         "downhill as each slope loses the sun. Tap a stand to see where its scent goes."
     ),
+    "thermal.estate.split": (
+        "Down where you sit the air doesn’t follow the forecast everywhere: on about {pct}% of "
+        "the land it goes its own way, mostly in the valleys, on the slopes and under the trees. "
+        "Tap a stand to see where its scent goes."
+    ),
     "thermal.estate.swirls": (
         "The wind breaks over the steeper ridges and swirls behind them: that is where the "
         "streaks curl. A stand there has no clean way for its scent to go."
@@ -285,9 +290,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
     "bedding.lead.sheltered": (
         "Cold air lies under the forecast’s wind here and drains {dir} at ~{speed} km/h{fall}"
     ),
-    "bedding.lead.bent": (
-        "Wind {dir} {speed} km/h here, as the land leaves it (forecast {forecast})"
-    ),
+    "bedding.lead.bent": "Wind {dir} {speed} km/h where you sit (forecast {forecast})",
     "bedding.caveat.dusk": " It reverses around dusk, so check it on the ground.",
     "bedding.caveat.dem": " The terrain model sees the hillside, not your gully.",
     "bedding.caveat.swirls": " It swirls here, behind the ridge, so expect it to swing.",

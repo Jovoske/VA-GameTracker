@@ -301,6 +301,8 @@ class TerrainGrid(Base):
     max_lon: Mapped[float] = mapped_column(Float, nullable=False)
     steps: Mapped[int] = mapped_column(Integer, nullable=False)
     elevations: Mapped[list[float]] = mapped_column(JSONB, nullable=False)
+    # What stands on it, by post (app/cover.py); empty until it is measured.
+    cover: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

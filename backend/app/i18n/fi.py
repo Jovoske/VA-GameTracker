@@ -294,6 +294,11 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Virtaus on heikko ja kääntyy alas, kun aurinko poistuu rinteeltä. Napauta passia, niin"
         " näet, minne sen haju kulkee."
     ),
+    "thermal.estate.split": (
+        "Siellä missä istut, ilma ei kaikkialla seuraa ennustetta: noin {pct} %:lla alueesta se "
+        "kulkee omia teitään, enimmäkseen laaksoissa, rinteillä ja puiden alla. "
+        "Napauta passia, niin näet, minne sen haju kulkee."
+    ),
     "thermal.estate.swirls": (
         "Tuuli murtuu jyrkimpien harjanteiden yli ja pyörteilee niiden takana: siellä viirut "
         "kiertyvät. Sellaisella passilla hajulla ei ole puhdasta suuntaa."
@@ -329,7 +334,7 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "Kylmä ilma makaa tässä ennustetun tuulen alla ja valuu suuntaan {dir} noin {speed} "
         "km/h{fall}"
     ),
-    "bedding.lead.bent": "Tuuli tässä {dir} {speed} km/h, maaston muokkaamana (ennuste {forecast})",
+    "bedding.lead.bent": "Tuuli {dir} {speed} km/h istumakorkeudella (ennuste {forecast})",
     "bedding.caveat.dusk": " Se kääntyy hämärissä, joten tarkista paikan päällä.",
     "bedding.caveat.dem": " Maastomalli näkee rinteen, ei sinun notkoasi.",
     "bedding.caveat.swirls": " Harjanteen takana se pyörteilee, joten varaudu suunnan vaihteluun.",

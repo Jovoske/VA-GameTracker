@@ -46,6 +46,12 @@
 .map-wind-number { display: flex; align-items: baseline; gap: 3px; line-height: 1; }
 .map-wind-number strong { font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
 .map-wind-number small { font-size: var(--fs-micro); color: var(--text-dim); }
+/* The wind where people sit, and under it the forecast's, which is another one. */
+.map-wind-both { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.map-wind-both .map-wind-speed { gap: 1px; }
+.map-wind-both .map-wind-speed > small { font-size: var(--fs-micro); line-height: 1.2; color: var(--wind); }
+.map-wind-aloft { font-size: var(--fs-micro); line-height: 1.2; color: var(--text-dim); white-space: nowrap; }
+.map-wind-aloft b { font-weight: 600; color: var(--text); }
 .map-wind-strength { display: flex; gap: 3px; }
 .map-wind-strength i { width: 8px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .16); transition: background-color var(--d-slow) var(--ease-out); }
 .map-wind-strength i.is-on { background: var(--wind); }
@@ -57,6 +63,11 @@
   .wind-dial { width: 46px; height: 46px; }
   .map-wind-number { flex-direction: column; align-items: flex-end; gap: 2px; }
   .map-wind-number strong { font-size: 22px; }
+  .map-wind-both .map-wind-number { flex-direction: row; align-items: baseline; gap: 3px; }
+  /* Two speeds take more room than one: the dial gives some, and the words close up. */
+  .map-windbar:has(.map-wind-both) .wind-dial { width: 40px; height: 40px; }
+  .map-windbar:has(.map-wind-both) .map-wind-reading strong { font-size: 14px; }
+  .map-windbar:has(.map-wind-both) .map-wind-chevron { margin: 0 -4px 0 -6px; }
   .map-wind-strength { display: none; }
 }
 /* The why, folding out of the same card. */
@@ -425,6 +436,8 @@
   .map-windbar { min-height: 48px; padding: 4px var(--s-3) 4px 4px; }
   .wind-dial { width: 40px; height: 40px; }
   .map-wind-reading em, .map-wind-strength { display: none; }
+  .map-wind-both { gap: 0; }
+  .map-wind-both .map-wind-speed { flex-direction: row; align-items: baseline; gap: 5px; }
   .map-wind-why { max-height: 40vh; }
   /* The tab links share the header row instead of wrapping onto a second one. */
   .layout--map .appbar { flex-wrap: nowrap; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }

@@ -82,9 +82,10 @@ def sharp(e, n):
 
 
 def test_flat_ground_leaves_the_forecast_alone_by_day_and_by_night():
+    """What reaches a seat in the brush of it, that is: half."""
     for air in through(land(flat, posts=21), (17, 0), (22, 0), wind_from=290.0, kmh=17.0):
         at_all = np.hypot(*(air.wind + air.slope))
-        assert at_all == pytest.approx(np.full_like(at_all, 17.0), abs=0.05)
+        assert at_all == pytest.approx(17.0 * air.ground.left, abs=0.05)
         here = spot(air)
         assert off(here["to"], 110.0) < 0.5 and here["slope"] < 0.05
 
@@ -190,13 +191,13 @@ def test_behind_a_sharp_ridge_the_wind_turns_back_and_swirls():
     air, = through(land(sharp, side=3000.0, posts=61), (18, 0), wind_from=270.0, kmh=20.0,
                    cloud=0.2)
     before, top, behind, on = (spot(air, e) for e in (-600, 0, 250, 1400))
-    assert before["east"] > 15 and top["east"] > 22 and on["east"] > 12
-    assert behind["east"] < -3 and behind["swirl"] > 0.8 * behind["speed"]
-    assert max(before["swirl"] / before["speed"], top["swirl"] / top["speed"]) < 0.3
+    assert before["east"] > 7.5 and top["east"] > 11 and on["east"] > 6
+    assert behind["east"] < -1.5 and behind["swirl"] > 0.8 * behind["speed"]
+    assert max(before["swirl"] / before["speed"], top["swirl"] / top["speed"]) < 0.35
     # A gentle hill lets it down on the other side.
     air, = through(land(lambda e, n: 500 + 60 * np.exp(-(e / 500) ** 2), side=3000.0, posts=61),
                    (18, 0), wind_from=270.0, kmh=20.0, cloud=0.2)
-    assert min(spot(air, e)["east"] for e in range(-900, 1000, 100)) > 8
+    assert min(spot(air, e)["east"] for e in range(-900, 1000, 100)) > 4
 
 
 def test_it_stays_sane_on_the_roughest_ground_in_the_hardest_wind():
@@ -385,40 +386,40 @@ def test_where_it_swirls_a_stand_has_no_way_to_go_by(db_session, estate, upstrea
     wind = {"wind_dir_deg": 270.0, "wind_speed_kmh": 20.0, "cloud_pct": 5.0}
     air = thermal.estate_air(db_session, when=SIT, **wind)
     calls = {e: {k: v.item() for k, v in thermal.calls(air, *at(e, 0)).items()}
-             for e in (-600, 250)}
-    assert calls[250]["swirls"] and calls[250]["source"] == thermal.UNKNOWN
+             for e in (-600, 650)}
+    assert calls[650]["swirls"] and calls[650]["source"] == thermal.UNKNOWN
     assert not calls[-600]["swirls"] and calls[-600]["source"] == thermal.SYNOPTIC
 
     cond = {"wind_dir_deg": 270.0, "wind_speed_kmh": 20.0, "cloud_cover_pct": 5.0,
             "wind_at": SIT.isoformat(), "wind_now": False}
     said = {}
-    for e in (-600, 250):
+    for e in (-600, 650):
         lat, lon = at(e, 0)
         stand = Stand(estate_id=estate.id, name=f"Puesto {e}", lat=lat, lon=lon)
         db_session.add(stand)
         db_session.commit()
         said[e] = conditions.wind_verdict(db_session, stand, cond, now=clock(18).astimezone(UTC))
-    assert said[250]["status"] == "swirls" and "swirl" in said[250]["text"]
-    assert "scent_bearing" not in said[250] and "20 km/h" in said[250]["text"]
+    assert said[650]["status"] == "swirls" and "swirl" in said[650]["text"]
+    assert "scent_bearing" not in said[650] and "20 km/h" in said[650]["text"]
     assert said[-600]["status"] != "swirls"
 
     # Nor is it shaded right or wrong, and the streaks are drawn, swirling.
     cells = bedding.safe_ground(db_session, when=SIT, **wind)["cells"]
-    lat, lon = at(250, 0)
+    lat, lon = at(650, 0)
     assert cells and not [c for c in cells if abs(c["lat"] - lat) < 2e-4
                           and abs(c["lon"] - lon) < 2e-4]
     field = thermal.wind_field(db_session, when=SIT, **wind)
     i = round((lat - field["south"]) / (field["north"] - field["south"]) * (field["rows"] - 1))
     j = round((lon - field["west"]) / (field["east"] - field["west"]) * (field["cols"] - 1))
     k = i * field["cols"] + j
-    assert field["s"][k] >= 40 and field["s"][k] > 0.7 * math.hypot(field["e"][k], field["n"][k])
+    assert field["s"][k] >= 30 and field["s"][k] > 0.7 * math.hypot(field["e"][k], field["n"][k])
     assert "swirl" in thermal.estate_regime(
         db_session, lat=LAT, lon=LON, when=SIT, **wind)["text"]
 
 
 def test_scent_in_swinging_air_takes_the_swings_in():
     plain = bedding.scent_geometry(12.0, "synoptic", None)
-    some = bedding.scent_geometry(12.0, "synoptic", None, 9.0)
-    much = bedding.scent_geometry(5.0, "synoptic", None, 40.0)
+    some = bedding.scent_geometry(12.0, "synoptic", None, 9.0 / 12.0)
+    much = bedding.scent_geometry(5.0, "synoptic", None, 40.0 / 5.0)
     assert plain["half_deg"] < some["half_deg"] == pytest.approx(36.9, abs=0.5)
     assert much["half_deg"] == 60.0
