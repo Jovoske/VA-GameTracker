@@ -299,9 +299,9 @@ MESSAGES: dict[str, str | dict[str, str]] = {
         "su olor."
     ),
     "thermal.estate.split": (
-        "Abajo, donde te sientas, el aire no sigue en todas partes la previsión: en torno al {pct} % "
-        "del terreno va por su cuenta, sobre todo en los valles, en las laderas y bajo los árboles. "
-        "Toca un puesto para ver adónde va su olor."
+        "Abajo, donde te sientas, el aire no sigue en todas partes la previsión: en torno al "
+        "{pct} % del terreno va por su cuenta, sobre todo en los valles, en las laderas y bajo "
+        "los árboles. Toca un puesto para ver adónde va su olor."
     ),
     "thermal.estate.swirls": (
         "El viento rompe sobre las crestas más empinadas y se arremolina detrás: ahí es donde "
